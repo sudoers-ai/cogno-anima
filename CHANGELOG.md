@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.26 — 2026-12-01 — the spoken reply marks each list item with "- " so the written follow-up is emitted
+
+### Fixed
+
+- **The `# Spoken reply` section now asks for lists in the one shape the written channel can
+  split (`SuperegoStage._spoken_section`, voice turns only).** It previously forbade "bullet
+  marks" and asked for anything long "as a plain list"; but the host's written-channel splitter
+  only lifts a line into the separate written follow-up when that line starts with a list mark
+  (`- `, `* `, `•`, `–`, `1.`). A voice reply that named its options in prose therefore produced
+  no written follow-up at all — a measured turn said four services in prose and nothing was
+  written out. The guidance is now: "Any list (two or more items, options or times), an address,
+  a link — goes LAST, one item per line, each line starting with `- ` (the only mark allowed)",
+  and the first bullet no longer bans bullet marks. The change is gated on `mk.REPLY_MODALITY ==
+  "voice"`: a written turn's prompt is unchanged, BYTE-IDENTICAL to before. The first-voice-prompt
+  digest in `tests/unit/test_voice_spoken_section.py` is regenerated on purpose, with the base
+  (no-key) and reverted-section controls proving the move is deliberate and the written path did
+  not move.
+
 ## 0.1.25 — 2026-12-01 — the voice writes a reply to be SPOKEN when the turn will be read aloud (0 bytes without it)
 
 ### Added
