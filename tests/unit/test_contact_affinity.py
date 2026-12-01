@@ -1,6 +1,6 @@
 """The contact's AFFINITY: CONVERSATION mode (0.1.24) — chat about the topics, never a stated fact.
 
-The owner's decision (2026-11-24): the 0.1.23 "one light mention" becomes CONVERSATION — a tenant
+By design: the 0.1.23 "one light mention" becomes CONVERSATION — a tenant
 may note the topics a contact likes to chat about (a team, a hobby, the family), and an agent MAY
 chat about them, and related ones, when the moment is relaxed, asking ONE short question at a time
 about the contact's OWN experience (never a fact of the world) — to warm the relationship. It is a

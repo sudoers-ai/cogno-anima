@@ -90,7 +90,7 @@ VALID_NOUMENO_DEGRADATIONS: frozenset[str] = frozenset({EMBED_UNAVAILABLE, PRESE
 
 # ── Outgoing-PII provenance (SUPEREGO output backstop) ───────────────────────
 # Why a personal datum found in the OUTGOING text was, or was not, allowed to leave. The rule the
-# owner decided (2026-08-25): "PII may come IN, it must never go OUT" — except the contact's own,
+# By design: "PII may come IN, it must never go OUT" — except the contact's own,
 # which they are entitled to hear back (confirming an e-mail they just typed is the ANSWER, not a
 # leak). The vocabulary is closed because it is an audit alphabet: it lands in
 # `SuperegoResult.adjustments` as `pii:provenance_<value>`, which the host counts, and a

@@ -1,6 +1,6 @@
 """The business's private note about the contact: context for the turn, never content for the reply.
 
-The owner's decision (2026-09-24): the memo a tenant writes on a contact's record — until then
+By design: the memo a tenant writes on a contact's record — until then
 stored and read by nobody — becomes CONTEXT for that contact's conversations, and is NEVER
 quoted, revealed or paraphrased to them. The host decides whose note it is and stamps
 ``mk.CONTACT_MEMO``; this file pins the core's half:
@@ -73,7 +73,7 @@ def test_the_block_says_what_the_note_is_for_and_fences_it():
     assert block.startswith(MEMO_HEADER)
     assert "NEVER quote, reveal or paraphrase" in block.splitlines()[0]
     assert f"<contact_memo>\n{NOTE}\n</contact_memo>" in block
-    # both halves of the owner's rule are in the words the model reads
+    # both halves of the rule are in the words the model reads
     assert "address them the way it says" in block
     assert "never say or imply that a note or record about them exists" in block
 

@@ -187,7 +187,7 @@ def test_cumulative_drops_the_unmeasured_component():
 
 
 def test_unmeasured_drift_neither_forces_self_correct_nor_reads_as_verified():
-    """The twin the owner asked for, both halves at once.
+    """The paired twin, both halves at once.
 
     Left: a turn whose measured components are calm must NOT be escalated to
     `self_correct` just because one component is missing. Right: the record must not

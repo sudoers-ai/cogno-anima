@@ -1,7 +1,7 @@
 """
 Outgoing-PII redaction by PROVENANCE — "PII may come IN, it must not go OUT".
 
-The rule the owner decided (2026-08-25): a personal datum that appeared in the CONTACT'S OWN
+The rule, by design: a personal datum that appeared in the CONTACT'S OWN
 message may be said back to them; the same datum coming from tenant configuration, from memory,
 from the tenant graph, from a third party's record or from a tool result must not leave. It is
 enforced by REDACTING THE SPAN IN PLACE, never by refusing the reply: a refusal costs the contact
@@ -29,7 +29,7 @@ number, a CPF and most e-mail addresses have far too little entropy to survive a
 on an unsalted SHA-256 — anyone holding the digests can confirm a guess in microseconds. What
 the digest buys is that no personal datum travels in metadata, reaches a trace row, or lands in
 a log line *because of this feature*. It is the same bargain, and the same ceiling, as the
-host's ``scope_sha`` (host #545). Treat a persisted digest as pseudonymous personal data — it
+host's ``scope_sha``. Treat a persisted digest as pseudonymous personal data — it
 belongs inside the identity purge, not outside it.
 
 Comparison is on the DETECTED VALUE after normalisation (:func:`normalize_pii_value`), so
@@ -211,7 +211,7 @@ class ProvenanceContext:
     """Everything the provenance decision is allowed to look at — ONE place, by design.
 
     The rule is under-determined and the merged bench says so: two of its seven scenarios need a
-    bit that provenance alone does not carry (host #549, ``a2aef70``). Both candidates are known
+    bit that provenance alone does not carry, in the host. Both candidates are known
     and neither is invented — the READER's role (``Identity.role``: the tenant's own bookkeeper
     reading the ledger they wrote is not a stranger asking about a doctor) and a TENANT-DECLARED
     quotable set (the reception number the operator wrote down precisely so it would be given
@@ -363,7 +363,7 @@ def redact_pii(
     it is the number that says whether the net is working or getting in the way.
 
     **Per SESSION, not per turn — measured, not assumed.** The merged host bench
-    ``hostbench/pii_out_bench.py`` (#549, ``a2aef70``) has one scenario built to separate the two
+    ``hostbench/pii_out_bench.py`` has one scenario built to separate the two
     variants — ``own_email_recalled_three_turns_later``, an e-mail given at turn 1 and asked back
     at turn 3. Its answer key says withholding is WRONG; the per-session rule agrees and the
     per-turn rule does not, and no scenario in the suite is decided the other way. So dropping

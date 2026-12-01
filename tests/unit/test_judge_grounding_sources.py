@@ -2,7 +2,7 @@
 
 ## What was measured, and what it refutes
 
-`turn_traces` id=1440 on the live box, host `b1901a6` — i.e. WITH the framing block that
+`turn_traces` id=1440 on the live box, the host — i.e. WITH the framing block that
 carries a tenant's configured rules to the judge already shipped. An EMPLOYEE asked what a
 teaching hour pays and what the bonus rules are; the tenant's own `custom_rules` for that role
 configure exactly those figures; the executor answered them correctly; the three tools it

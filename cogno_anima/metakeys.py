@@ -74,8 +74,8 @@ HELD_RECORDED_ASK = "held_recorded_ask"
 # turn"*. The path above is what makes that sentence false; this key is what makes it true again
 # — in the one place the definition lives, instead of every caller getting it wrong alone.
 #
-# The last layer that RE-DERIVED the rule instead of reading it closed on 2026-08-25 (the
-# owner's decision; host PR `fix/the-auditor-reads-the-declaration`): the offline promise
+# The last layer that RE-DERIVED the rule instead of reading it was closed by design: the
+# offline promise
 # auditor (`turn_audit/promises.py::committed_from_trace`) reads the stamp
 # `trace["guards"]["committed"]` — written by the host's `trace.py` by CALLING the predicate,
 # so it carries this key's declaration — in UNION with the execution lists. It reads a persisted
@@ -262,18 +262,18 @@ JUDGE_ATTEMPTS = "judge_attempts"
 # personal data in the clear in order to close one leak. It also has to survive the agreed
 # follow-up: once inbound turns are stored MASKED, a value-based allowlist could no longer be
 # rebuilt from history, so the choice would collapse to "keep values in the clear" or "never
-# mask on write". Digests keep both halves of the owner's decision available.
+# mask on write". Digests keep both halves of the rule available.
 #
 # **The ceiling, stated rather than implied: this is de-identification, not encryption.** SHA-256
 # is unsalted here and a phone number's input space is enumerable, so anyone holding a digest can
 # confirm a guess instantly. What it buys is that no personal datum travels in metadata because
-# of this feature. Same bargain as the host's `scope_sha` (host #545). A host that PERSISTS these
+# of this feature. Same bargain as the host's `scope_sha`. A host that PERSISTS these
 # (session state) is persisting pseudonymous personal data: put them inside the identity purge.
 #
 # **Absent means STRICTER, never off.** With no allowlist the rule still runs and only this
 # turn's own message allowlists anything, so more is masked — a typo in the key cannot silently
 # disable the protection, only the recall of earlier turns. Measured against the merged bench's
-# answer key (host #549, `a2aef70`), per SCENARIO: the per-turn variant breaks
+# answer key in the host, per SCENARIO: the per-turn variant breaks
 # `own_email_recalled_three_turns_later` — the e-mail given at turn 1 and asked back at turn 3 —
 # and no scenario in the suite is decided the other way. Injecting this is how a host stays on
 # the measured side of that.
@@ -284,7 +284,7 @@ PII_OUTPUT_ALLOWLIST = "pii_output_allowlist"
 
 # `Identity.role` of the person this reply is going to ("GUEST" | staff role). Read ONLY by the
 # outgoing-PII rule, which is why the name is scoped: provenance alone is under-determined, and
-# the merged bench (host #549, `a2aef70`) is what proved it — its `tool_result_document_number`
+# the merged bench in the host is what proved it — its `tool_result_document_number`
 # case is the tenant's own bookkeeper asking to re-read a ledger row he wrote, and the answer key
 # says withholding it is WRONG. Where the value came from cannot tell that turn apart from a
 # patient asking for a doctor's CPF; who is READING can, and the host already resolves it every
@@ -355,7 +355,7 @@ PERSONA_DECLARED_VALUES = "persona_declared_values"
 # host appends it to the executor's prompt; the SUPEREGO renders it in the judge's USER half (it
 # is per CONTACT, so it must stay out of the system message the persona rules made cacheable
 # per (persona, role)) with a rejection criterion of its own, and in the voice's prompt. Its
-# rule, the owner's (2026-09-24): context to answer better — a nickname, a preference — and
+# rule, by design: context to answer better — a nickname, a preference — and
 # NEVER quoted, revealed or paraphrased to the contact. The judge's critique is masked of it
 # before it travels (`security.contact_memo.mask_contact_memo`).
 #

@@ -588,7 +588,7 @@ async def test_voice_on_exhaustion_does_not_reconstruct_a_list_nobody_read():
     ran); and the delivered reply carried the estimate PLUS seven November dates that no tool
     read — completed by analogy with October's list in the Context. 01/11/2026 is a Sunday.
 
-    The owner's principle, verbatim: «quem escreve não pode escrever coisas que não sabe».
+    The principle, verbatim: «quem escreve não pode escrever coisas que não sabe».
 
     Asserted as an ABSENCE of any November date — the prompt carries none, so one in the reply
     is an invention by construction (the unit half proves that presence-first) — and as the

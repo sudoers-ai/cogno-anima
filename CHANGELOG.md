@@ -53,7 +53,7 @@
   0.1.23 switch meant the agent MAY drop ONE of the contact's topics into a reply; it now means the
   agent may CHAT about those topics — and related ones — when the moment is relaxed: show interest
   and ask ONE short question at a time about the contact's OWN experience, never about facts of the
-  world. The owner's intent (2026-11-24) is to warm the relationship and learn more about the
+  world. The intent, by design, is to warm the relationship and learn more about the
   contact; the host half persists what it learns, out of scope here. Both rendered texts move ON
   PURPOSE: `contact_affinity_block`'s VOICE framing (now "CONVERSATION allowed") and JUDGE framing
   ("Friendly conversation … is legitimate"). The `AFFINITY_HEADER` opening words
@@ -366,7 +366,7 @@
   `PROPOSED_STATUS`). A call that RAN and failed still renders `ERROR`.
 - **The held-message rule.** Criterion (d) was an exclusive list ("anything the request and the
   successful tool results above do not support"), narrower than the GROUNDING criterion of the
-  same prompt. Measured downstream: a held message the owner called perfect was rejected twice,
+  same prompt. Measured downstream: a held message called perfect was rejected twice,
   for values dictated earlier in the conversation and for a total the message showed its parts
   for. (d) now points at the GROUNDING criterion's own sources (`_HELD_NOT_GROUNDED`), and
   `_HELD_IS_THE_OUTCOME` says a held call is the turn's correct outcome and an affirmative does
@@ -1359,7 +1359,7 @@ record or a log line. Integration and CognoBench: not applicable — nothing a m
   `verdict_read`, instead of both silently wrong half of the time.
 - **An unread verdict costs the correction loop what a rejection costs — and `evaluate` asks
   once.** It does not re-ask the judge (pinned by a test). Measured with the real stage under
-  cogno-soma `ed81f9a`, before and after:
+  cogno-soma, before and after:
 
   | the judge answers | budget 1 (what hosts run) | budget 2 | two-tier judge |
   | --- | --- | --- | --- |
@@ -1843,7 +1843,7 @@ No code, test or configuration changed.
 
 ### Why
 
-- The owner's order: a reply that says "I did not find it" when the answer IS there should offer
+- By design: a reply that says "I did not find it" when the answer IS there should offer
   what is there instead. Measured downstream (offline replay, gpt-4o-mini, strict prompt): the
   target option came back in 11 of 15 labelled cases, "the Wi-Fi password" drew 0 options on both
   reader profiles, and a free (non-strict) selector invented 6 options in 15 — so the closed
@@ -1937,7 +1937,7 @@ No code, test or configuration changed.
   errada.
 - **Nenhum comportamento muda**; é só prosa. É o `cogno-host`
   (`test_committed_prose_matches_code.py`) que compara a contagem e os NOMES com os chamadores no
-  disco das três libs. Com a soma `f4aed35` pinada, esse teste fica vermelho sem esta linha
+  disco das três libs. Com a soma pinada, esse teste fica vermelho sem esta linha
   (medido: 3 falhas, `pipeline.py::_owes_a_read` nomeado na mensagem).
 
 ## Unreleased — `mk.SOURCE_READS` e `source_reads_not_called`: a leitura oferecida que ninguém fez (item (i), 2026-09-29)
@@ -2420,7 +2420,7 @@ sua cópia no `limits` (cogno-host); se a mantivesse seriam +2 464 por chamada.
 ### Fixed
 
 - **A voz, no esgotamento, deixa de reconstruir o que nenhuma leitura devolveu.** Medido num
-  turno REAL (`turn_traces` 1970, turno 107, 22/09 20:38; host `2f0d2cd6`, anima
+  turno REAL (`turn_traces` 1970, turno 107, 22/09 20:38; host, anima
   `d34822a5`): «e de novembro?», um turno depois da lista de outubro. A ÚNICA ferramenta que
   correu foi a estimativa de remuneração de novembro — um bloco POR DISCIPLINA (8 aulas, 32 h,
   R$ 3.840,00), sem lista de dias — e devolveu `ok=True`; o juiz rejeitou 1/1 (ramo `readonly`);
@@ -2611,7 +2611,7 @@ sua cópia no `limits` (cogno-host); se a mantivesse seriam +2 464 por chamada.
   disponível: «the reads are the ONLY ground truth this reply has» / «backed by the tool
   results».
 
-  **MEDIDO NO PROMPT RENDERIZADO** (`turn_traces` id=1440, host `b1901a6`, juiz
+  **MEDIDO NO PROMPT RENDERIZADO** (`turn_traces` id=1440, host, juiz
   `gpt-5.6-luna`). As `custom_rules` do papel EMPLOYEE de um inquilino configuram o valor da
   hora-aula e a tabela de bónus; o contacto perguntou exactamente isso; o executor respondeu
   certo; as três leituras vieram vazias («No faculty records found.», «Nothing recorded
