@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.25 — 2026-12-01 — the voice writes a reply to be SPOKEN when the turn will be read aloud (0 bytes without it)
+
+### Added
+
+- **`mk.REPLY_MODALITY` — the modality of the reply the host will deliver this turn.** `"voice"`
+  when the answer will be read aloud (the contact sent a voice message and the persona is not
+  text-only); absent → written. The host resolves it ONCE, before the turn, from the same
+  predicate that later decides whether to synthesize speech, so the reply the voice writes "to be
+  spoken" and the speech that is synthesized can never disagree.
+- **A `# Spoken reply` section in the voice prompt (`SuperegoStage._spoken_section`), rendered only
+  when `mk.REPLY_MODALITY == "voice"`.** It instructs the voice to write for the ear: short natural
+  sentences, no markdown or emojis, numbers and times said the way they are spoken. Anything long —
+  a list of options or times, an address, a link — goes LAST, as a plain list: that part, and only
+  that part, is sent in writing; everything else is spoken, so every fact the contact needs is
+  either said or in that list. Framed, like the traits section, as delivery-only — it shapes HOW the
+  reply is said, never WHAT: no fact, figure, date or limit is added, dropped or changed. It is the
+  SAME voice call, not a second generation. `_VOICE_BLOCKS` gains the `("# Spoken reply", "spoken")`
+  row so the prompt inventory reports it.
+
+### Unchanged
+
+- **Absent key (or any value other than `"voice"`) → the voice prompt is BYTE-FOR-BYTE the one of
+  before this feature** (no section at all). The existing first-voice-prompt digests
+  (`test_voice_lists_no_time_nobody_read.py` and its siblings) pass with no change;
+  `test_voice_spoken_section.py` pins that the key moves the digest ONLY by the section, and that
+  reverting the section to `""` returns the base bytes.
+
 ## 0.1.24 — 2026-11-25 — the contact's AFFINITY becomes CONVERSATION mode (0 bytes without one)
 
 ### Changed

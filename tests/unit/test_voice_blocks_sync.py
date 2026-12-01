@@ -107,11 +107,32 @@ def _affinity_ctx():
     return ctx
 
 
+def _spoken_ctx():
+    """A turn whose reply will be SPOKEN — kept OUT of `_configs()` for the same reason as
+    `_affinity_ctx`: the `spoken` row renders only with `mk.REPLY_MODALITY = "voice"`, and the
+    reverse-direction test needs a configuration that produces it."""
+    ctx = _ctx()
+    ctx.metadata[mk.REPLY_MODALITY] = "voice"
+    return ctx
+
+
+def test_the_spoken_header_renders_and_is_known():
+    """The forward direction for the `spoken` row: with the modality key the `# Spoken reply`
+    header appears, and the table knows it; without it the header is absent."""
+    with_key = SuperegoStage()._build_voice_prompt(
+        _spoken_ctx(), payload="p", adjustments=[], traits=())
+    headers = [h for h in _HEADER.findall(with_key)]
+    spoken = [h for h in headers if h.startswith("# Spoken reply")]
+    assert spoken and _known(spoken[0])
+    without = SuperegoStage()._build_voice_prompt(_ctx(), payload="p", adjustments=[], traits=())
+    assert not any(h.startswith("# Spoken reply") for h in _HEADER.findall(without))
+
+
 def test_the_table_does_not_list_sections_the_prompt_never_renders():
     """The other direction. A slug for a header that no longer exists is a row that can never
     appear — dead weight that reads like coverage."""
     rendered = set()
-    for _, ctx in list(_configs()) + [("affinity", _affinity_ctx())]:
+    for _, ctx in list(_configs()) + [("affinity", _affinity_ctx()), ("spoken", _spoken_ctx())]:
         prompt = SuperegoStage()._build_voice_prompt(
             ctx, payload="p", adjustments=[], traits=ctx.metadata.get(mk.VOICE_TRAITS, ()))
         rendered.update(_HEADER.findall(prompt))
