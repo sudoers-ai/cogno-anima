@@ -101,7 +101,7 @@ VALID_NOUMENO_DEGRADATIONS: frozenset[str] = frozenset({EMBED_UNAVAILABLE, PRESE
 # It is deliberately NOT a taxonomy of SOURCES (config / memory / graph / tool / third party).
 # The SUPEREGO holds a string and an allowlist; it can tell "the contact said this" from "the
 # contact did not", and nothing finer. Naming the source would be a guess, and the host's own
-# bench (#549, scenarios 3 vs 3b) measured that source does not decide the question anyway —
+# bench (scenarios 3 vs 3b) measured that source does not decide the question anyway —
 # two values with the SAME provenance had opposite correct answers.
 PII_PROVENANCE_TURN = "contact_turn"        # in THIS turn's message → may leave
 PII_PROVENANCE_SESSION = "contact_session"  # said earlier in THIS session → may leave

@@ -10,7 +10,7 @@ regex would be the divergence #172 closed, reopened one stage upstream.
 
 Two of the three are EXACT TOKENS. An e-mail or a URL has no legitimate rewrite, so one that is
 not in the contact's own words is the MODEL's and not the contact's — measured 3 of 3
-(qwen3:8b, temperature=0) on the host's onboarding cassette (#954): the contact's address came
+(qwen3:8b, temperature=0) on the host's onboarding cassette: the contact's address came
 back with one character altered, the judge then rejected every reply carrying the RIGHT address
 for "altering" it, and the contact got the failure sentence. A figure is NOT an exact token: the
 rewriter normalises format on its way to English ("R$ 1.000,00" may come out "1000"), and a

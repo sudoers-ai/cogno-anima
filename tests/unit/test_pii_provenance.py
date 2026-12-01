@@ -8,7 +8,7 @@ The owner's decision (2026-08-25) has three parts and each one is a way this fea
 * **Provenance decides.** A value the contact themselves supplied may be said back; anything from
   configuration, memory, a third party's record or a tool result may not.
 * **Per SESSION, not per turn.** Measured per SCENARIO against the merged bench's answer key
-  (host #549, `a2aef70`): the per-turn variant additionally breaks
+  (host, `a2aef70`): the per-turn variant additionally breaks
   `own_email_recalled_three_turns_later` — 1 of the 5 good-reply scenarios — and blocks exactly
   zero extra leaks. (That bench's first per-RUN headline was withdrawn by its own author as
   arithmetic; the unit is the scenario, or the decidable run.)

@@ -790,7 +790,7 @@ async def test_noumeno_short_reply_resolution(case):
 # ────────────────────────────────────────────────────────────────────
 
 async def test_a_preserved_email_is_the_contacts_own_or_absent():
-    """Measured 3 of 3 in the host's onboarding cassette (#954, qwen3:8b, temperature=0): the
+    """Measured 3 of 3 in the host's onboarding cassette (qwen3:8b, temperature=0): the
     model listed the contact's e-mail under ``preserved_terms`` with ONE character altered, and
     the judge then rejected every reply carrying the RIGHT address for "altering" it.
 

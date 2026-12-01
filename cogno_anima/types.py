@@ -1068,7 +1068,7 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
     offline reader — the grounding replay — already taking the same key, so two halves of one
     offline layer read one row two ways; `tests/unit/test_committed_parity.py` there pinned
     the divergence with an auto-invalidating message until it closed. It was two
-    re-derivations: the grounding backstop was the other, and became a caller in host #429 —
+    re-derivations: the grounding backstop was the other, and became a caller in the host —
     on the very turn this path describes it now SUPPRESSES every rule instead of rewriting a
     truthful confirmation into a denial.
 

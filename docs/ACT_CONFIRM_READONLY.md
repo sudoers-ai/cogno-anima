@@ -68,14 +68,14 @@ contact may ask their side question and still say yes afterwards. And a hold END
 executes, or it is dropped. It never re-asks.
 
 That second half is not a preference, it is a measurement. The first repair in
-`cogno-host` (#719) carried the hold but required the agreement to be adjacent to the
+`cogno-host` carried the hold but required the agreement to be adjacent to the
 proposal — any other distance RE-PROPOSED the same question instead of committing.
 The property it was defending sounds right (*nothing is executed that was not
 re-proposed*) and its implementation has no fixed point: a re-proposal is itself an
 interruption, the contact answers it with something else, the distance grows back, and
 the next agreement re-asks again. Measured over the same thirteen turns: **zero writes,
 the hold still open at the end, and the conversation blocked** — the persona answered
-every message with the same proposal. It was reverted (#724) and re-landed without the
+every message with the same proposal. It was reverted and re-landed without the
 re-ask. What bounds a carried hold instead are two limits, one per axis: a maximum
 number of turns it may ride unanswered, and a wall clock that a passing turn does not
 restart.

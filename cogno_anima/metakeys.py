@@ -82,7 +82,7 @@ HELD_RECORDED_ASK = "held_recorded_ask"
 # row weeks later with no context to pass, so the stamp is the only shape the declaration can
 # reach it in; the lists stay as the floor because 0 of the 277 rows on the demo box carried the
 # stamp when this closed, and a visible write counts whatever the stamp says. It was TWO
-# re-derivations: the host's grounding backstop was the other and is now a caller (host #429) —
+# re-derivations: the host's grounding backstop was the other and is now a caller in the host —
 # on the very turn this key describes it SUPPRESSES every rule
 # (`event=grounding_suppressed reason=prior_attempt_committed`) instead of rewriting a truthful
 # confirmation into a denial. Until the auditor closed, the host's OTHER offline reader (the

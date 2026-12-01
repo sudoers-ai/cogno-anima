@@ -2551,7 +2551,7 @@ sua cópia no `limits` (cogno-host); se a mantivesse seriam +2 464 por chamada.
 
 - **A NOUMENO descarta um termo preservado que seja E-MAIL ou URL e não esteja, inteiro, nas
   palavras do contacto — antes de chegar ao juiz e à voz.** Medido 3/3, determinístico
-  (`qwen3:8b`, `temperature=0`), ao regravar a cassete do onboarding no host (#954): o rewriter
+  (`qwen3:8b`, `temperature=0`), ao regravar a cassete do onboarding no host: o rewriter
   listou o e-mail do contacto em `preserved_terms` com UM carácter alterado (mesmo domínio,
   parte local a distância de edição 1) e o valor foi parar ao prompt do juiz sob `# Preserved
   terms — VALUES`. Como o juiz exige a reprodução EXACTA de cada valor preservado (critério #4,
@@ -2806,7 +2806,7 @@ sua cópia no `limits` (cogno-host); se a mantivesse seriam +2 464 por chamada.
   `ctx.metadata[mk.PII_OUTPUT_ALLOWLIST]`, porque `PipelineContext` vê um turno — por desenho. E
   `mk.PII_READER_ROLE` (o `Identity.role`) diz a quem a resposta vai.
 
-  **Por SESSÃO, não por turno**, medido contra o gabarito do bench mergeado (host #549,
+  **Por SESSÃO, não por turno**, medido contra o gabarito do bench mergeado (host,
   `a2aef70`), por CENÁRIO: a variante por turno quebra `own_email_recalled_three_turns_later` —
   o e-mail dado no turno 1 e pedido de volta no 3 — e nenhum cenário da suíte é decidido ao
   contrário. (A manchete por CORRIDA que aquele bench publicou primeiro foi retirada pelo próprio
@@ -2928,7 +2928,7 @@ sua cópia no `limits` (cogno-host); se a mantivesse seriam +2 464 por chamada.
   re-vozeamento do mesmo turno após rejeição do juiz. Reforça a leitura já escrita de que o
   gatilho está na ENTRADA. Nada muda no comportamento: a rede
   (`unwrap_envelope`) já estava lá, o `voice:json_unwrapped` já era carimbado, e a captura do
-  bloco `# Context` no host (cogno-host #510/#514/#533) está viva para apanhar o próximo.
+  bloco `# Context` no host (cogno-host) está viva para apanhar o próximo.
 
 ## Unreleased
 
