@@ -1,6 +1,6 @@
 """When the approved draft and the tool data both carry figures, which of them is a CONFLICT.
 
-A production turn raised the question (`turn_traces` id=1691, demo box, host `771cce4`,
+A production turn raised the question (`turn_traces` id=1691, demo box, the host,
 2026-09-08 21:00:09Z, row un-rewritten). The judge APPROVED the executor's draft at the first
 attempt — *"Base: R$ 135,00 por hora"*, the tenant's own configured rate — while one of the
 thirteen tool results carried a knowledge-graph edge reading *"Senhor Barriga

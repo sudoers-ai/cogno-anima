@@ -29,7 +29,7 @@ is atomic in the store (the second of two concurrent identical calls finds the f
 claim), so "the same call twice at once" is covered by the same rule as "the same call twice in
 a row". What a single transaction cannot give — the effect and its record committed together —
 is impossible here in general: a message leaves through a channel API and a vertical writes
-through its own connection. So the order is chosen for the owner's rule instead, **at most
+through its own connection. So the order is chosen for the rule instead, **at most
 once**:
 
   * ``ok`` AND ``side_effect`` → the claim becomes a SUCCESS, and the window runs from now;

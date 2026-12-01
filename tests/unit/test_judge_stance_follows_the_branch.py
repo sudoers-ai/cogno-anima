@@ -9,7 +9,7 @@
   "Default to NOT approving when you cannot verify the criteria." An instruction-tuned model
   ranks the system message above the user half, so the prompt contradicted itself on its
   strongest side.
-* A held message the owner called perfect was rejected twice. Criterion (d) of the held-message
+* A held message called perfect was rejected twice. Criterion (d) of the held-message
   rule was an EXCLUSIVE list ("anything the request and the successful tool results above do not
   support"), narrower than the GROUNDING criterion of the same prompt, and the critiques named
   values from the conversation history and a total the message showed its parts for.

@@ -1,5 +1,5 @@
 """Which TREE produced this number — the cognobench half of a rule this house
-already wrote once, for the host (`hostbench/tree.py`, cogno-host #801).
+already wrote once, for the host (`hostbench/tree.py`, cogno-host).
 
 A score without the tree that produced it is not comparable, and the failure is not
 hypothetical: on 2026-09-08 two safety numbers measured on two different corpora were

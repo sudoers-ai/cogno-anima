@@ -489,8 +489,8 @@ class Noumeno:
         changed = changed_read.value is True
         # A preserved E-MAIL/URL the contact never typed is the MODEL's, not the contact's, and
         # it is dropped HERE — before the judge demands its exact reproduction (criterion #4)
-        # and before the voice can repeat it. Measured 3/3 on the onboarding cassette (host
-        # #954): the address came back with one character altered, and every reply carrying the
+        # and before the voice can repeat it. Measured 3/3 on the onboarding cassette (host):
+        # the address came back with one character altered, and every reply carrying the
         # RIGHT one was rejected for "altering" it. Exact tokens ONLY — a figure is normalised
         # on the way to English and a "not verbatim" test would eat legitimate ones — and
         # compared against the RAW input, never the rewrite, which carries the same mutation.

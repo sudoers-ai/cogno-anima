@@ -1,9 +1,9 @@
 """On exhaustion the reply is the draft and the data — NOTHING beyond them.
 
-The owner's principle, verbatim: «quem escreve não pode escrever coisas que não sabe» — who
+The principle, verbatim: «quem escreve não pode escrever coisas que não sabe» — who
 writes cannot write what they do not know.
 
-## The measured turn (`turn_traces` 1970, turn 107, 2026-09-22; host ``2f0d2cd6``, this
+## The measured turn (`turn_traces` 1970, turn 107, 2026-09-22; the host, this
 ## library ``d34822a5``) — anonymised: no person, tenant or identity below
 
 The contact asked «e de novembro?» one turn after asking for October's classes and October's
@@ -555,7 +555,7 @@ def test_the_specimen_1198_an_action_request_keeps_the_clause():
                                           None])
 def test_the_signal_is_the_intent_class_and_an_unknown_intent_reads_as_no_action(intent_class):
     """Same 1198 shape, the intent swapped: nothing else in the carrier moves the clause.
-    `None` reads as "no action requested" — the Director's rule is "render ONLY when a write
+    `None` reads as "no action requested" — the rule is "render ONLY when a write
     was possible", and an unknown intent does not establish that it was."""
     section = _section(_render(_specimen_1198(intent_class), reason=CRITIQUE_1198),
                        "execution_verdict")

@@ -2,7 +2,7 @@
 
 A tenant writes a free-text memo on a contact's record ("Apelido: Zeca. Prefere manhã. Cliente
 difícil, reclama de tudo"). Until 2026-09-24 it was stored and read by no conversation; the
-owner then decided it becomes CONTEXT for the turn, under a privacy rule of his own: it is there
+it then becomes CONTEXT for the turn, under a privacy rule of its own: it is there
 to answer better, and it is NEVER quoted, revealed or paraphrased to the contact — the memo may
 hold the business's internal remarks about the very person reading the reply.
 

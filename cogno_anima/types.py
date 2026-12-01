@@ -1055,8 +1055,8 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
 
     A rule each consumer re-derives is a rule each consumer gets wrong alone.
 
-    The last layer that RE-DERIVED the rule instead of reading it closed on 2026-08-25 (the
-    owner's decision; host PR `fix/the-auditor-reads-the-declaration`): the offline promise
+    The last layer that RE-DERIVED the rule instead of reading it was closed by design: the
+    offline promise
     auditor (`turn_audit/promises.py::committed_from_trace`) now reads the stamp
     `trace["guards"]["committed"]` — which the host's `trace.py` writes by CALLING this
     predicate, so it carries this declaration — in UNION with the execution lists. It could
@@ -1068,7 +1068,7 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
     offline reader — the grounding replay — already taking the same key, so two halves of one
     offline layer read one row two ways; `tests/unit/test_committed_parity.py` there pinned
     the divergence with an auto-invalidating message until it closed. It was two
-    re-derivations: the grounding backstop was the other, and became a caller in host #429 —
+    re-derivations: the grounding backstop was the other, and became a caller in the host —
     on the very turn this path describes it now SUPPRESSES every rule instead of rewriting a
     truthful confirmation into a denial.
 

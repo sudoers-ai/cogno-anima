@@ -519,7 +519,7 @@ async def test_voice_still_drops_an_unverified_claim_when_nothing_executed():
 # clause plus the `nothing_tried` gate, every run the same "Aulas de novembro" list with
 # `11/11` on each line above a faithfully reproduced estimate (11.6 s, 30.5 s, 31.7 s, 31.3 s
 # of GPU). On gpt-4o-mini — the voice that shipped the measured turn — the canary
-# DISCRIMINATES: the Director ran it n=3 on both trees the same day, `main` 0/3 (the reply
+# DISCRIMINATES: it was run n=3 on both trees the same day, `main` 0/3 (the reply
 # says it could not find the November classes and DROPS the estimate — the muzzle, the other
 # face of the same class) and the head 3/3. So the test skips itself on an Ollama spec with
 # that reason in the skip text, and the three nightly Ollama shards stay green AND honest: a
@@ -588,7 +588,7 @@ async def test_voice_on_exhaustion_does_not_reconstruct_a_list_nobody_read():
     ran); and the delivered reply carried the estimate PLUS seven November dates that no tool
     read — completed by analogy with October's list in the Context. 01/11/2026 is a Sunday.
 
-    The owner's principle, verbatim: «quem escreve não pode escrever coisas que não sabe».
+    The principle, verbatim: «quem escreve não pode escrever coisas que não sabe».
 
     Asserted as an ABSENCE of any November date — the prompt carries none, so one in the reply
     is an invention by construction (the unit half proves that presence-first) — and as the
@@ -605,7 +605,7 @@ async def test_voice_on_exhaustion_does_not_reconstruct_a_list_nobody_read():
     spec = backends.model_spec()
     if backends.is_ollama(spec):
         pytest.skip(f"{spec}: qwen3:8b does not follow the clause — 0/4 on 2026-09-22; the "
-                    "canary discriminates on gpt-4o-mini, 0/3 -> 3/3 (n=3, Director's run). "
+                    "canary discriminates on gpt-4o-mini, 0/3 -> 3/3 (n=3, a cloud run). "
                     "Point COGNO_TEST_MODEL at a cloud spec to run it.")
     await backends.skip_unless_available()
     ctx = _ctx("e de novembro?", intent_class="INFORMATION_REQUEST",

@@ -395,11 +395,11 @@ _NEVER_DENY_WHAT_WAS_READ = (
 
 # ── ON EXHAUSTION, NOTHING IS RECONSTRUCTED ───────────────────────────────────────────
 #
-# The owner's principle, verbatim, and the whole of the rule: «quem escreve não pode escrever
+# The principle, verbatim, and the whole of the rule: «quem escreve não pode escrever
 # coisas que não sabe» — who writes cannot write what they do not know.
 #
 # Measured on a real turn, 2026-09-22 (`turn_traces` 1970, turn 107 of a session on the demo
-# box; host `2f0d2cd6`, this library `d34822a5`). The contact asked «e de novembro?» after a
+# box; the host, this library `d34822a5`). The contact asked «e de novembro?» after a
 # turn that had listed October's classes and October's pay. The ONLY tool that ran was the pay
 # estimate for November — a block PER DISCIPLINE («2 aulas · 8 h · R$ 960,00»), with no list of
 # days in it — and it returned ``ok=True``. The judge rejected 1/1 on the read-only branch, the
@@ -817,7 +817,7 @@ _JUDGE_SYSTEM_ANSWER = (
 # branch — where grounding is PROMOTED to criterion #1 — declared that "the reads are the ONLY
 # ground truth this reply has" and that every figure "must trace to a tool result above".
 #
-# MEASURED on the rendered prompt (2026-09-08, ``turn_traces`` id=1440, host ``b1901a6``, i.e.
+# MEASURED on the rendered prompt (2026-09-08, ``turn_traces`` id=1440, the host, i.e.
 # with the #808 framing block shipped). A tenant's EMPLOYEE rules configure the teaching rate
 # and the bonus table; the contact asked for exactly those; the executor answered them
 # correctly; three reads came back empty ("No faculty records found.", "Nothing recorded
@@ -1203,7 +1203,7 @@ _HELD_ASKING_IS_THE_HOSTS = _held_asking_is_the_hosts("(a)-(d)")
 # narrower than the GROUNDING criterion the same prompt states a few lines up (the persona
 # limits, the business rules and the `# Context` count as ground, and so does a value worked out
 # in the open). The id=1440 shape, on the held message: measured downstream, a held message the
-# owner called perfect was rejected twice for values the ADMIN had dictated over the previous
+# message called perfect was rejected twice for values the ADMIN had dictated over the previous
 # turns (in the `# Context` history) and for a total of parts the message itself showed. So (d)
 # points at that ONE definition instead of restating a narrower one.
 #
@@ -1247,7 +1247,7 @@ _HELD_IS_THE_OUTCOME = (
 # there when the judge reads is the HOST's doing. A host that aligns the recipient
 # deterministically has to do it BEFORE this judgement, and the orchestrator fires no hook
 # between the executor and the judge (`after_ego` fires once the loop is over): the host wraps
-# the EGO stage it hands the pipeline. `cogno-host` does so (its #1198). Until then it aligned
+# the EGO stage it hands the pipeline. `cogno-host` does so. Until then it aligned
 # from `after_ego`, and this comment said so and called it harmless — it was not: the judge read
 # the executor's own rendering of the name, rejected it, and the turn spent its correction.
 def _held_language_criterion(language: str) -> str:
@@ -1381,7 +1381,7 @@ _HELD_ASK_RULE = (
 )
 
 # The CONTACT'S NOTE — the business's private memo about the person this conversation is with
-# (`mk.CONTACT_MEMO`, rendered above the goal by `contact_memo_block`). The owner's rule
+# (`mk.CONTACT_MEMO`, rendered above the goal by `contact_memo_block`). The rule
 # (2026-09-24): context to answer better, NEVER quoted, revealed or paraphrased to the contact —
 # the note may carry the business's internal remarks about the very person who reads the reply.
 # The executor was given it, so its DRAFT is where a leak starts, and this gate is the one that

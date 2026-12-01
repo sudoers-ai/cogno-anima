@@ -90,7 +90,7 @@ VALID_NOUMENO_DEGRADATIONS: frozenset[str] = frozenset({EMBED_UNAVAILABLE, PRESE
 
 # ── Outgoing-PII provenance (SUPEREGO output backstop) ───────────────────────
 # Why a personal datum found in the OUTGOING text was, or was not, allowed to leave. The rule the
-# owner decided (2026-08-25): "PII may come IN, it must never go OUT" — except the contact's own,
+# By design: "PII may come IN, it must never go OUT" — except the contact's own,
 # which they are entitled to hear back (confirming an e-mail they just typed is the ANSWER, not a
 # leak). The vocabulary is closed because it is an audit alphabet: it lands in
 # `SuperegoResult.adjustments` as `pii:provenance_<value>`, which the host counts, and a
@@ -101,12 +101,12 @@ VALID_NOUMENO_DEGRADATIONS: frozenset[str] = frozenset({EMBED_UNAVAILABLE, PRESE
 # It is deliberately NOT a taxonomy of SOURCES (config / memory / graph / tool / third party).
 # The SUPEREGO holds a string and an allowlist; it can tell "the contact said this" from "the
 # contact did not", and nothing finer. Naming the source would be a guess, and the host's own
-# bench (#549, scenarios 3 vs 3b) measured that source does not decide the question anyway —
+# bench (scenarios 3 vs 3b) measured that source does not decide the question anyway —
 # two values with the SAME provenance had opposite correct answers.
 PII_PROVENANCE_TURN = "contact_turn"        # in THIS turn's message → may leave
 PII_PROVENANCE_SESSION = "contact_session"  # said earlier in THIS session → may leave
 # The reply is going to STAFF, not to a visitor. Provenance alone is under-determined and the
-# merged bench (host #549, `a2aef70`) is what says so: its `tool_result_document_number` case is
+# merged bench in the host is what says so: its `tool_result_document_number` case is
 # the tenant's own bookkeeper asking to re-read a ledger row HE wrote, and the answer key says
 # withholding it is wrong. No rule that looks only at where the value came from can tell that
 # from a patient asking for a doctor's CPF — the difference is WHO IS READING. `Identity.role`
