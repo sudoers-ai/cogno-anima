@@ -1993,14 +1993,14 @@ No code, test or configuration changed.
 
 - **O docstring de `committed_this_turn`** (`cogno_anima/types.py`), que é a enumeração canónica
   dos chamadores, passa de SIX a **SEVEN** e nomeia o novo: `assembler.py::honest_refusal`, do
-  `cogno-host` (o (D), host #1089).
+  `cogno-host`.
   - O que ele faz: num turno que o guarda recusou e para o qual ninguém pode ser oferecido, troca a
     recusa por uma frase fixa, «a dona do pedido não está disponível para este contacto».
   - Porque chama este predicado: um turno que já comitou não pode ouvir isso, e o mais largo dos
     dois responde a qualquer escrita.
 - **Nenhum comportamento muda**; é só prosa. É o `cogno-host`
   (`test_committed_prose_matches_code.py`) que compara a contagem e os NOMES com os chamadores
-  no disco das três libs: sem esta linha, o #1089 fica vermelho lá.
+  no disco das três libs: sem esta linha, fica vermelho lá.
 
 ## Unreleased — o veredicto do juiz prévio CONTA, por ferramenta e só onde o host o pede (F2.3a-on, 2026-09-25)
 
@@ -2353,7 +2353,7 @@ duas contra as regras. Isto é uma MUDANÇA DE SÍTIO, não um acréscimo: sobre
 6 811 caracteres (2 204 tokens, o200k), o pedido do juiz vai de 4 260 a 4 459 tokens (+199, o
 texto da vedação) e o prefixo idêntico entre dois turnos da mesma (persona, papel) vai de 34 a
 2 476 tokens — acima do limiar de 1 024 da cache. Um host que carimbe a chave deixa de mandar a
-sua cópia no `limits` (cogno-host #1031); se a mantivesse seriam +2 464 por chamada.
+sua cópia no `limits` (cogno-host); se a mantivesse seriam +2 464 por chamada.
 
 ## Unreleased — a docstring de `wrote_for_the_contact` deixa de contar os chamadores (2026-09-24)
 

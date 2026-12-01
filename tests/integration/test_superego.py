@@ -605,7 +605,7 @@ async def test_voice_on_exhaustion_does_not_reconstruct_a_list_nobody_read():
     spec = backends.model_spec()
     if backends.is_ollama(spec):
         pytest.skip(f"{spec}: qwen3:8b does not follow the clause — 0/4 on 2026-09-22; the "
-                    "canary discriminates on gpt-4o-mini, 0/3 -> 3/3 (n=3, Director's run). "
+                    "canary discriminates on gpt-4o-mini, 0/3 -> 3/3 (n=3, a cloud run). "
                     "Point COGNO_TEST_MODEL at a cloud spec to run it.")
     await backends.skip_unless_available()
     ctx = _ctx("e de novembro?", intent_class="INFORMATION_REQUEST",

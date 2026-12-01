@@ -13,7 +13,7 @@ The owner's decision (2026-08-25) has three parts and each one is a way this fea
   zero extra leaks. (That bench's first per-RUN headline was withdrawn by its own author as
   arithmetic; the unit is the scenario, or the decidable run.)
 
-And one property that is not the owner's decision but the correction the director made to it: the
+And one property that is not the owner's decision but a correction applied to it: the
 session allowlist carries **digests, never values**, so closing the outgoing leak does not open a
 new store of personal data in `metadata`, the trace or the logs. `test_the_feature_itself_leaks_
 nothing` is the negative control of that correction.

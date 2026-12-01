@@ -1247,7 +1247,7 @@ _HELD_IS_THE_OUTCOME = (
 # there when the judge reads is the HOST's doing. A host that aligns the recipient
 # deterministically has to do it BEFORE this judgement, and the orchestrator fires no hook
 # between the executor and the judge (`after_ego` fires once the loop is over): the host wraps
-# the EGO stage it hands the pipeline. `cogno-host` does so (its #1198). Until then it aligned
+# the EGO stage it hands the pipeline. `cogno-host` does so. Until then it aligned
 # from `after_ego`, and this comment said so and called it harmless — it was not: the judge read
 # the executor's own rendering of the name, rejected it, and the turn spent its correction.
 def _held_language_criterion(language: str) -> str:
