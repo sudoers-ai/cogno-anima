@@ -30,26 +30,27 @@ from tests.unit.test_superego import _ctx
 _BASE_SHA = "ea062168775b9c1f"
 # The WITH-the-key digest. Regenerated when the `# Spoken reply` section's text changes ON
 # PURPOSE; the base and the control (the section reverted to "") never move with it.
-# Last regenerated for 0.1.26: the list guidance became "one item per line, each line starting
-# with `- `" so the host's written-channel splitter emits the written follow-up.
-_SPOKEN_SHA = "d6fc7795d5657b9c"
-# The PRE-0.1.26 spoken section, verbatim, and the digest it produced. Rendering these old bytes
+# Last regenerated for 0.1.27: the list threshold became "three or more items", and a single
+# fact is said once in the sentence instead of being repeated as a one-line list.
+_SPOKEN_SHA = "5e449b07aad1a42e"
+# The PREVIOUS spoken section, verbatim, and the digest it produced. Rendering these old bytes
 # again (`test_control_the_old_bytes_reproduce_the_old_digest`) is the control that proves the
 # move from `_OLD_SPOKEN_SHA` to `_SPOKEN_SHA` is a deliberate change of this prompt and nothing
 # else: the only text that differs between the two is this section.
-_OLD_SPOKEN_SHA = "c9ee3d214c85542d"
+_OLD_SPOKEN_SHA = "d6fc7795d5657b9c"
 _OLD_SPOKEN_SECTION = (
     "# Spoken reply (this answer will be read aloud — obey)\n"
     "The contact sent a voice message and will HEAR this reply, not read it. Write it "
     "to be spoken, not to be read:\n"
-    "- Short, natural sentences, the way a person speaks. No markdown, no bullet marks, "
-    "no emojis, no headings.\n"
+    "- Short, natural sentences, the way a person speaks. No markdown, no emojis, no "
+    "headings.\n"
     "- Say numbers, money and times the way they are spoken aloud (\"R$ 60,00\" as sixty "
     "reais, \"15h\" as three in the afternoon, a date as its day and month).\n"
-    "- Keep it short and lead with the essential. Anything long — a list of options or "
-    "times, an address, a link — goes LAST, as a plain list: that part, and only that "
-    "part, is sent in writing. Everything else is spoken, so every fact the contact needs "
-    "is either said or in that list.\n"
+    "- Keep it short and lead with the essential. Any list (two or more items, options "
+    "or times), an address, a link — goes LAST, one item per line, each line starting "
+    "with \"- \" (the only mark allowed). That part, and only that part, is sent in "
+    "writing; everything else is spoken, so every fact the contact needs is either said "
+    "or in that list.\n"
     "- Do NOT add, drop or change any fact, figure, date or limit — this changes only "
     "HOW you say it.\n\n"
 )
@@ -120,10 +121,11 @@ def test_control_the_reverted_section_returns_the_base_bytes(monkeypatch):
 
 
 def test_control_the_old_bytes_reproduce_the_old_digest(monkeypatch):
-    """(iii, the OLD-bytes control) Rendering the PRE-0.1.26 section text again reproduces the
+    """(iii, the OLD-bytes control) Rendering the PREVIOUS section text again reproduces the
     old voice-prompt digest exactly. The change is deliberate: the only text that moved between
     `_OLD_SPOKEN_SHA` and `_SPOKEN_SHA` is this section, and it moved to the new wording on
-    purpose (the "plain list" that produced no written follow-up became `- `-marked lines)."""
+    purpose (a single fact repeated as a one-line list became a fact said once in the sentence,
+    and the list threshold rose from two items to three)."""
     monkeypatch.setattr(
         SuperegoStage, "_spoken_section", staticmethod(lambda ctx: _OLD_SPOKEN_SECTION)
     )
@@ -132,17 +134,24 @@ def test_control_the_old_bytes_reproduce_the_old_digest(monkeypatch):
     assert _OLD_SPOKEN_SHA != _SPOKEN_SHA  # the change moved the digest on purpose
 
 
-def test_a_voice_turn_marks_each_list_item_with_a_dash_so_the_follow_up_is_emitted():
-    """0.1.26: a voice reply that lists two or more items, options or times must put them LAST,
-    one item per line, each line starting with `- ` — the one mark the host's written-channel
-    splitter keys the written follow-up on. The old wording ("as a plain list", "no bullet
-    marks") produced a list in prose that was never written out; the new wording cannot."""
+def test_a_voice_turn_says_a_single_fact_once_and_lists_only_three_or_more():
+    """0.1.27: a voice reply says a single fact — one price, one time, one item's details — in
+    the sentence and never repeats it as a list line, and only a list of THREE or more items,
+    an address or a link goes LAST, one item per line starting with `- `. A fact said in prose
+    and again as a one-line list is heard twice; the old threshold ("two or more items") let the
+    model write a two-item list for a fact it had just spoken."""
     spoken = _render(voice=True)
     assert (
-        'Any list (two or more items, options or times), an address, a link — goes LAST, '
-        'one item per line, each line starting with "- " (the only mark allowed).'
+        'Say a single fact — one price, one time, one item\'s details — in the sentence, '
+        'and never repeat it as a list line.'
     ) in spoken
-    # The old self-contradiction is gone: a `- ` mark can no longer be forbidden.
+    assert (
+        'A list of three or more items (options, services or times), an address, a link — '
+        'goes LAST, one item per line, each line starting with "- " (the only mark allowed).'
+    ) in spoken
+    # The threshold moved from two to three: a single fact is no longer duplicated as a list.
+    assert "two or more items" not in spoken
+    # The old self-contradiction stays gone: a `- ` mark can no longer be forbidden.
     assert "no bullet marks" not in spoken
     assert "as a plain list" not in spoken
 

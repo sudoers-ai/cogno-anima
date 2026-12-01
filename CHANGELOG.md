@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.27 — 2026-12-01 — the spoken reply says a single fact once instead of repeating it as a list line
+
+### Fixed
+
+- **The `# Spoken reply` section now says a single fact once (`SuperegoStage._spoken_section`,
+  voice turns only).** A single fact — one price, one time, one item's details — is said in the
+  sentence and never repeated as a list line; a fact said in prose and again as a one-line list
+  is heard twice. Only a list of three or more items (options, services or times), an address or
+  a link now goes LAST, one item per line, as the written follow-up — matching the written
+  channel, which speaks a one- or two-line list in place and sends a list of three or more in
+  writing. The change is gated on `mk.REPLY_MODALITY == "voice"`: a written turn's prompt is
+  unchanged, BYTE-IDENTICAL to before. The first-voice-prompt digest in
+  `tests/unit/test_voice_spoken_section.py` is regenerated on purpose, with the base (no-key) and
+  old-bytes controls proving the move is deliberate and the written path did not move.
+
 ## 0.1.26 — 2026-12-01 — the spoken reply marks each list item with "- " so the written follow-up is emitted
 
 ### Fixed
