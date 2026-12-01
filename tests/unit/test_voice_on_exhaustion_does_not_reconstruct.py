@@ -555,7 +555,7 @@ def test_the_specimen_1198_an_action_request_keeps_the_clause():
                                           None])
 def test_the_signal_is_the_intent_class_and_an_unknown_intent_reads_as_no_action(intent_class):
     """Same 1198 shape, the intent swapped: nothing else in the carrier moves the clause.
-    `None` reads as "no action requested" — the Director's rule is "render ONLY when a write
+    `None` reads as "no action requested" — the rule is "render ONLY when a write
     was possible", and an unknown intent does not establish that it was."""
     section = _section(_render(_specimen_1198(intent_class), reason=CRITIQUE_1198),
                        "execution_verdict")

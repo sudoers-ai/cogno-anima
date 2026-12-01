@@ -519,7 +519,7 @@ async def test_voice_still_drops_an_unverified_claim_when_nothing_executed():
 # clause plus the `nothing_tried` gate, every run the same "Aulas de novembro" list with
 # `11/11` on each line above a faithfully reproduced estimate (11.6 s, 30.5 s, 31.7 s, 31.3 s
 # of GPU). On gpt-4o-mini — the voice that shipped the measured turn — the canary
-# DISCRIMINATES: the Director ran it n=3 on both trees the same day, `main` 0/3 (the reply
+# DISCRIMINATES: it was run n=3 on both trees the same day, `main` 0/3 (the reply
 # says it could not find the November classes and DROPS the estimate — the muzzle, the other
 # face of the same class) and the head 3/3. So the test skips itself on an Ollama spec with
 # that reason in the skip text, and the three nightly Ollama shards stay green AND honest: a

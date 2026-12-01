@@ -378,7 +378,7 @@ not crowning a winner:
   the measured reason in the skip text) and the nightly Ollama shards stay
   green and honest. The guarantee for this class is not a paragraph: it is the
   host's deterministic net (`unread_date_claim`), which runs where the tool
-  result is whole. Cloud n=3 is the Director's run; per *Reading a number*,
+  result is whole. Cloud n=3 is a cloud run; per *Reading a number*,
   three cloud draws are a floor estimate, not a certainty.
 
 ## Embedding-side benches (deterministic / embedder-only)

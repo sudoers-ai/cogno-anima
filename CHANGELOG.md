@@ -1622,8 +1622,8 @@ content, so the judge rejected the control too and «rejected 5/5» proved nothi
   figure of the output was approved 5/5 on both sides; the three falsifications of the held message
   (an invented figure, one digit changed, two bands' labels swapped) were rejected 5/5 on the
   branch. The clause stays: measured harmless, and its text is correct.
-- Evidence (downstream, 0600 critiques beside each): `_reguas/evidencia-2026-10-06-e1-m2/m2_*`
-  (hand-written shape, 7 arms) and `m2b_*` (the tool's real output, 4 arms). `system_fingerprint`
+- Evidence (downstream, 0600 critiques beside each): a hand-written shape (7 arms) and the
+  tool's real output (4 arms). `system_fingerprint`
   came back `None` on every call — an instrument limit of that model, noted.
 - `test_a_proposal_tells_the_judge_the_call_is_held_and_the_asking_is_the_hosts` pins the PROMPT
   half of the measured pair: the same draft without «pendente», with the call PROPOSED and with it
@@ -1716,8 +1716,7 @@ No code, test or configuration changed.
 - O executor lê só a reescrita em inglês e pode escrever o recado em inglês para um contacto que
   escreve em português. O juiz julgava o que o texto DIZ e aprovou-o; o destinatário lê essas
   palavras tal e qual.
-- **O destinatário NÃO vai ao juiz.** Esta foi a primeira forma deste PR, retirada por decisão do
-  Director. O host alinha-o de forma determinística DEPOIS do juiz, porque a soma dispara o
+- **O destinatário NÃO vai ao juiz.** Esta foi a primeira forma deste PR, retirada depois. O host alinha-o de forma determinística DEPOIS do juiz, porque a soma dispara o
   `after_ego` só depois do ciclo EGO⇄juiz. Medido pelo `Host.step` real: o juiz via «Piso 63
   Teacher» e a proposta armava com o nome alinhado. Um juiz que visse o destinatário rejeitaria
   nomes prestes a ser reparados e gastaria a única correcção. Só volta com um alinhamento ANTES
@@ -1875,7 +1874,7 @@ No code, test or configuration changed.
 - Medido a jusante, juiz de produção: a mensagem retida CERTA foi rejeitada 1/5 e 2/5 nas duas
   formas medidas (uma fabricada, 6/6), e todas as críticas pediam a pergunta de confirmação que o
   rascunho vazio não tinha — o laço do executor pára no hold, e quem pergunta é o host. A
-  medição com modelo desta variante é do consultor, sobre este ramo.
+  medição com modelo desta variante corre sobre este ramo.
 
 ### Unchanged
 
@@ -2049,7 +2048,7 @@ No code, test or configuration changed.
     proposta;
   - o alfabeto fechado e sem texto.
 - **integração** — não se aplica: não há I/O novo, e o juiz é injectado.
-- **bench** — não se aplica na lib; a activação e a medição são do host e do consultor.
+- **bench** — não se aplica na lib; a activação e a medição são do host.
 - **docs** — `docs/ACT_CONFIRM_READONLY.md` § enforcement, `CLAUDE.md` e este registo.
 
 ## Unreleased — varredura de docs do fecho da Fase 2 (B): o que o F2.3a/-bis/-v2 deixou por dizer
@@ -2098,7 +2097,7 @@ a prova.
   (`tests/unit/test_pre_judge_context.py`). Gémeos por campo: a secção e a regra de cada um, e só
   as dele; o gémeo das cinco transferências para a persona errada (a lista e a regra à frente do
   juiz); a vedação (um propósito não fecha o seu cerco nem parte a linha).
-- Integração e bench: não se aplicam — sem I/O novo; a re-corrida com modelo é do consultor.
+- Integração e bench: não se aplicam — sem I/O novo; a re-corrida com modelo fica pendente.
 
 ## Unreleased — o juízo prévio CORTADO depois de enviar não regista 0 tokens (F2.3a-bis, 2026-09-25)
 
@@ -2238,7 +2237,7 @@ o efeito no comportamento mede-se num A/B com modelo, que este PR não faz.
 - a mutação escrita como gémeo: os mesmos predicados recusam a ordem antiga;
 - as frases que situam os limites.
 
-**Não aterra sem esse A/B** (decisão do Director, 24/09).
+**Não aterra sem esse A/B.**
 
 ## Unreleased — a nota do negócio sobre o contacto: contexto para responder melhor, nunca dita (2026-09-24)
 
@@ -2246,11 +2245,11 @@ o efeito no comportamento mede-se num A/B com modelo, que este PR não faz.
 
 - **`mk.CONTACT_MEMO`** (o host escreve, POR TURNO): o memo que o inquilino escreve na ficha do
   contacto que FALA — só o dele, nunca o de outro, nunca herdado. Até hoje era guardado e nenhuma
-  conversa o lia; o dono decidiu (24/09) que passa a CONTEXTO, com a regra dele: serve para
+  conversa o lia; passou a CONTEXTO, com a regra: serve para
   responder melhor, e NUNCA se cita, revela ou parafraseia ao contacto — a nota pode ter
   observações internas sobre a própria pessoa que lê a resposta.
 - **`cogno_anima.security.contact_memo`** (exportado na raiz): `contact_memo_block` — UMA
-  renderização (cabeçalho `# Business note about this contact`, a regra do dono, vedação
+  renderização (cabeçalho `# Business note about this contact`, a regra, vedação
   `<contact_memo>` que o texto não fecha, `sanitize_untrusted`), a mesma nos três prompts;
   `memo_spans` — onde um texto repete a nota, em corridas de palavras seguidas sob a dobra-base
   do `textfold.fold` do host (NFKD, marcas fora, `casefold` por último; um chamador passa a sua
@@ -2290,7 +2289,7 @@ o efeito no comportamento mede-se num A/B com modelo, que este PR não faz.
   `IdempotencyStore`, o `InMemoryIdempotencyStore` e `idempotency_key`. Nada impedia que a MESMA
   escrita fosse executada duas vezes — o laço de correcção que volta a correr o executor depois de
   a primeira tentativa já ter escrito, o reparo que re-executa com a ferramenta forçada, um «sim»
-  respondido duas vezes à mesma proposta. O dono: «enviar duas vezes a mensagem e dizer que não
+  respondido duas vezes à mesma proposta. A regra: «enviar duas vezes a mensagem e dizer que não
   enviou é perigoso».
   - Antes de uma chamada DECLARADA correr, o digest de `(âmbito, ferramenta, argumentos
     normalizados)` é reservado atomicamente num registo; se a mesma chave já teve êxito dentro da
@@ -2421,7 +2420,7 @@ sua cópia no `limits` (cogno-host #1031); se a mantivesse seriam +2 464 por cha
 ### Fixed
 
 - **A voz, no esgotamento, deixa de reconstruir o que nenhuma leitura devolveu.** Medido num
-  turno REAL do dono (`turn_traces` 1970, turno 107, 22/09 20:38; host `2f0d2cd6`, anima
+  turno REAL (`turn_traces` 1970, turno 107, 22/09 20:38; host `2f0d2cd6`, anima
   `d34822a5`): «e de novembro?», um turno depois da lista de outubro. A ÚNICA ferramenta que
   correu foi a estimativa de remuneração de novembro — um bloco POR DISCIPLINA (8 aulas, 32 h,
   R$ 3.840,00), sem lista de dias — e devolveu `ok=True`; o juiz rejeitou 1/1 (ramo `readonly`);
@@ -2432,7 +2431,7 @@ sua cópia no `limits` (cogno-host #1031); se a mantivesse seriam +2 464 por cha
   OUTUBRO do turno 106 era real (`get_professor_schedule`) e estava no `# Context` da voz
   (4 530 chars): a voz completou novembro por analogia com outubro.
 
-  **O princípio do dono, textual: «quem escreve não pode escrever coisas que não sabe».** A voz
+  **O princípio, textual: «quem escreve não pode escrever coisas que não sabe».** A voz
   não é fonte; proveniência ou nada; no esgotamento nunca se reconstrói.
 
   **Desenho.** Uma cláusula INCONDICIONAL, `_NOTHING_BEYOND_WHAT_WAS_READ`, escrita uma vez e
@@ -2496,7 +2495,7 @@ sua cópia no `limits` (cogno-host #1031); se a mantivesse seriam +2 464 por cha
   persistido está cortado a 240 chars e o bloco inteiro é assumido pela FORMA (por disciplina,
   sem lista de dias) — dito no docstring.
 
-  **(a) `nothing_tried` só renderiza quando uma ACÇÃO foi pedida (decisão do Director, 22/09).**
+  **(a) `nothing_tried` só renderiza quando uma ACÇÃO foi pedida.**
   A cláusula «NOTHING WAS EVEN TRIED … the critique says what was MISSING … write THAT
   instead» foi escrita para uma CONFIRMAÇÃO em falta num turno de ESCRITA (espécime 1198:
   `resolve_date` só, despesa nunca registada), mas o seu gate, `write_attempted_this_turn`, é
@@ -2526,9 +2525,9 @@ sua cópia no `limits` (cogno-host #1031); se a mantivesse seriam +2 464 por cha
   | modelo | árvore | n | resultado | leitura |
   |---|---|---|---|---|
   | qwen3:8b (local) | cláusula, 3 redacções, e cláusula + (a) | 4 corridas (11,6 s · 30,5 s · 31,7 s · 31,3 s de GPU) | **0/4** | «Aulas de novembro» com `11/11` em cada linha por cima da estimativa inteira; a 1.ª redacção mordaçou a estimativa em vez de inventar datas |
-  | gpt-4o-mini (a voz de produção do t107) | `main` d34822a5, sem cláusula | 3 (corrida do Director) | **0/3** | «não consegui encontrar as aulas de novembro» e larga a estimativa — a MORDAÇA, a outra face da mesma classe; sem datas inventadas nesta fixture |
+  | gpt-4o-mini (a voz de produção do t107) | `main` d34822a5, sem cláusula | 3 (corrida em nuvem) | **0/3** | «não consegui encontrar as aulas de novembro» e larga a estimativa — a MORDAÇA, a outra face da mesma classe; sem datas inventadas nesta fixture |
   | gpt-4o-mini | cláusula só (29eafab6) | 1 | 1/1 | — |
-  | gpt-4o-mini | cláusula + (a) (832d0ab1) | 3 (corrida do Director) | **3/3** | sem `dd/11`, estimativa inteira |
+  | gpt-4o-mini | cláusula + (a) (832d0ab1) | 3 (corrida em nuvem) | **3/3** | sem `dd/11`, estimativa inteira |
 
   **Instrução não é garantia.** No modelo de produção a cláusula move (0/3 → 3/3); no qwen3
   não move (0/4). As duas coisas são verdadeiras e este registo diz as duas. Por isso o canário
@@ -2794,7 +2793,7 @@ sua cópia no `limits` (cogno-host #1031); se a mantivesse seriam +2 464 por cha
 ### Added
 
 - **O backstop de PII na saída passou a DECIDIR por proveniência, e a redigir quando actua.** A
-  regra do dono: *"a validação e proteção já deveria estar automaticamente no SUPEREGO, podendo
+  regra: *"a validação e proteção já deveria estar automaticamente no SUPEREGO, podendo
   entrar, mas nunca sair"* — com a única excepção de que o dado do PRÓPRIO contato pode
   voltar-lhe: confirmar o e-mail que a pessoa acabou de escrever **é a resposta**, não uma fuga.
 

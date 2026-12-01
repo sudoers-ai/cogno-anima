@@ -97,7 +97,7 @@ async def test_the_email_the_contact_typed_stays_and_nothing_is_marked():
     assert TAG not in _tags(ctx)
 
 
-# ── control 2: the Director's narrowing — figures, names and phrases never take this path ──
+# ── control 2: the narrowing — figures, names and phrases never take this path ──
 
 async def test_a_figure_is_never_dropped_for_not_being_verbatim():
     """"R$ 1.000,00" typed, "1000" preserved: not verbatim, and CORRECT — the rewriter
