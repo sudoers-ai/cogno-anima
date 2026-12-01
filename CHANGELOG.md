@@ -11,12 +11,13 @@
   spoken" and the speech that is synthesized can never disagree.
 - **A `# Spoken reply` section in the voice prompt (`SuperegoStage._spoken_section`), rendered only
   when `mk.REPLY_MODALITY == "voice"`.** It instructs the voice to write for the ear: short natural
-  sentences, no markdown or emojis, numbers and times said the way they are spoken, the essential
-  first (it MAY say less than a written answer would), and any list, address or link placed LAST so
-  the host can send those in a separate written message. Framed, like the traits section, as
-  delivery-only — it shapes HOW the reply is said, never WHAT: no fact, figure, date or limit is
-  added, dropped or changed. It is the SAME voice call, not a second generation. `_VOICE_BLOCKS`
-  gains the `("# Spoken reply", "spoken")` row so the prompt inventory reports it.
+  sentences, no markdown or emojis, numbers and times said the way they are spoken. Anything long —
+  a list of options or times, an address, a link — goes LAST, as a plain list: that part, and only
+  that part, is sent in writing; everything else is spoken, so every fact the contact needs is
+  either said or in that list. Framed, like the traits section, as delivery-only — it shapes HOW the
+  reply is said, never WHAT: no fact, figure, date or limit is added, dropped or changed. It is the
+  SAME voice call, not a second generation. `_VOICE_BLOCKS` gains the `("# Spoken reply", "spoken")`
+  row so the prompt inventory reports it.
 
 ### Unchanged
 

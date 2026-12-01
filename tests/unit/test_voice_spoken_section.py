@@ -27,6 +27,9 @@ from tests.unit.test_superego import _ctx
 # Digest of the first voice prompt WITHOUT the modality key, taken on the base tree (a4740a2,
 # which has no `_spoken_section`): no key → base bytes, so this is the base render's digest.
 _BASE_SHA = "ea062168775b9c1f"
+# The WITH-the-key digest. Regenerated when the `# Spoken reply` section's text changes ON
+# PURPOSE; the base and the control (the section reverted to "") never move with it.
+_SPOKEN_SHA = "c9ee3d214c85542d"
 _PAYLOAD = "check_availability: 09:00, 10:00"
 
 
@@ -55,10 +58,11 @@ def test_a_value_other_than_voice_is_also_the_base():
 
 
 def test_with_the_key_the_digest_moves_and_the_section_is_there():
-    """(ii) The key adds the `# Spoken reply` section and the digest changes."""
+    """(ii) The key adds the `# Spoken reply` section and the digest changes to the pinned one."""
     spoken = _render(voice=True)
     assert "# Spoken reply" in spoken
     assert _sha(spoken) != _BASE_SHA
+    assert _sha(spoken) == _SPOKEN_SHA
 
 
 def test_the_digest_moves_ONLY_by_the_section():

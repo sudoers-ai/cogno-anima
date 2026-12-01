@@ -4658,11 +4658,13 @@ class SuperegoStage:
 
         A reply for the ear is not the reply for the eye: markdown and emojis do not speak,
         a list read aloud loses the contact, and a figure has to be said the way a person says
-        it. The essential comes first, and it MAY be shorter than a written answer would be —
-        the host sends any list, address or link in a written message of its own afterwards, so
-        those go at the END as a plain list the host can lift out. Framed, like the traits
-        section above, as delivery-only: it shapes HOW the reply is said, never WHAT — no fact,
-        figure, date or limit is added, dropped or changed.
+        it. The essential comes first, and it MAY be shorter than a written answer would be.
+        Anything long — a list of options or times, an address, a link — goes LAST, as a plain
+        list, because THAT part, and only that part, is the piece the host sends in a written
+        message of its own afterwards; everything else is spoken, so every fact the contact needs
+        is either said or in that list. Framed, like the traits section above, as delivery-only:
+        it shapes HOW the reply is said, never WHAT — no fact, figure, date or limit is added,
+        dropped or changed.
 
         Absent key (or any value other than ``"voice"``) → no section, so a written turn gets a
         BYTE-IDENTICAL prompt to before this feature.
@@ -4677,10 +4679,10 @@ class SuperegoStage:
             "no emojis, no headings.\n"
             "- Say numbers, money and times the way they are spoken aloud (\"R$ 60,00\" as sixty "
             "reais, \"15h\" as three in the afternoon, a date as its day and month).\n"
-            "- Lead with the essential; it is fine to say LESS than a written answer would — the "
-            "contact gets any details in writing right after.\n"
-            "- Put any list, address or link LAST, as a plain list, because it is sent to the "
-            "contact in a separate written message.\n"
+            "- Keep it short and lead with the essential. Anything long — a list of options or "
+            "times, an address, a link — goes LAST, as a plain list: that part, and only that "
+            "part, is sent in writing. Everything else is spoken, so every fact the contact needs "
+            "is either said or in that list.\n"
             "- Do NOT add, drop or change any fact, figure, date or limit — this changes only "
             "HOW you say it.\n\n"
         )
