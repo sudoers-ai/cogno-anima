@@ -4659,10 +4659,13 @@ class SuperegoStage:
         A reply for the ear is not the reply for the eye: markdown and emojis do not speak,
         a list read aloud loses the contact, and a figure has to be said the way a person says
         it. The essential comes first, and it MAY be shorter than a written answer would be.
-        Anything long — a list of options or times, an address, a link — goes LAST, as a plain
-        list, because THAT part, and only that part, is the piece the host sends in a written
-        message of its own afterwards; everything else is spoken, so every fact the contact needs
-        is either said or in that list. Framed, like the traits section above, as delivery-only:
+        Any list (two or more items, options or times), an address, a link — goes LAST, one item
+        per line, each line starting with ``"- "`` (the only mark allowed), because THAT part, and
+        only that part, is the piece the host sends in a written message of its own afterwards;
+        the host's written-channel splitter keys that follow-up on those ``"- "`` line starts, so
+        a list said in prose would never be written out. Everything else is spoken, so every fact
+        the contact needs is either said or in that list. Framed, like the traits section above, as
+        delivery-only:
         it shapes HOW the reply is said, never WHAT — no fact, figure, date or limit is added,
         dropped or changed.
 
@@ -4675,14 +4678,15 @@ class SuperegoStage:
             "# Spoken reply (this answer will be read aloud — obey)\n"
             "The contact sent a voice message and will HEAR this reply, not read it. Write it "
             "to be spoken, not to be read:\n"
-            "- Short, natural sentences, the way a person speaks. No markdown, no bullet marks, "
-            "no emojis, no headings.\n"
+            "- Short, natural sentences, the way a person speaks. No markdown, no emojis, no "
+            "headings.\n"
             "- Say numbers, money and times the way they are spoken aloud (\"R$ 60,00\" as sixty "
             "reais, \"15h\" as three in the afternoon, a date as its day and month).\n"
-            "- Keep it short and lead with the essential. Anything long — a list of options or "
-            "times, an address, a link — goes LAST, as a plain list: that part, and only that "
-            "part, is sent in writing. Everything else is spoken, so every fact the contact needs "
-            "is either said or in that list.\n"
+            "- Keep it short and lead with the essential. Any list (two or more items, options "
+            "or times), an address, a link — goes LAST, one item per line, each line starting "
+            "with \"- \" (the only mark allowed). That part, and only that part, is sent in "
+            "writing; everything else is spoken, so every fact the contact needs is either said "
+            "or in that list.\n"
             "- Do NOT add, drop or change any fact, figure, date or limit — this changes only "
             "HOW you say it.\n\n"
         )
