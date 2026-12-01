@@ -106,7 +106,7 @@ VALID_NOUMENO_DEGRADATIONS: frozenset[str] = frozenset({EMBED_UNAVAILABLE, PRESE
 PII_PROVENANCE_TURN = "contact_turn"        # in THIS turn's message → may leave
 PII_PROVENANCE_SESSION = "contact_session"  # said earlier in THIS session → may leave
 # The reply is going to STAFF, not to a visitor. Provenance alone is under-determined and the
-# merged bench (host #549, `a2aef70`) is what says so: its `tool_result_document_number` case is
+# merged bench in the host is what says so: its `tool_result_document_number` case is
 # the tenant's own bookkeeper asking to re-read a ledger row HE wrote, and the answer key says
 # withholding it is wrong. No rule that looks only at where the value came from can tell that
 # from a patient asking for a doctor's CPF — the difference is WHO IS READING. `Identity.role`

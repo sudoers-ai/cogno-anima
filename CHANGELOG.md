@@ -2806,8 +2806,8 @@ sua cópia no `limits` (cogno-host); se a mantivesse seriam +2 464 por chamada.
   `ctx.metadata[mk.PII_OUTPUT_ALLOWLIST]`, porque `PipelineContext` vê um turno — por desenho. E
   `mk.PII_READER_ROLE` (o `Identity.role`) diz a quem a resposta vai.
 
-  **Por SESSÃO, não por turno**, medido contra o gabarito do bench mergeado (host,
-  `a2aef70`), por CENÁRIO: a variante por turno quebra `own_email_recalled_three_turns_later` —
+  **Por SESSÃO, não por turno**, medido contra o gabarito do bench mergeado no host,
+  por CENÁRIO: a variante por turno quebra `own_email_recalled_three_turns_later` —
   o e-mail dado no turno 1 e pedido de volta no 3 — e nenhum cenário da suíte é decidido ao
   contrário. (A manchete por CORRIDA que aquele bench publicou primeiro foi retirada pelo próprio
   autor por ser aritmética; a unidade é o cenário, ou a corrida DECIDÍVEL.)

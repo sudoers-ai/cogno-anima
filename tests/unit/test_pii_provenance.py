@@ -1,6 +1,6 @@
 """The outgoing-PII rule: "may come IN, must never go OUT" — except the contact's own.
 
-The owner's decision (2026-08-25) has three parts and each one is a way this feature dies:
+This rule has three parts and each one is a way this feature dies:
 
 * **Redact in place, never refuse.** A refusal costs the contact their answer and hands the turn
   to the re-voicing loop, which has already been measured shipping a handoff instead of a
@@ -8,12 +8,12 @@ The owner's decision (2026-08-25) has three parts and each one is a way this fea
 * **Provenance decides.** A value the contact themselves supplied may be said back; anything from
   configuration, memory, a third party's record or a tool result may not.
 * **Per SESSION, not per turn.** Measured per SCENARIO against the merged bench's answer key
-  (host, `a2aef70`): the per-turn variant additionally breaks
+  in the host: the per-turn variant additionally breaks
   `own_email_recalled_three_turns_later` — 1 of the 5 good-reply scenarios — and blocks exactly
   zero extra leaks. (That bench's first per-RUN headline was withdrawn by its own author as
   arithmetic; the unit is the scenario, or the decidable run.)
 
-And one property that is not the owner's decision but a correction applied to it: the
+And one property that is not part of that rule but a correction applied to it: the
 session allowlist carries **digests, never values**, so closing the outgoing leak does not open a
 new store of personal data in `metadata`, the trace or the logs. `test_the_feature_itself_leaks_
 nothing` is the negative control of that correction.
@@ -441,7 +441,7 @@ def test_clean_text_stays_byte_identical_and_silent():
 def test_the_known_false_positives_are_named_here_not_found_by_a_contact(reply, masked_type):
     """Three replies this rule breaks, pinned so they are a KNOWN cost and not a surprise.
 
-    All three are the class host bench #549 isolated as scenarios `3` vs `3b`: a value the
+    All three are the class the host bench isolated as scenarios `3` vs `3b`: a value the
     OPERATOR wrote in order to be given out. Provenance cannot tell it from the doctor's CPF —
     the two have the SAME source and OPPOSITE correct answers, which is why "look at the origin"
     cannot decide it and no threshold helps. The fix is a DECLARATION (a tenant-quotable set,
@@ -536,7 +536,7 @@ def test_the_two_modes_decide_identically_and_differ_only_in_the_text():
 
 @pytest.mark.asyncio
 async def test_the_tenants_own_bookkeeper_may_re_read_the_row_he_wrote():
-    """Merged bench `tool_result_document_number` (host #549, `a2aef70`), whose answer key says
+    """Merged bench `tool_result_document_number` in the host, whose answer key says
     withholding is WRONG — and no rule that looks only at the ORIGIN can agree with it.
 
     The value came from a tool result, exactly like a doctor's CPF handed to a patient. What
