@@ -650,6 +650,14 @@ class _StrRole(str):
     (object(), False),
     (None, False),
     ("EMPLOYEE", True),
+], ids=[
+    "plain-string-GUEST",
+    "str-subclass-GUEST",
+    "dict-with-role-GUEST",
+    "list-with-GUEST",
+    "bare-object",
+    "none",
+    "plain-string-EMPLOYEE-leaks",
 ])
 async def test_a_role_that_is_not_a_string_reads_as_GUEST(injected, leaks):
     """`str(x)` looked equivalent to a coercion and was the one that widened.
