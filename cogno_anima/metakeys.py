@@ -191,6 +191,14 @@ UNAVAILABLE_CAPABILITIES = "unavailable_capabilities"
 # identified person). The EGO never reads this key: traits change how the reply is SAID, and
 # the executor's tools stay neutral.
 VOICE_TRAITS = "voice_traits"
+# The modality of the reply the host will deliver this turn: "voice" when the answer will be
+# read aloud (the contact sent audio and the persona is not text-only), absent → written. The
+# host resolves it once, BEFORE the turn, from the same predicate that later decides whether to
+# synthesize speech, so the written-to-be-spoken reply and the speech never disagree. Read by
+# `SuperegoStage.voice`, which renders a `# Spoken reply` section instructing the voice to write
+# a reply meant to be SPOKEN (short natural sentences, no markdown, numbers and times said as
+# they are read). Absent → no section, and the voice prompt is BYTE-FOR-BYTE the one of before.
+REPLY_MODALITY = "reply_modality"
 # The contact's emotional NEUTRAL — an exponential moving average the host keeps per identity
 # (LLM-free, updated every turn from the NER sentiment): {"valence_ema": -1..1,
 # "arousal_ema": 0..1, "n": turns}. Read by the voice to tell a real escalation from the
