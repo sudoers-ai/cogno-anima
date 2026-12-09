@@ -75,7 +75,7 @@ _MEMO_IS_PRIVATE = (
 MEMO_MASK = "[…]"
 
 # The critique mask's run length. Two words, because the remark a judge quotes when it rejects
-# a leak is SHORT — «cliente difícil» is the measured shape of the owner's example — and a
+# a leak is SHORT — «cliente difícil» is the measured shape of the example — and a
 # three-word rule would let exactly that through to the voice. The cost of two is masking a
 # harmless pair the critique happens to share with the note; it is bounded by requiring one
 # word of at least `_CONTENT_CHARS` characters in the run, so a function-word pair ("de um",

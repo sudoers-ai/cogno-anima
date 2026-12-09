@@ -7,7 +7,7 @@ routes `pii_risk == "HIGH"` straight to the SUPEREGO, so on such a turn the EGO 
 registration data and the system cannot write it down — and the model, holding no tools, says
 what it would have done: *"Vou cadastrar a empresa …"*.
 
-Measured on the owner's own scenario (2026-09-03, session `1a6cb213`, the host):
+Measured on an example scenario (session `0000beef`, the host):
 
     t1  SECRETARY  pii=[]                        risco=NONE    rota=EGO   ferramentas: 6, com company_registration
     t2  SECRETARY  pii=[EMAIL, PHONE, TAX_ID]    risco=HIGH    rota=SUPEREGO   ferramentas: 0   <-- o cadastro

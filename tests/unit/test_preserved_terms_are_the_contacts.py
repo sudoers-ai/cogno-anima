@@ -6,7 +6,7 @@ with ONE character altered — same domain, local part at edit distance 1 — an
 the same altered address. The judge demands the exact reproduction of every preserved VALUE
 (criterion #4, #172), so a reply carrying the RIGHT address was rejected for "altering" it, the
 correction loop exhausted, and the contact got the failure sentence — or the voice repeated the
-wrong address. The owner will test the onboarding with his own e-mail.
+wrong address. An operator testing the onboarding with their own e-mail is the case.
 
 The rule is narrow ON PURPOSE. An e-mail or a URL is an exact token by nature: there is no
 legitimate rewrite of one, so a preserved e-mail/URL that is not in the contact's own words is

@@ -2,7 +2,7 @@
 
 ## The defect
 
-Turn 135, the owner's own tenant: the voice asks «poderia fornecer o nome completo?». Turn 136:
+Turn 135, an example tenant: the voice asks «poderia fornecer o nome completo?». Turn 136:
 the contact answers with the name — the RIGHT one, the one the name resolver would have matched
 on its own — and the guard replies «Desculpe, mas não posso ajudar com isso.». The turn ends
 there: `ego.ran=false`, `tools_offered=[]`, the judge never runs, and the only byte of evidence

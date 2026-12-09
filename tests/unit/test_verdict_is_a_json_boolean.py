@@ -536,7 +536,7 @@ def _references(name: str, *, owner: str = "") -> "set[tuple[str, str]]":
     off the AST, so a caller added tomorrow is listed here without anyone remembering to.
 
     With ``owner`` the reference must be the attribute ``<owner>.<name>`` (or ``self``/``cls``
-    inside the owner's own module): another class's method of the same name is another
+    inside the owner's module): another class's method of the same name is another
     function — the NOUMENO has a ``_parse_json`` of its own."""
     root = Path(cogno_anima.__file__).parent
     found: "set[tuple[str, str]]" = set()
