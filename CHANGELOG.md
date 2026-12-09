@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.32 — 2026-12-09 — the EGO duplicate-WRITE ceiling counts COMMITTED calls only
+
+### Fixed
+
+- **The strict duplicate-WRITE ceiling (`EgoStage.MAX_DUPLICATE_WRITE_CALLS = 1`) now counts
+  only COMMITTED (`ok=True`) executions, not every attempt.** Before, a host-declared write was
+  counted the moment it was dispatched, so a write the host REFUSED (`ok=False`) still consumed
+  the ceiling — and a legitimate "refused → read → identical write" retry was blocked as a
+  duplicate on the next step, so the write never happened. That retry is exactly the
+  id-provenance pattern the loop already supports (a host guard refuses a write until the SAME
+  turn reads the id, then expects the IDENTICAL call again; the intervening read clears the
+  failed-signature memory). A dedicated `committed_calls` counter is incremented after
+  `dispatcher.execute` only when the result is `ok`, and the WRITE ceiling reads its
+  start-of-step snapshot, the way the general ceiling reads `seen_before`.
+- **The general duplicate ceiling is unchanged** — `MAX_DUPLICATE_CALLS = 2` over all
+  executions (commits and refusals), `seen_before`/`seen_calls` as before — so: an OK write
+  re-issued in the next step is STILL blocked at the 2nd (a committed write brings nothing new);
+  two identical writes in ONE step both run ("two coffees") and a 3rd same-step repeat is still
+  blocked by the live within-step ceiling; a refused write re-issued with NO read between is
+  still bounded by `failed_calls` (`blocked_retry`); and a write refused repeatedly WITH a read
+  between each is still bounded by the general ceiling. Reads are unaffected.
+
 ## 0.1.31 — 2026-12-09 — a single 150k-token safety ceiling per EGO executor pass
 
 ### Added

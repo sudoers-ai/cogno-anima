@@ -1560,3 +1560,149 @@ async def test_same_step_many_identical_calls_without_policy_cap_at_two(n):
     disp = StubDispatcher.with_tools("record_expense")       # no is_mutating
     await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
     assert len(disp.executed) == 2, f"{n} same-step calls (no policy) ran {len(disp.executed)}×"
+
+
+# ── the duplicate-WRITE ceiling counts COMMITTED calls only (0.1.32) ──────────────────────────
+# The strict WRITE ceiling (`MAX_DUPLICATE_WRITE_CALLS = 1`) must count COMMITTED (`ok=True`)
+# executions, NOT every attempt. Before, a host-REFUSED write (`ok=False`) still consumed the
+# ceiling, so the id-provenance "refused → read → identical write" retry died as a duplicate and
+# the write never happened. These are the reviewer's mandatory controls (a)–(e).
+
+
+def _writes(ctx):
+    return [t for t in ctx.ego_result.tools_executed if t.tool == "record_expense"]
+
+
+@pytest.mark.asyncio
+async def test_ceiling_a_committed_write_blocks_identical_in_the_next_step():
+    """(a) An OK write re-issued in the NEXT step is STILL blocked at the 2nd — a committed
+    write brings nothing new, so 0.1.30 stays closed.
+
+    Mutation that kills it: remove the `ok`-gated `committed_calls[sig] += 1` increment — the
+    committed count never grows, the ceiling never fires, and the write commits twice.
+    """
+    backend = ScriptedToolCallingBackend([
+        _tool_turn("record_expense", {"amount": 5}),      # commits
+        _tool_turn("record_expense", {"amount": 5}),      # identical next step → blocked
+        {"content": "Recorded."}])
+    disp = PolicyDispatcher.with_tools("record_expense", mutating=("record_expense",),
+                                       side_effects={"record_expense": True})
+    ctx = await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert disp.executed == [("record_expense", {"amount": 5})], "the write committed a 2nd time"
+    blocked = [t for t in _writes(ctx) if t.error == "duplicate"]
+    assert len(blocked) == 1
+
+
+@pytest.mark.asyncio
+async def test_ceiling_b_two_coffees_same_step_run_third_identical_blocked():
+    """(b) Two identical writes in the SAME step both run ("two coffees"); a 3rd identical in
+    the same step is blocked by the live within-step ceiling.
+
+    Mutation that kills it: drop the live `seen_calls >= MAX_DUPLICATE_CALLS` branch — all three
+    run and a real third entry is written; or apply the WRITE ceiling to the step-start snapshot
+    as commits accrue within the step — the 2nd coffee vanishes.
+    """
+    backend = ScriptedToolCallingBackend([
+        _n_calls("record_expense", {"amount": 5}, 3),     # three identical in ONE step
+        {"content": "done"}])
+    disp = PolicyDispatcher.with_tools("record_expense", mutating=("record_expense",),
+                                       side_effects={"record_expense": True})
+    ctx = await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert len(disp.executed) == 2, "the two coffees did not both run"
+    blocked = [t for t in _writes(ctx) if t.error == "duplicate"]
+    assert len(blocked) == 1, "the 3rd identical same-step write was not blocked"
+
+
+@pytest.mark.asyncio
+async def test_ceiling_c_refused_write_no_read_between_is_blocked_retry():
+    """(c) A refused write re-issued with NO read in between is bounded by `failed_calls`
+    (`blocked_retry`), not by the WRITE ceiling — it ran once and the 2nd is a blocked retry.
+
+    Mutation that kills it: drop the `failed_calls` guard — the refused write is dispatched
+    again with nothing new having happened.
+    """
+    def refuse(_a):
+        return ToolResult(output="", ok=False, error="refused by host guard")
+
+    backend = ScriptedToolCallingBackend([
+        _tool_turn("record_expense", {"amount": 5}),      # refused
+        _tool_turn("record_expense", {"amount": 5}),      # identical, NO read between
+        {"content": "ok"}])
+    disp = PolicyDispatcher.with_tools("record_expense", mutating=("record_expense",),
+                                       handlers={"record_expense": refuse})
+    ctx = await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert disp.executed == [("record_expense", {"amount": 5})], "a refused retry was dispatched"
+    assert [t.error for t in _writes(ctx)] == ["refused by host guard", "blocked_retry"]
+
+
+@pytest.mark.asyncio
+async def test_ceiling_d_refused_write_then_read_then_identical_executes():
+    """(d) NEW: refused write → read ok → identical write → EXECUTES once. This is the
+    id-provenance retry the ceiling must not kill: the refusal did not commit, so the identical
+    call after the intervening read runs.
+
+    Mutation that kills it: make the WRITE ceiling count ALL executions (read `seen_before`
+    instead of `committed_before`) — the refused attempt consumes the ceiling and the retry is
+    blocked as a duplicate.
+    """
+    state = {"read": False}
+
+    def write(_a):
+        if not state["read"]:
+            return ToolResult(output="", ok=False, error="read the id first")
+        return ToolResult(output="recorded", ok=True)
+
+    def read(_a):
+        state["read"] = True
+        return ToolResult(output="id=7", ok=True)
+
+    backend = ScriptedToolCallingBackend([
+        _tool_turn("record_expense", {"amount": 5}),      # refused by the id-provenance guard
+        _tool_turn("get_id", {}),                          # the requested read succeeds
+        _tool_turn("record_expense", {"amount": 5}),      # identical retry → must RUN
+        {"content": "done"}])
+    disp = PolicyDispatcher.with_tools(
+        "record_expense", "get_id", mutating=("record_expense",),
+        side_effects={"record_expense": True},
+        handlers={"record_expense": write, "get_id": read})
+    ctx = await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    writes = _writes(ctx)
+    assert [w.ok for w in writes] == [False, True], "the identical retry was blocked"
+    assert disp.executed.count(("record_expense", {"amount": 5})) == 2
+    assert not [t for t in writes if t.error in ("duplicate", "blocked_retry")]
+    assert ctx.ego_result.interrupted is False
+
+
+@pytest.mark.asyncio
+async def test_ceiling_e_refused_twice_with_reads_blocks_at_the_general_ceiling():
+    """(e) NEW: (d)'s machinery, but the write keeps being refused. refused → read → identical
+    (refused again) → read → identical → now BLOCKED by the GENERAL ceiling
+    (`MAX_DUPLICATE_CALLS = 2`, over ALL executions): the write ran twice without committing,
+    and the loop is bounded regardless of the committed-only WRITE ceiling.
+
+    Mutation that kills it: drop the general `seen_before`/`seen_calls` ceiling — a write that
+    is refused forever (with a read clearing `failed_calls` each time) would loop without bound.
+    """
+    def refuse(_a):
+        return ToolResult(output="", ok=False, error="still refused")
+
+    reads = {"n": 0}
+
+    def read(_a):
+        reads["n"] += 1
+        return ToolResult(output=f"id {reads['n']}", ok=True)
+
+    backend = ScriptedToolCallingBackend([
+        _tool_turn("record_expense", {"amount": 5}),      # refused (runs)
+        _tool_turn("get_id", {}),                          # read clears failed_calls
+        _tool_turn("record_expense", {"amount": 5}),      # refused again (runs)
+        _tool_turn("get_id", {}),                          # read clears failed_calls
+        _tool_turn("record_expense", {"amount": 5}),      # 3rd attempt → general ceiling blocks
+        {"content": "ok"}])
+    disp = PolicyDispatcher.with_tools(
+        "record_expense", "get_id", mutating=("record_expense",),
+        handlers={"record_expense": refuse, "get_id": read})
+    ctx = await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert disp.executed.count(("record_expense", {"amount": 5})) == 2, "general ceiling missing"
+    writes = _writes(ctx)
+    assert [w.error for w in writes] == ["still refused", "still refused", "duplicate"]

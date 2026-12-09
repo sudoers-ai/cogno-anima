@@ -174,16 +174,24 @@ class EgoStage:
     MAX_STEPS_COMPOSITE = 8        # multi-task request (intent.is_composite) → more loop budget
     MAX_DUPLICATE_CALLS = 2        # same (tool,args) seen this many times → block + warn
     # A WRITE repeated ACROSS loop steps is blocked harder: the host-declared mutating tool is
-    # blocked the SECOND time it comes round (seen once already → block). A re-issued write in a
-    # later step cannot bring anything new — the first already committed — so looping it is only
-    # risk of a double side effect; a read may legitimately re-run (state moved), so it keeps the
-    # looser `MAX_DUPLICATE_CALLS`. Applies only to a tool the host POSITIVELY declared mutating
-    # (`ToolPolicyDispatcher.is_mutating`); no policy → no claim → the read cap, the same
-    # fail-safe direction the same-step guard and the read-only mask take. It is measured over
-    # steps, never within one: two identical writes in ONE model turn may be two real entries
-    # (the same-step guard's "two coffees"), so this cap reads the count as it stood at the
-    # START of the step — the second coffee still runs; the next STEP's repeat is blocked.
-    MAX_DUPLICATE_WRITE_CALLS = 1  # a declared WRITE repeated across steps → block at the 2nd
+    # blocked the SECOND time it COMMITS (one `ok` execution already → block the next). A
+    # re-issued write in a later step cannot bring anything new once it has COMMITTED (`ok`), so
+    # looping it is only risk of a double side effect; a read may legitimately re-run (state
+    # moved), so it keeps the looser `MAX_DUPLICATE_CALLS`. **The count is of COMMITTED (`ok`)
+    # executions, not of attempts** (`committed_calls`, not `seen_calls`): a write the host
+    # REFUSED (`ok=False`) did not commit, so it does not count here. That is the id-provenance
+    # refusal case — a host may refuse a write until the SAME turn reads the id, then expect the
+    # IDENTICAL call again; counting the refusal would kill that retry as a "duplicate" and the
+    # write would never happen. A refused write with no read between is still bounded by
+    # `failed_calls` (blocked_retry), and the general `MAX_DUPLICATE_CALLS` ceiling still bounds
+    # a write refused repeatedly with a read between each. Applies only to a tool the host
+    # POSITIVELY declared mutating (`ToolPolicyDispatcher.is_mutating`); no policy → no claim →
+    # the read cap, the same fail-safe direction the same-step guard and the read-only mask take.
+    # It is measured over steps, never within one: two identical writes in ONE model turn may be
+    # two real entries (the same-step guard's "two coffees"), so this cap reads the COMMITTED
+    # count as it stood at the START of the step — the second coffee still runs; the next STEP's
+    # repeat is blocked.
+    MAX_DUPLICATE_WRITE_CALLS = 1  # a declared WRITE repeated across steps → block the 2nd COMMIT
     MAX_CONSECUTIVE_BLOCKS = 2     # this many all-blocked steps in a row → abort the loop
     # ── the safety ceiling: tokens a single executor PASS may spend ──────────────────────────
     # A SINGLE runaway guard, 150 000 prompt+completion tokens summed across the WHOLE loop of
@@ -298,6 +306,11 @@ class EgoStage:
         fingerprint: Optional[str] = None
         served_model: Optional[str] = None
         seen_calls: dict[str, int] = {}
+        # COMMITTED (ok=True) executions per signature — the counter the strict WRITE ceiling
+        # reads. It is NOT `seen_calls`: a write the host REFUSED (ok=False) is not a commit, so
+        # it must not count toward "this write already happened". Incremented AFTER execute, only
+        # when `r.ok` — see the ceiling below.
+        committed_calls: dict[str, int] = {}
         failed_calls: set[str] = set()
         consecutive_blocks = 0
         interrupted = False
@@ -411,12 +424,16 @@ class EgoStage:
             # clear message; a repeated WRITE is left to the duplicate cap below.
             this_step: set[str] = set()
             # The duplicate counts as they stood BEFORE this step. The block below reads this
-            # for the read/write cap (so a write's SECOND same-step call does not count against
+            # for the general cap (so a write's SECOND same-step call does not count against
             # itself — the "two coffees" run), AND reads the live `seen_calls` for the base's
             # within-step ceiling (so the THIRD same-step repeat is still blocked). Live-only
             # would kill the two coffees; snapshot-only would let N identical calls run in one
             # step — both counters together are the contract.
             seen_before = dict(seen_calls)
+            # …and the COMMITTED counts at step start, read by the strict WRITE ceiling. Same
+            # step-start snapshot discipline as `seen_before`, over a counter that moves only on
+            # an `ok` execution: a refused write never enters it.
+            committed_before = dict(committed_calls)
             executed_any = False
             for tc in raw_calls:
                 name, args = self._name_args(tc)
@@ -460,19 +477,34 @@ class EgoStage:
                     ))
                     continue
                 this_step.add(sig)
-                # Duplicate cap, read on TWO counters so it bounds BOTH axes:
-                #  • `seen_before` (the count at the START of this step) against the
-                #    read/write cap — a declared WRITE is blocked the 2nd time it comes round
-                #    ACROSS steps (cap 1); anything else keeps the looser read cap. Read at
-                #    step-start, not live, so a write's second same-step call does NOT count
-                #    against itself and the "two coffees" still run.
-                #  • the LIVE `seen_calls` against `MAX_DUPLICATE_CALLS` — the base's own
-                #    within-step ceiling. Without it the step-start snapshot would never grow
-                #    inside one step, so N identical calls in ONE turn would ALL run (regression:
-                #    a guard built to STOP repeats opened the door to more). With it the 3rd
-                #    identical call in a step is blocked as on base (measured 2026-08-25), for a
-                #    write AND for a tool no policy classifies.
-                if (seen_before.get(sig, 0) >= self._duplicate_cap(policy, name)
+                # Two ceilings, read on three counters so they bound BOTH axes:
+                #
+                #  • the strict WRITE ceiling — a tool the host POSITIVELY declared mutating is
+                #    blocked once `MAX_DUPLICATE_WRITE_CALLS` of its identical calls have
+                #    COMMITTED (`committed_before`, the ok-only count at step start). It counts
+                #    commits, NOT attempts, precisely so a host id-provenance guard that refuses
+                #    a write until the SAME turn reads the id and then expects the IDENTICAL call
+                #    again is NOT tripped as a duplicate: the refused write did not commit, so the
+                #    retry (after `failed_calls` is cleared by the intervening read) runs. A write
+                #    that genuinely committed cannot bring anything new on a re-issue, so its 2nd
+                #    COMMITTED call is what this blocks. No policy / a classification that raised
+                #    → not a declared write → this ceiling makes no claim (the read-cap direction
+                #    the same-step guard and the read-only mask take).
+                #
+                #  • the GENERAL ceiling — `seen_before`/`seen_calls` against
+                #    `MAX_DUPLICATE_CALLS`, over ALL executions (commits AND refusals),
+                #    unchanged. `seen_before` (step-start snapshot) bounds the write refused
+                #    repeatedly WITH a read between each (it executes once, then the 2nd attempt
+                #    across steps is blocked here), and the LIVE `seen_calls` is the base's
+                #    within-step ceiling — without it the snapshot would never grow inside one
+                #    step, so N identical calls in ONE turn would ALL run; with it the 3rd
+                #    same-step repeat is blocked as on base (measured 2026-08-25), for a write
+                #    AND for a tool no policy classifies. A refused write with NO read between is
+                #    bounded earlier still, by `failed_calls` (blocked_retry).
+                is_declared_write = self._declared_mutating(policy, name) is True
+                if ((is_declared_write
+                     and committed_before.get(sig, 0) >= self.MAX_DUPLICATE_WRITE_CALLS)
+                        or seen_before.get(sig, 0) >= self.MAX_DUPLICATE_CALLS
                         or seen_calls.get(sig, 0) >= self.MAX_DUPLICATE_CALLS):
                     logger.warning("stage=ego event=duplicate_call step=%d tool=%s", i, name)
                     execs.append(ToolExecution(
@@ -516,6 +548,12 @@ class EgoStage:
                     # IDENTICAL call again. Allow that one fresh retry; a call that fails
                     # again re-blocks, and max_steps + the duplicate cap still bound the loop.
                     failed_calls.clear()
+                    # The strict WRITE ceiling counts COMMITTED calls only, so a signature's
+                    # commit tally grows HERE — after execute, and only on `ok`. A refused write
+                    # leaves it untouched (it is bounded by `failed_calls`, and by the general
+                    # ceiling once a read lets it retry), so the id-provenance retry above is not
+                    # mistaken for a duplicate commit.
+                    committed_calls[sig] = committed_calls.get(sig, 0) + 1
                 logger.info("stage=ego event=step step=%d tool=%s ok=%s side_effect=%s", i, name,
                             r.ok, r.side_effect)
                 # ── Confirmation gate (Fonte C: the SKILL asked) ──────
@@ -972,22 +1010,6 @@ class EgoStage:
         except Exception:                 # noqa: BLE001 — a trace field must not abort a turn
             logger.warning("stage=ego event=policy_is_mutating_failed tool=%s", name)
             return None
-
-    def _duplicate_cap(self, policy: "Optional[ToolPolicyDispatcher]", name: str) -> int:
-        """How many identical executions of a ``(tool, args)`` are allowed before the next is
-        blocked — the stricter :data:`MAX_DUPLICATE_WRITE_CALLS` for a WRITE, else the looser
-        :data:`MAX_DUPLICATE_CALLS`.
-
-        A tool is a WRITE only when the host POSITIVELY declared it mutating
-        (``_declared_mutating`` is ``True``). No policy, or a classification that raised
-        (``None``), is NOT read as a write: it keeps the read cap — the same "no claim about the
-        tool → no extra block" direction the same-step guard takes, so a host that declares
-        nothing sees exactly today's behavior. The classification is the one already on this
-        stage; this invents none.
-        """
-        if self._declared_mutating(policy, name) is True:
-            return self.MAX_DUPLICATE_WRITE_CALLS
-        return self.MAX_DUPLICATE_CALLS
 
     @staticmethod
     def _is_confirmed(confirmed: object, name: str) -> bool:
