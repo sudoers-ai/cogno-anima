@@ -45,6 +45,7 @@ Rules:
 * Preserve names, numbers, URLs, emails, domains, code terms, and technical terms exactly.
 * Never change URLs, emails, domains, or proper nouns.
 * Keep questions as questions.
+* A Portuguese presence check — "tá aí?" / "ta ai?" — asks whether the assistant is still there ("Are you there?"), NOT "Is that it?". A confirmation like "é isso?" / "é isso aí?" stays "Is that it?".
 * Do not replace "you" with another subject.
 * "you", "vc", and "você" mean the AI assistant.
 * "I", "me", "eu", and "mim" mean the human user.
@@ -120,3 +121,13 @@ Input with Conversation ending in: Assistant: "Quer que eu regue as suculentas h
 "talvez"
 Output:
 {"rewritten":"Maybe I want you to water the succulents today.","context_turn":"The user is undecided about watering the succulents.","confidence":0.9,"changed":false,"preserved_terms":[],"rewrite_warnings":[]}
+
+Input:
+"Tá aí?"
+Output:
+{"rewritten":"Are you there?","context_turn":"","confidence":0.95,"changed":false,"preserved_terms":[],"rewrite_warnings":[]}
+
+Input:
+"é isso aí?"
+Output:
+{"rewritten":"Is that it?","context_turn":"","confidence":0.95,"changed":false,"preserved_terms":[],"rewrite_warnings":[]}

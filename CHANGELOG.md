@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.29 — 2026-12-09 — the NOUMENO reads a Portuguese presence check as "Are you there?", not "Is that it?"
+
+### Fixed
+
+- **The NOUMENO rewrite now reads the Portuguese presence check «Tá aí?» / «Ta ai?» as a
+  presence check — "Are you there?" / "Are you still there?" — instead of the literal "Is that
+  it?".** The misreading was produced by the LLM rewrite, not by slang expansion: the slang
+  dictionary is host-provided and `expand_slangs` (`cogno_anima/utils.py`) matches single
+  whitespace-delimited words, so a two-word idiom can never be a key — the deterministic
+  dictionary path cannot carry it in this library. The fix is in the rewrite prompt
+  (`cogno_anima/prompt_templates/noumeno/system.txt`): one rule that distinguishes a presence
+  check («tá aí?» / «ta ai?» → "Are you there?") from a confirmation («é isso?» / «é isso aí?» →
+  "Is that it?"), plus the two worked examples that encode that boundary so a genuine
+  confirmation is not falsely swapped. This changes what the model reads, so the reading is
+  verified by a cloud measurement (n=3) rather than by the unit suite, which runs without a
+  model. Only `noumeno/system.txt` moved; every other prompt template is byte-identical.
+
 ## 0.1.28 — 2026-12-01 — an overridden run's draft is not presented to the voice as executor data
 
 ### Fixed
