@@ -23,6 +23,12 @@
   plan limit), while 150k sits above all observed traffic and today cuts zero (a runaway stop). A
   class attribute (no `__init__`), so a host may raise it and a test may lower it.
 
+### Docs
+
+- The docstring of `committed_this_turn` counts ELEVEN callers and names the eleventh: the
+  host's scheduled-send claim net (`schedule_claim.py::apply_schedule_claim_net`), which
+  leaves a reply alone on a turn that committed a write. No code changes.
+
 ## 0.1.30 — 2026-12-09 — a declared WRITE repeated across EGO loop steps is blocked at the 2nd attempt
 
 ### Fixed

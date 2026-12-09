@@ -994,9 +994,9 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
     host is the only layer that knows, so it says so (``mk.PRIOR_ATTEMPT_COMMITTED``) and this
     predicate believes it.
 
-    Fixing it HERE and not in each caller is the whole point. TEN places CALL this — six
+    Fixing it HERE and not in each caller is the whole point. ELEVEN places CALL this — six
     measured 2026-09-06 rather than recalled, the seventh and the eighth added 2026-09-29, the ninth
-    2026-09-30, the tenth 2026-10-06 — and not more, because
+    2026-09-30, the tenth 2026-10-06, the eleventh 2026-12-09 — and not more, because
     the enumeration SPLIT: seven callers were asking a different question and moved to
     `wrote_for_the_contact` (its docstring carries that list). What stayed are the callers for
     whom the answer is *"repeating is unsafe"*, which is what this predicate means:
@@ -1044,6 +1044,12 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
         HELD message the judge rejected, and the recomposition is judged again before it is
         proposed. It calls this predicate for its siblings' reason: re-running a turn that already
         acted commits a SECOND time;
+      * the scheduled-send claim net (`schedule_claim.py::apply_schedule_claim_net`, host) — the
+        eleventh, added 2026-12-09. It replaces a reply that affirms a scheduled SEND on a turn
+        that recorded none. A turn that committed a write is left as it was: "scheduled" said
+        over a real write (a booking, for example) is plausibly the truth of that write, so a
+        True here fails the net OPEN. It asks THIS predicate, the broader one, on purpose: any
+        commit keeps the reply, whoever it was for;
       * and `wrote_for_the_contact` itself, which delegates here when the host declares no
         routing set. Named for the same reason as the others: a delegation the enumeration does
         not list is a re-derivation hiding behind a call.
