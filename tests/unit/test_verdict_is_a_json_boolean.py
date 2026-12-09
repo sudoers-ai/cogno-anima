@@ -467,7 +467,10 @@ def test_the_documented_table_is_the_exported_alphabet():
     # key's own name and its sibling's)
     assert named - set(VALID_VERDICT_READS) == {"scope_verdict_read", "scope_prompt_sha"}
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
-    entry = changelog[changelog.index("## 0.1.3"):changelog.index("\n## ", changelog.index("## 0.1.3") + 1)]
+    # Anchor on the heading WITH its trailing space ("## 0.1.3 — …"), not the bare prefix:
+    # once a later version reaches "## 0.1.30" the prefix would match THAT heading first.
+    start = changelog.index("## 0.1.3 ")
+    entry = changelog[start:changelog.index("\n## ", start + 1)]
     for value in VALID_VERDICT_READS:
         assert f"| `{value}` |" in entry, f"{value} is missing from the 0.1.3 table"
 

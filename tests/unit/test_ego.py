@@ -1391,3 +1391,102 @@ async def test_same_step_different_args_are_untouched():
     disp = PolicyDispatcher.with_tools("resolve_date", mutating=())
     await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
     assert len(disp.executed) == 2
+
+
+# ── across-step duplicate: the read/write-aware cap (P3) ──────────────
+# The same-step guard above governs TWO calls in ONE model turn (two coffees → both run). This
+# is the OTHER axis: the SAME call re-issued in a LATER loop step. A read may legitimately
+# re-run (state moved) and loops to MAX_DUPLICATE_CALLS as before; a declared write cannot bring
+# anything new once it has committed, so it is blocked the SECOND time it comes round.
+
+@pytest.mark.asyncio
+async def test_across_step_repeat_of_a_write_is_blocked_at_the_second():
+    """A declared WRITE re-issued in a later step runs ONCE; the 2nd is blocked (cap 1).
+
+    Mutation that kills it: raise MAX_DUPLICATE_WRITE_CALLS to 2 — the write commits twice.
+    """
+    backend = ScriptedToolCallingBackend([
+        _tool_turn("record_expense", {"amount": 5}),
+        _tool_turn("record_expense", {"amount": 5}),
+        {"content": "Recorded."}])
+    disp = PolicyDispatcher.with_tools("record_expense", mutating=("record_expense",))
+    ctx = await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert disp.executed == [("record_expense", {"amount": 5})], "the write ran a second time"
+    blocked = [t for s in ctx.ego_result.steps for t in s.tool_calls if t.error == "duplicate"]
+    assert len(blocked) == 1 and blocked[0].tool == "record_expense"
+
+
+@pytest.mark.asyncio
+async def test_across_step_repeat_of_a_read_both_run():
+    """A non-mutating tool re-issued across steps is UNAFFECTED — it loops to the read cap.
+
+    Mutation that kills it: apply the write cap to reads — the second read is blocked.
+    """
+    backend = ScriptedToolCallingBackend([
+        _tool_turn("get_summary", {"month": "may"}),
+        _tool_turn("get_summary", {"month": "may"}),
+        {"content": "ok"}])
+    disp = PolicyDispatcher.with_tools("get_summary", mutating=())
+    await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert disp.executed == [("get_summary", {"month": "may"}),
+                             ("get_summary", {"month": "may"})], "a read was blocked at the 2nd"
+
+
+@pytest.mark.asyncio
+async def test_across_step_write_with_different_args_both_run():
+    """Two DIFFERENT writes across steps is work, not a loop — the cap is by signature.
+
+    Mutation that kills it: key the duplicate guard on the tool name instead of _sig(name,args).
+    """
+    backend = ScriptedToolCallingBackend([
+        _tool_turn("record_expense", {"amount": 5}),
+        _tool_turn("record_expense", {"amount": 9}),
+        {"content": "Recorded both."}])
+    disp = PolicyDispatcher.with_tools("record_expense", mutating=("record_expense",))
+    await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert disp.executed == [("record_expense", {"amount": 5}),
+                             ("record_expense", {"amount": 9})], "a distinct write was blocked"
+
+
+# ── same-step ceiling: N identical calls in ONE turn still cap at MAX_DUPLICATE_CALLS ──
+# The across-step write cap reads the count as it stood at the START of the step, so it must
+# NOT be the only guard inside a step — the LIVE counter keeps the base's within-step ceiling.
+# Regression it fences (proved on return of P3): a snapshot-only check let N identical calls in
+# one turn ALL run ({3:3, 5:5}); base and fix cap at two ({3:2, 5:2}).
+
+def _n_calls(name, args, n):
+    """ONE model turn emitting N identical tool calls."""
+    return {"content": "", "tool_calls": [
+        {"id": f"c{i}", "type": "function",
+         "function": {"name": name, "arguments": json.dumps(args)}} for i in range(n)]}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("n", [3, 5])
+async def test_same_step_many_identical_writes_cap_at_two(n):
+    """N identical writes in ONE step → exactly two run, the rest blocked (the live ceiling).
+
+    Two coffees are legitimate; a third identical entry in the same breath is the loop the cap
+    exists for. Mutation that kills it: drop the live `seen_calls >= MAX_DUPLICATE_CALLS` branch
+    — all N run again.
+    """
+    backend = ScriptedToolCallingBackend([_n_calls("record_expense", {"amount": 5}, n),
+                                          {"content": "done"}])
+    disp = PolicyDispatcher.with_tools("record_expense", mutating=("record_expense",))
+    await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert len(disp.executed) == 2, f"{n} identical same-step writes ran {len(disp.executed)}×"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("n", [3, 5])
+async def test_same_step_many_identical_calls_without_policy_cap_at_two(n):
+    """No policy → the read/write cap makes no claim, but the live ceiling still bounds a step.
+
+    Mutation that kills it: drop the live branch — a tool nobody classified loses its within-step
+    ceiling and all N run.
+    """
+    backend = ScriptedToolCallingBackend([_n_calls("record_expense", {"amount": 5}, n),
+                                          {"content": "done"}])
+    disp = StubDispatcher.with_tools("record_expense")       # no is_mutating
+    await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    assert len(disp.executed) == 2, f"{n} same-step calls (no policy) ran {len(disp.executed)}×"

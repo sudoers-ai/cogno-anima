@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.1.30 — 2026-12-09 — a declared WRITE repeated across EGO loop steps is blocked at the 2nd attempt
+
+### Fixed
+
+- **A host-declared WRITE re-issued in a later EGO loop step is now blocked the SECOND time it
+  comes round (`EgoStage.MAX_DUPLICATE_WRITE_CALLS = 1`), not the third
+  (`MAX_DUPLICATE_CALLS = 2`, which still governs reads).** A write re-issued across steps can
+  bring nothing new — the first call already committed — so looping it only risks a duplicate
+  side effect; the loop still continues (the model sees the `[DUPLICATE]` block, as with any
+  refusal) and converges. The write cap applies ONLY to a tool the host POSITIVELY declared
+  mutating via `ToolPolicyDispatcher.is_mutating` (the stage's existing classification —
+  `EgoStage._duplicate_cap`); no policy, or a classification that raised, keeps the looser read
+  cap, the same fail-safe direction the same-step guard and the read-only mask take, so a host
+  that declares nothing sees exactly the prior behavior. **Reads are unaffected** — they loop to
+  `MAX_DUPLICATE_CALLS` as before.
+- The across-step cap is read on the count as it stood at the START of the step (`seen_before`),
+  so two identical writes in ONE model turn — the same-step guard's deliberate, measured "two
+  coffees" (`test_same_step_repeat_of_a_write_is_NOT_blocked`, doctor bench 2026-08-25) — still
+  both run; only the next step's repeat is blocked. **The within-step ceiling is kept by reading
+  the LIVE `seen_calls` against `MAX_DUPLICATE_CALLS` in the same condition**: without it the
+  step-start snapshot would never grow inside one step and N identical calls in ONE turn would
+  all run — a guard built to stop repeats would have opened the door to more. With both counters,
+  the 3rd identical same-step call is blocked as on base, for a write AND for a tool no policy
+  classifies. No prompt bytes move (loop logic only). → `docs/stages/EGO.md`
+
 ## 0.1.29 — 2026-12-09 — the NOUMENO reads a Portuguese presence check as "Are you there?", not "Is that it?"
 
 ### Fixed
