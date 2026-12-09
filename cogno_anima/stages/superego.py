@@ -4659,13 +4659,15 @@ class SuperegoStage:
         A reply for the ear is not the reply for the eye: markdown and emojis do not speak,
         a list read aloud loses the contact, and a figure has to be said the way a person says
         it. The essential comes first, and it MAY be shorter than a written answer would be.
-        Any list (two or more items, options or times), an address, a link — goes LAST, one item
-        per line, each line starting with ``"- "`` (the only mark allowed), because THAT part, and
-        only that part, is the piece the host sends in a written message of its own afterwards;
-        the host's written-channel splitter keys that follow-up on those ``"- "`` line starts, so
-        a list said in prose would never be written out. Everything else is spoken, so every fact
-        the contact needs is either said or in that list. Framed, like the traits section above, as
-        delivery-only:
+        A list of three or more items (options, services or times), an address, a link — goes
+        LAST, one item per line, each line starting with ``"- "`` (the only mark allowed), because
+        THAT part, and only that part, is the piece the host sends in a written message of its own
+        afterwards: the host's written-channel splitter keys that follow-up on those ``"- "`` line
+        starts, and speaks a list part of one or two lines where it stands. A single fact — one
+        price, one time, one item's details — is said in the sentence and never repeated as a
+        list line: a fact said in prose and again as a one-line list is heard twice. Everything
+        else is spoken, so every fact the contact needs is either said or in that list. Framed,
+        like the traits section above, as delivery-only:
         it shapes HOW the reply is said, never WHAT — no fact, figure, date or limit is added,
         dropped or changed.
 
@@ -4682,11 +4684,12 @@ class SuperegoStage:
             "headings.\n"
             "- Say numbers, money and times the way they are spoken aloud (\"R$ 60,00\" as sixty "
             "reais, \"15h\" as three in the afternoon, a date as its day and month).\n"
-            "- Keep it short and lead with the essential. Any list (two or more items, options "
-            "or times), an address, a link — goes LAST, one item per line, each line starting "
-            "with \"- \" (the only mark allowed). That part, and only that part, is sent in "
-            "writing; everything else is spoken, so every fact the contact needs is either said "
-            "or in that list.\n"
+            "- Keep it short and lead with the essential. Say a single fact — one price, one "
+            "time, one item's details — in the sentence, and never repeat it as a list line. "
+            "A list of three or more items (options, services or times), an address, a link — "
+            "goes LAST, one item per line, each line starting with \"- \" (the only mark "
+            "allowed). That part, and only that part, is sent in writing; everything else is "
+            "spoken, so every fact the contact needs is either said or in that list.\n"
             "- Do NOT add, drop or change any fact, figure, date or limit — this changes only "
             "HOW you say it.\n\n"
         )
