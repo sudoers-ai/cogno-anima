@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.28 — 2026-12-01 — an overridden run's draft is not presented to the voice as executor data
+
+### Fixed
+
+- **A draft an approved run produced is no longer handed to the voice as the executor's own data
+  when a host net overrode that run (`SuperegoStage._tool_payload`).** With no renderable tool
+  record, the payload falls back to the executor's draft under `# Data gathered by the executor
+  (ground figures/dates ONLY in this)`. A judge rejection already blanked that fallback to
+  `(no data)`, but a judge APPROVAL did not: a run the judge approved can still be caught by a
+  grounding or read-only redo that replaces the approved attempt with a corrected branch, and the
+  surviving attempt then reaches the fallback with no record of its own while the overridden run's
+  performative draft is still in place — so the voice could speak the data the redo threw away.
+  The fallback now also yields `(no data)` on a judge-approved, non-conversational turn whose
+  write was attempted somewhere in the turn but did not survive into the rendered attempt, so the
+  voice renders the final branch's data. The cases that keep the draft are untouched and each is
+  checked rather than assumed: a conversing turn that proposed without writing, a conversational
+  turn, the anti-repeat guard (which refused nothing) and a turn with no verdict all render the
+  draft exactly as before. Every other rendering is byte-identical; only the overridden case's
+  `# Data gathered by the executor` block changes. `tests/unit/test_voice_an_overridden_draft_is
+  _not_executor_data.py` pins the overridden case, the final-branch-data case, the
+  question-exemption, a judge rejection and the byte-isolation control.
+
+## 0.1.27 — 2026-12-01 — the spoken reply says a single fact once instead of repeating it as a list line
+
 ## 0.1.27 — 2026-12-09 — the spoken reply says a single fact once instead of repeating it as a list line
 
 ### Fixed
