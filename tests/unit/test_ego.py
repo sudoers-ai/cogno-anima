@@ -341,6 +341,76 @@ async def test_duplicate_and_interrupt_log_warnings(caplog):
                for m in msgs)
 
 
+# ── the 150k safety ceiling, and its byte-identical twin just below ──────────────────────────
+#
+# The single safety ceiling (`EgoStage.MAX_TURN_TOKENS = 150_000`, identical on
+# every plan). These two tests are GÉMEOS: the same script, the same tool, the same dispatcher —
+# the ONLY difference is one token in the per-call count, which tips the running sum over or
+# under 150 000. The cut must fire strictly on crossing (above), and the guard must be completely
+# inert below it (the loop behaves exactly as it did before the ceiling existed).
+
+def test_the_ceiling_is_the_one_documented_number():
+    """Pin the number itself — a single 150k, not a per-plan 30k/60k."""
+    assert EgoStage.MAX_TURN_TOKENS == 150_000
+
+
+@pytest.mark.asyncio
+async def test_token_ceiling_cuts_the_loop_above_150k(caplog):
+    """A step that leaves the pass OVER 150k tokens stops the loop: no further model call, the
+    gathered tool call is kept, and the cut is a signal (interrupted) — never an exception."""
+    import logging
+    # step 0 alone spends 150_000 + 1 = 150_001 tokens → at/over the ceiling.
+    backend = ScriptedToolCallingBackend(
+        [_tool_turn("add_income", {"amount": 40}), {"content": "Recorded 40."}],
+        tokens_in=150_000, tokens_out=1,
+    )
+    disp = StubDispatcher.with_tools("add_income")
+    with caplog.at_level(logging.WARNING, logger="cogno_anima.ego"):
+        ctx = await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    res = ctx.ego_result
+    assert res.interrupted is True
+    assert res.interrupt_reason == "token_ceiling"
+    # the step that crossed the line is fully recorded; the model was consulted exactly once —
+    # the scripted final turn ("Recorded 40.") was never reached.
+    assert len(res.steps) == 1
+    assert len(backend.calls) == 1
+    assert len(backend.turns) == 1                       # the final turn is still unused
+    # the tool the loop DID run before the cut is on the trace (what it "already has")
+    assert [t.tool for t in res.tools_executed] == ["add_income"]
+    assert disp.executed == [("add_income", {"amount": 40})]
+    # the log event for the cut, plus the final done line naming the reason — no third-party text
+    msgs = [r.message for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("event=token_ceiling" in m and "ceiling=150000" in m for m in msgs)
+    assert any("event=done" in m and "interrupted=true" in m and "reason=token_ceiling" in m
+               for m in msgs)
+
+
+@pytest.mark.asyncio
+async def test_below_the_token_ceiling_is_byte_identical(caplog):
+    """GÉMEO of the test above, one token LOWER: the pass peaks at 149 999 and never reaches the
+    ceiling, so the guard does nothing and the loop runs to its natural end — exactly as it did
+    before `MAX_TURN_TOKENS` existed. This is the control: sub-ceiling behavior is unchanged."""
+    import logging
+    # step 0 spends 149_998 + 1 = 149_999 (< 150_000); step 1 is the final answer.
+    backend = ScriptedToolCallingBackend(
+        [_tool_turn("add_income", {"amount": 40}), {"content": "Recorded 40."}],
+        tokens_in=149_998, tokens_out=1,
+    )
+    disp = StubDispatcher.with_tools("add_income")
+    with caplog.at_level(logging.WARNING, logger="cogno_anima.ego"):
+        ctx = await EgoStage().process(_ctx(), backend, disp, system_prompt=SYS)
+    res = ctx.ego_result
+    # the loop ends by itself, identical to pre-ceiling behavior
+    assert res.interrupted is False
+    assert res.interrupt_reason is None
+    assert res.draft == "Recorded 40."
+    assert [t.tool for t in res.tools_executed] == ["add_income"]
+    assert len(res.steps) == 2
+    assert len(backend.calls) == 2                       # the model WAS consulted the 2nd time
+    # the guard emitted nothing on the happy path
+    assert not any("event=token_ceiling" in r.message for r in caplog.records)
+
+
 # ── tool name / error handling ───────────────────────────────────────
 
 @pytest.mark.asyncio

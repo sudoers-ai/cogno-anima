@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.31 — 2026-12-09 — a single 150k-token safety ceiling per EGO executor pass
+
+### Added
+
+- **A single safety ceiling of 150 000 tokens per EGO executor PASS (`EgoStage.MAX_TURN_TOKENS`).**
+  The budget is counted per `EgoStage.process` call — i.e. per executor pass, NOT per turn: a
+  judge-driven re-execution (`_repair_grounding`, a correction attempt) runs a fresh pass whose
+  counter starts again at zero. The loop already sums prompt+completion tokens across its steps;
+  when a step's end leaves the pass at or over the ceiling, the loop STOPS consulting the model
+  and closes with the partial trace it already gathered (`interrupted=True`,
+  `interrupt_reason="token_ceiling"`). It is a **signal, never an exception** — nothing is raised
+  to the client, the same contract as `max_steps` and `duplicate_calls`; the SUPEREGO voices what
+  was gathered. One `event=token_ceiling` (`step`, `tokens`, `ceiling`) WARNING is logged at the
+  cut, carrying no third-party text.
+- The ceiling is **identical on every plan** — a runaway guard, not a plan budget — by
+  design: one ceiling, the same number on every plan. The host's per-plan
+  `max_fc_tokens` (cogno-host `plans.py`: 30k/60k on the small tiers) is deliberately NOT read for
+  this cut. Measured over 923 real executor passes since 2026-11-01, the pass is far smaller than
+  a 150k ceiling: median ~15k tokens, over 30k on 207 passes (22%), over 60k on 15 (1.6%), over
+  150k on **none** (max 147k) — so a per-plan 30k/60k cap would cut a fifth of real passes (a
+  plan limit), while 150k sits above all observed traffic and today cuts zero (a runaway stop). A
+  class attribute (no `__init__`), so a host may raise it and a test may lower it.
+
 ## 0.1.30 — 2026-12-09 — a declared WRITE repeated across EGO loop steps is blocked at the 2nd attempt
 
 ### Fixed

@@ -50,6 +50,7 @@ _PINNED: "dict[str, set[str]]" = {
     # ── count ──
     "at": {"hhmm"},
     "attempt": {"attempt_no", "self._attempt_of(ctx)", "index + 1"},
+    "ceiling": {"self.MAX_TURN_TOKENS"},
     "attempts": {"attempts"},
     "blocked": {"blocked"},
     "change_subject": {"change_subject"},
@@ -89,6 +90,7 @@ _PINNED: "dict[str, set[str]]" = {
     "step": {"i"},
     "steps": {"len(steps)"},
     "streak": {"circling"},
+    "tokens": {"total_in + total_out"},
     "tools": {"len(tools)", "n_tools"},
     "turn": {"turn"},
     # ── closed ──

@@ -18,7 +18,8 @@ Errors: a recoverable tool failure (``ToolResult(ok=False)``) is fed back so the
 model self-corrects; a fatal one (the dispatcher raises ``MCPDispatchError``)
 propagates; a stray exception is wrapped in ``ToolExecutionError`` and
 propagated (the EGO never guesses recoverability). Budget/convergence bounds
-(`max_steps`, duplicate calls) are signals: `interrupted=True` + a partial result.
+(`max_steps`, duplicate calls, the ``MAX_TURN_TOKENS`` safety ceiling) are signals:
+`interrupted=True` + a partial result, never an exception to the client.
 """
 
 from __future__ import annotations
@@ -184,6 +185,29 @@ class EgoStage:
     # START of the step — the second coffee still runs; the next STEP's repeat is blocked.
     MAX_DUPLICATE_WRITE_CALLS = 1  # a declared WRITE repeated across steps → block at the 2nd
     MAX_CONSECUTIVE_BLOCKS = 2     # this many all-blocked steps in a row → abort the loop
+    # ── the safety ceiling: tokens a single executor PASS may spend ──────────────────────────
+    # A SINGLE runaway guard, 150 000 prompt+completion tokens summed across the WHOLE loop of
+    # ONE pass (every step re-sends the system prompt and the tool schemas, so a long loop or a
+    # large catalogue adds up fast). The budget is per `process` call — per executor PASS, NOT
+    # per turn: a judge-driven re-execution (`_repair_grounding`, a correction attempt) runs a
+    # fresh pass whose `total_in`/`total_out` start again at zero. It is IDENTICAL on every plan —
+    # a safety stop, NOT a plan budget — by design: one ceiling, the
+    # same number everywhere.
+    #
+    # The per-plan `max_fc_tokens` the host carries (cogno-host `plans.py`: 30 000 / 60 000 on
+    # the small tiers) is deliberately NOT read here, and those numbers do not apply to this cut.
+    # Measured over 923 real executor passes since 2026-11-01: median ~15 000 tokens, over 30k on
+    # 207 passes (22%), over 60k on 15 (1.6%), over 150k on NONE (max 147k). So a per-plan 30k/60k
+    # cap would cut a fifth of real passes (a plan limit), while 150k sits above all observed
+    # traffic and today cuts zero — a runaway guard, one number for all plans.
+    #
+    # On hitting it the loop STOPS consulting the model and closes with what it already gathered
+    # (`interrupted=True`, `interrupt_reason="token_ceiling"`, the partial trace + draft) — it
+    # NEVER raises to the client, the same signal contract as `max_steps` and `duplicate_calls`.
+    # A class attribute like the bounds above (this stage has no __init__), so a test can lower
+    # it instead of feeding hundreds of thousands of tokens through a stub, and a host may raise
+    # it for a persona that genuinely needs a bigger agent loop.
+    MAX_TURN_TOKENS = 150_000
     # Turns of host-detected circling before the executor is warned. A class attribute like the
     # bounds above (this stage has no __init__), so a host can raise it for a persona that
     # legitimately re-asks — or set 0 to disable the line entirely.
@@ -536,6 +560,22 @@ class EgoStage:
                 if consecutive_blocks >= self.MAX_CONSECUTIVE_BLOCKS:
                     interrupted, interrupt_reason = True, "duplicate_calls"
                     break
+
+            # ── safety ceiling: this pass's token budget is spent → stop consulting ─
+            # The single runaway guard (`MAX_TURN_TOKENS`, identical on every plan). The
+            # counter is this PASS's (`process` call): a judge-driven re-execution runs a fresh
+            # pass that starts the count again. Checked HERE, at the end of a step and BEFORE the
+            # next model call, so the step that crossed the line is fully recorded and no further
+            # turn is sent to the model. Like the bounds above it is a SIGNAL, not an exception:
+            # the loop closes with the partial trace it already gathered (the SUPEREGO voices what
+            # is there) and nothing is raised to the client. A natural end (no tool_calls) already
+            # broke above, so this only fires on a pass that still wanted to keep going.
+            if total_in + total_out >= self.MAX_TURN_TOKENS:
+                interrupted, interrupt_reason = True, "token_ceiling"
+                logger.warning("stage=ego event=token_ceiling step=%d tokens=%d ceiling=%d — "
+                               "this pass's token budget is spent; closing with what the loop "
+                               "already gathered", i, total_in + total_out, self.MAX_TURN_TOKENS)
+                break
 
             # ── feed results back for the next iteration ──────────────
             self._feed_back(use_native, messages, raw_calls, execs, assistant_text, valid_names)

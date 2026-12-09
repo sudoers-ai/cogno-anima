@@ -514,7 +514,7 @@ class EgoResult(BaseModel):
 
     # Signals (not exceptions): the loop stopped early on a budget/convergence bound.
     interrupted: bool = False
-    interrupt_reason: Optional[str] = None   # "max_steps" | "duplicate_calls"
+    interrupt_reason: Optional[str] = None   # "max_steps" | "duplicate_calls" | "token_ceiling"
 
     attempt: int = 1                         # echoed from ctx.metadata["ego_correction"]
     persona: Optional[str] = None            # opaque host label (trace/billing)
