@@ -65,7 +65,7 @@
   verified by a cloud measurement (n=3) rather than by the unit suite, which runs without a
   model. Only `noumeno/system.txt` moved; every other prompt template is byte-identical.
 
-## 0.1.28 — 2026-12-01 — an overridden run's draft is not presented to the voice as executor data
+## 0.1.28 — 2026-12-09 — an overridden run's draft is not presented to the voice as executor data
 
 ### Fixed
 
@@ -86,8 +86,6 @@
   `# Data gathered by the executor` block changes. `tests/unit/test_voice_an_overridden_draft_is
   _not_executor_data.py` pins the overridden case, the final-branch-data case, the
   question-exemption, a judge rejection and the byte-isolation control.
-
-## 0.1.27 — 2026-12-01 — the spoken reply says a single fact once instead of repeating it as a list line
 
 ## 0.1.27 — 2026-12-09 — the spoken reply says a single fact once instead of repeating it as a list line
 
