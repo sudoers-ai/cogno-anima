@@ -4929,24 +4929,48 @@ class SuperegoStage:
         towards the collapse the section exists to prevent. The narrow predicate is the one
         this module already wrote for exactly this distinction.
 
-        **The turn WITHOUT a rejection is deliberately untouched**, and the branch that
+        **A JUDGE APPROVAL does not make the draft executor data either.** A run the judge
+        approved can still be caught by a host net the judge is not — a grounding or a
+        read-only redo — which replaces the attempt it approved with a CORRECTED branch. The
+        marker of that shape, read off the trace: a write was ATTEMPTED somewhere in the turn
+        (``write_attempted_this_turn``, over the shared source walk, so a discarded attempt or
+        the consult counts) while the surviving attempt reaches this fallback with no renderable
+        record. A write in the SURVIVING attempt renders — a success as its result, a failure as
+        ``FAILED``/``unavailable`` — so ``parts`` would not be empty and this line is never
+        reached; an empty ``parts`` beside an attempted write means the write, and the
+        performative draft that narrates it, belong to the branch the redo discarded. Handing it
+        over would let the voice speak the data the redo threw away — the same defect a judge
+        rejection closes one step earlier in the loop. So on a judge-approved, non-conversational
+        turn whose write did not survive, the fallback yields ``"(no data)"`` too, and the voice
+        renders the final/surviving branch's data (here, none).
+
+        **The cases that KEEP the draft are untouched, and each is checked rather than
+        assumed.** The anti-repeat guard (``_rejection`` non-None while ``_judge_rejection`` is
+        None — the one carrier that reaches this far) refused nothing: its draft is the
+        executor's NEW answer, which ``# Already said`` asks the voice to deliver. A conversing
+        turn that PROPOSED without writing keeps its draft, which is its own answer — no write
+        was attempted, so the branch above does not fire. A CONVERSATIONAL turn's draft is its
+        own answer too; emptying the payload there would instead move it into
+        ``# Executor's answer``, which is its correct label — that half is a relabelling, not a
+        repair, and it is not attempted here.
+
+        **The turn with NO verdict at all is deliberately untouched**, and the branch that
         justifies parking it is the NON-conversational one: with no record, no rejection and
         no approved verdict, ``_draft_section`` returns ``""``, so emptying the payload would
         leave the voice with nothing to say at all — the failure measured on the CLOSER on
-        2026-08-03, where the model returned the user's own question back to them. (On a
-        CONVERSATIONAL turn the same emptying would instead move the draft into
-        ``# Executor's answer``, which is its correct label; that half is a relabelling, not a
-        repair, and it is not attempted here.) Parked by name:
-        ``o-rascunho-viaja-por-duas-portas-e-uma-nao-tem-rotulo``.
+        2026-08-03, where the model returned the user's own question back to them. Parked by
+        name: ``o-rascunho-viaja-por-duas-portas-e-uma-nao-tem-rotulo``.
 
-        **The shape, stated as a shape.** What this branch needs is a rejection AND not one
+        **The shape, stated as a shape.** What either blanking branch needs is a verdict that
+        drops the draft (a rejection, or an approval of an attempt a redo overrode) AND not one
         renderable record — not a persona without tools. ``_draft_section``'s own docstring
         says essential tools such as ``resolve_date`` ride every turn for every role, so a
         persona that executes nothing still tends to fill ``parts``; the fixtures for the
         2026-08-03 turn in ``test_superego.py`` carry exactly such a record. No production
-        count for "rejection with zero renderable records" is claimed here, and the case for
-        the branch is structural: on the turns that DO have that shape, the prompt asserted
-        two incompatible things about the same sentence.
+        count for "zero renderable records" is claimed here, and the case for both branches is
+        structural: on the turns that DO have that shape, the prompt either asserted two
+        incompatible things about the same sentence or presented a discarded attempt's text as
+        ground truth.
         """
         if not ctx.ego_result:
             return "(no execution)"
@@ -4983,6 +5007,35 @@ class SuperegoStage:
         # where what it would hand over is exactly what review refused. `_judge_rejection`,
         # not `_rejection`: the anti-repeat guard rides the same key and refused nothing.
         if SuperegoStage._judge_rejection(ctx) is not None:
+            return "(no data)"
+        # An OVERRIDDEN draft is not executor data either, and a judge APPROVAL does not make it
+        # one. A run the judge approved can still be caught by a host net the judge is not — a
+        # grounding or a read-only redo — that replaces the attempt it approved with a CORRECTED
+        # branch. The marker of that shape, read off the trace: a write was attempted somewhere
+        # in the turn (`write_attempted_this_turn`, over the shared source walk — a discarded
+        # attempt or the consult, not only the surviving one) while the surviving attempt
+        # reaches this fallback with NO renderable record. A write in the SURVIVING attempt
+        # renders — a success as its result, a failure as `FAILED`/`unavailable` — so `parts`
+        # would not be empty and this line is never reached; an empty `parts` beside an
+        # attempted write therefore means the write, and the performative draft that narrates
+        # it, belong to the branch the redo discarded. Handing that draft over under `ground
+        # figures/dates ONLY in this` lets the voice speak the data the redo already threw away
+        # — the same defect `_judge_rejection` closes one step earlier in the loop. So on a
+        # judge-approved, non-conversational turn whose write did not survive, the fallback
+        # yields "(no data)" too, and the voice renders the final/surviving branch's data.
+        #
+        # The cases that KEEP the draft are left untouched, and each is checked here rather than
+        # assumed. The anti-repeat guard (`_rejection` non-None while `_judge_rejection` is None
+        # — the one carrier that reaches this far past the guard above) refused nothing: its
+        # draft is the executor's NEW answer, which `# Already said` asks the voice to deliver.
+        # A conversing turn that proposed without writing (no attempted write) keeps its draft,
+        # which is its own answer; so does a conversational turn, whose draft `_draft_section`
+        # relabels under `# Executor's answer` (emptying the payload there is a relabelling, not
+        # a repair, and is not attempted here). A turn with no verdict is the parked boundary.
+        if (SuperegoStage._rejection(ctx) is None
+                and SuperegoStage._judge_approved(ctx)
+                and not ctx.metadata.get(mk.JUDGE_CONVERSATIONAL)
+                and write_attempted_this_turn(ctx)):
             return "(no data)"
         return ctx.ego_result.draft or "(no data)"
 

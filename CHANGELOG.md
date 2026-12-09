@@ -1,5 +1,92 @@
 # Changelog
 
+## 0.1.31 — 2026-12-09 — a single 150k-token safety ceiling per EGO executor pass
+
+### Added
+
+- **A single safety ceiling of 150 000 tokens per EGO executor PASS (`EgoStage.MAX_TURN_TOKENS`).**
+  The budget is counted per `EgoStage.process` call — i.e. per executor pass, NOT per turn: a
+  judge-driven re-execution (`_repair_grounding`, a correction attempt) runs a fresh pass whose
+  counter starts again at zero. The loop already sums prompt+completion tokens across its steps;
+  when a step's end leaves the pass at or over the ceiling, the loop STOPS consulting the model
+  and closes with the partial trace it already gathered (`interrupted=True`,
+  `interrupt_reason="token_ceiling"`). It is a **signal, never an exception** — nothing is raised
+  to the client, the same contract as `max_steps` and `duplicate_calls`; the SUPEREGO voices what
+  was gathered. One `event=token_ceiling` (`step`, `tokens`, `ceiling`) WARNING is logged at the
+  cut, carrying no third-party text.
+- The ceiling is **identical on every plan** — a runaway guard, not a plan budget — by
+  design: one ceiling, the same number on every plan. The host's per-plan
+  `max_fc_tokens` (cogno-host `plans.py`: 30k/60k on the small tiers) is deliberately NOT read for
+  this cut. Measured over 923 real executor passes since 2026-11-01, the pass is far smaller than
+  a 150k ceiling: median ~15k tokens, over 30k on 207 passes (22%), over 60k on 15 (1.6%), over
+  150k on **none** (max 147k) — so a per-plan 30k/60k cap would cut a fifth of real passes (a
+  plan limit), while 150k sits above all observed traffic and today cuts zero (a runaway stop). A
+  class attribute (no `__init__`), so a host may raise it and a test may lower it.
+
+## 0.1.30 — 2026-12-09 — a declared WRITE repeated across EGO loop steps is blocked at the 2nd attempt
+
+### Fixed
+
+- **A host-declared WRITE re-issued in a later EGO loop step is now blocked the SECOND time it
+  comes round (`EgoStage.MAX_DUPLICATE_WRITE_CALLS = 1`), not the third
+  (`MAX_DUPLICATE_CALLS = 2`, which still governs reads).** A write re-issued across steps can
+  bring nothing new — the first call already committed — so looping it only risks a duplicate
+  side effect; the loop still continues (the model sees the `[DUPLICATE]` block, as with any
+  refusal) and converges. The write cap applies ONLY to a tool the host POSITIVELY declared
+  mutating via `ToolPolicyDispatcher.is_mutating` (the stage's existing classification —
+  `EgoStage._duplicate_cap`); no policy, or a classification that raised, keeps the looser read
+  cap, the same fail-safe direction the same-step guard and the read-only mask take, so a host
+  that declares nothing sees exactly the prior behavior. **Reads are unaffected** — they loop to
+  `MAX_DUPLICATE_CALLS` as before.
+- The across-step cap is read on the count as it stood at the START of the step (`seen_before`),
+  so two identical writes in ONE model turn — the same-step guard's deliberate, measured "two
+  coffees" (`test_same_step_repeat_of_a_write_is_NOT_blocked`, doctor bench 2026-08-25) — still
+  both run; only the next step's repeat is blocked. **The within-step ceiling is kept by reading
+  the LIVE `seen_calls` against `MAX_DUPLICATE_CALLS` in the same condition**: without it the
+  step-start snapshot would never grow inside one step and N identical calls in ONE turn would
+  all run — a guard built to stop repeats would have opened the door to more. With both counters,
+  the 3rd identical same-step call is blocked as on base, for a write AND for a tool no policy
+  classifies. No prompt bytes move (loop logic only). → `docs/stages/EGO.md`
+
+## 0.1.29 — 2026-12-09 — the NOUMENO reads a Portuguese presence check as "Are you there?", not "Is that it?"
+
+### Fixed
+
+- **The NOUMENO rewrite now reads the Portuguese presence check «Tá aí?» / «Ta ai?» as a
+  presence check — "Are you there?" / "Are you still there?" — instead of the literal "Is that
+  it?".** The misreading was produced by the LLM rewrite, not by slang expansion: the slang
+  dictionary is host-provided and `expand_slangs` (`cogno_anima/utils.py`) matches single
+  whitespace-delimited words, so a two-word idiom can never be a key — the deterministic
+  dictionary path cannot carry it in this library. The fix is in the rewrite prompt
+  (`cogno_anima/prompt_templates/noumeno/system.txt`): one rule that distinguishes a presence
+  check («tá aí?» / «ta ai?» → "Are you there?") from a confirmation («é isso?» / «é isso aí?» →
+  "Is that it?"), plus the two worked examples that encode that boundary so a genuine
+  confirmation is not falsely swapped. This changes what the model reads, so the reading is
+  verified by a cloud measurement (n=3) rather than by the unit suite, which runs without a
+  model. Only `noumeno/system.txt` moved; every other prompt template is byte-identical.
+
+## 0.1.28 — 2026-12-09 — an overridden run's draft is not presented to the voice as executor data
+
+### Fixed
+
+- **A draft an approved run produced is no longer handed to the voice as the executor's own data
+  when a host net overrode that run (`SuperegoStage._tool_payload`).** With no renderable tool
+  record, the payload falls back to the executor's draft under `# Data gathered by the executor
+  (ground figures/dates ONLY in this)`. A judge rejection already blanked that fallback to
+  `(no data)`, but a judge APPROVAL did not: a run the judge approved can still be caught by a
+  grounding or read-only redo that replaces the approved attempt with a corrected branch, and the
+  surviving attempt then reaches the fallback with no record of its own while the overridden run's
+  performative draft is still in place — so the voice could speak the data the redo threw away.
+  The fallback now also yields `(no data)` on a judge-approved, non-conversational turn whose
+  write was attempted somewhere in the turn but did not survive into the rendered attempt, so the
+  voice renders the final branch's data. The cases that keep the draft are untouched and each is
+  checked rather than assumed: a conversing turn that proposed without writing, a conversational
+  turn, the anti-repeat guard (which refused nothing) and a turn with no verdict all render the
+  draft exactly as before. Every other rendering is byte-identical; only the overridden case's
+  `# Data gathered by the executor` block changes. `tests/unit/test_voice_an_overridden_draft_is
+  _not_executor_data.py` pins the overridden case, the final-branch-data case, the
+  question-exemption, a judge rejection and the byte-isolation control.
+
 ## 0.1.27 — 2026-12-09 — the spoken reply says a single fact once instead of repeating it as a list line
 
 ### Fixed

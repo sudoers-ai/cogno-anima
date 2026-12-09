@@ -18,7 +18,8 @@ Errors: a recoverable tool failure (``ToolResult(ok=False)``) is fed back so the
 model self-corrects; a fatal one (the dispatcher raises ``MCPDispatchError``)
 propagates; a stray exception is wrapped in ``ToolExecutionError`` and
 propagated (the EGO never guesses recoverability). Budget/convergence bounds
-(`max_steps`, duplicate calls) are signals: `interrupted=True` + a partial result.
+(`max_steps`, duplicate calls, the ``MAX_TURN_TOKENS`` safety ceiling) are signals:
+`interrupted=True` + a partial result, never an exception to the client.
 """
 
 from __future__ import annotations
@@ -172,7 +173,41 @@ class EgoStage:
     MAX_STEPS_DEFAULT = 5
     MAX_STEPS_COMPOSITE = 8        # multi-task request (intent.is_composite) → more loop budget
     MAX_DUPLICATE_CALLS = 2        # same (tool,args) seen this many times → block + warn
+    # A WRITE repeated ACROSS loop steps is blocked harder: the host-declared mutating tool is
+    # blocked the SECOND time it comes round (seen once already → block). A re-issued write in a
+    # later step cannot bring anything new — the first already committed — so looping it is only
+    # risk of a double side effect; a read may legitimately re-run (state moved), so it keeps the
+    # looser `MAX_DUPLICATE_CALLS`. Applies only to a tool the host POSITIVELY declared mutating
+    # (`ToolPolicyDispatcher.is_mutating`); no policy → no claim → the read cap, the same
+    # fail-safe direction the same-step guard and the read-only mask take. It is measured over
+    # steps, never within one: two identical writes in ONE model turn may be two real entries
+    # (the same-step guard's "two coffees"), so this cap reads the count as it stood at the
+    # START of the step — the second coffee still runs; the next STEP's repeat is blocked.
+    MAX_DUPLICATE_WRITE_CALLS = 1  # a declared WRITE repeated across steps → block at the 2nd
     MAX_CONSECUTIVE_BLOCKS = 2     # this many all-blocked steps in a row → abort the loop
+    # ── the safety ceiling: tokens a single executor PASS may spend ──────────────────────────
+    # A SINGLE runaway guard, 150 000 prompt+completion tokens summed across the WHOLE loop of
+    # ONE pass (every step re-sends the system prompt and the tool schemas, so a long loop or a
+    # large catalogue adds up fast). The budget is per `process` call — per executor PASS, NOT
+    # per turn: a judge-driven re-execution (`_repair_grounding`, a correction attempt) runs a
+    # fresh pass whose `total_in`/`total_out` start again at zero. It is IDENTICAL on every plan —
+    # a safety stop, NOT a plan budget — by design: one ceiling, the
+    # same number everywhere.
+    #
+    # The per-plan `max_fc_tokens` the host carries (cogno-host `plans.py`: 30 000 / 60 000 on
+    # the small tiers) is deliberately NOT read here, and those numbers do not apply to this cut.
+    # Measured over 923 real executor passes since 2026-11-01: median ~15 000 tokens, over 30k on
+    # 207 passes (22%), over 60k on 15 (1.6%), over 150k on NONE (max 147k). So a per-plan 30k/60k
+    # cap would cut a fifth of real passes (a plan limit), while 150k sits above all observed
+    # traffic and today cuts zero — a runaway guard, one number for all plans.
+    #
+    # On hitting it the loop STOPS consulting the model and closes with what it already gathered
+    # (`interrupted=True`, `interrupt_reason="token_ceiling"`, the partial trace + draft) — it
+    # NEVER raises to the client, the same signal contract as `max_steps` and `duplicate_calls`.
+    # A class attribute like the bounds above (this stage has no __init__), so a test can lower
+    # it instead of feeding hundreds of thousands of tokens through a stub, and a host may raise
+    # it for a persona that genuinely needs a bigger agent loop.
+    MAX_TURN_TOKENS = 150_000
     # Turns of host-detected circling before the executor is warned. A class attribute like the
     # bounds above (this stage has no __init__), so a host can raise it for a persona that
     # legitimately re-asks — or set 0 to disable the line entirely.
@@ -370,12 +405,18 @@ class EgoStage:
 
             # ── execute / block each call ─────────────────────────────
             execs: list[ToolExecution] = []
-            # Signatures already issued in THIS step. The cross-step counter below cannot see
-            # them: it allows a signature twice, which is right BETWEEN steps (a read after a
-            # write can legitimately return something new) and provably wrong WITHIN one — both
-            # calls came out of the same model turn, with nothing running in between, so the
-            # second can only return what the first already did.
+            # Signatures already issued in THIS step. A repeated READ in one turn is provably
+            # redundant (both came out of the same model turn, nothing ran in between, so the
+            # second can only return what the first did) and is short-circuited here with a
+            # clear message; a repeated WRITE is left to the duplicate cap below.
             this_step: set[str] = set()
+            # The duplicate counts as they stood BEFORE this step. The block below reads this
+            # for the read/write cap (so a write's SECOND same-step call does not count against
+            # itself — the "two coffees" run), AND reads the live `seen_calls` for the base's
+            # within-step ceiling (so the THIRD same-step repeat is still blocked). Live-only
+            # would kill the two coffees; snapshot-only would let N identical calls run in one
+            # step — both counters together are the contract.
+            seen_before = dict(seen_calls)
             executed_any = False
             for tc in raw_calls:
                 name, args = self._name_args(tc)
@@ -402,11 +443,12 @@ class EgoStage:
                 # Restricted to a tool the host declared NON-mutating, and the restriction is
                 # the whole point. For a read the second call is provably redundant. For a
                 # WRITE it is not: two identical `add_expense(5, "coffee")` in one step may be
-                # two coffees, and blocking the second would silently drop a real entry — the
-                # opposite defect, and a quieter one. A repeated write is what the confirmation
-                # gates (B and C) are for; they hold per CALL, so they already see the second.
-                # No policy → no claim about the tool → no block (same fail-safe direction as
-                # the read-only mask, which masks rather than assumes).
+                # two coffees, and blocking the second HERE would silently drop a real entry —
+                # the opposite defect, and a quieter one. (A write repeated across STEPS is a
+                # different animal — it cannot bring anything new — and is bounded by the
+                # duplicate cap below, `MAX_DUPLICATE_WRITE_CALLS`, which only sees it on the
+                # next step.) No policy → no claim about the tool → no block (same fail-safe
+                # direction as the read-only mask, which masks rather than assumes).
                 if sig in this_step and policy is not None and not policy.is_mutating(name):
                     logger.warning("stage=ego event=duplicate_in_step step=%d tool=%s", i, name)
                     execs.append(ToolExecution(
@@ -418,7 +460,20 @@ class EgoStage:
                     ))
                     continue
                 this_step.add(sig)
-                if seen_calls.get(sig, 0) >= self.MAX_DUPLICATE_CALLS:
+                # Duplicate cap, read on TWO counters so it bounds BOTH axes:
+                #  • `seen_before` (the count at the START of this step) against the
+                #    read/write cap — a declared WRITE is blocked the 2nd time it comes round
+                #    ACROSS steps (cap 1); anything else keeps the looser read cap. Read at
+                #    step-start, not live, so a write's second same-step call does NOT count
+                #    against itself and the "two coffees" still run.
+                #  • the LIVE `seen_calls` against `MAX_DUPLICATE_CALLS` — the base's own
+                #    within-step ceiling. Without it the step-start snapshot would never grow
+                #    inside one step, so N identical calls in ONE turn would ALL run (regression:
+                #    a guard built to STOP repeats opened the door to more). With it the 3rd
+                #    identical call in a step is blocked as on base (measured 2026-08-25), for a
+                #    write AND for a tool no policy classifies.
+                if (seen_before.get(sig, 0) >= self._duplicate_cap(policy, name)
+                        or seen_calls.get(sig, 0) >= self.MAX_DUPLICATE_CALLS):
                     logger.warning("stage=ego event=duplicate_call step=%d tool=%s", i, name)
                     execs.append(ToolExecution(
                         tool=name, arguments=args, ok=False, error="duplicate",
@@ -505,6 +560,22 @@ class EgoStage:
                 if consecutive_blocks >= self.MAX_CONSECUTIVE_BLOCKS:
                     interrupted, interrupt_reason = True, "duplicate_calls"
                     break
+
+            # ── safety ceiling: this pass's token budget is spent → stop consulting ─
+            # The single runaway guard (`MAX_TURN_TOKENS`, identical on every plan). The
+            # counter is this PASS's (`process` call): a judge-driven re-execution runs a fresh
+            # pass that starts the count again. Checked HERE, at the end of a step and BEFORE the
+            # next model call, so the step that crossed the line is fully recorded and no further
+            # turn is sent to the model. Like the bounds above it is a SIGNAL, not an exception:
+            # the loop closes with the partial trace it already gathered (the SUPEREGO voices what
+            # is there) and nothing is raised to the client. A natural end (no tool_calls) already
+            # broke above, so this only fires on a pass that still wanted to keep going.
+            if total_in + total_out >= self.MAX_TURN_TOKENS:
+                interrupted, interrupt_reason = True, "token_ceiling"
+                logger.warning("stage=ego event=token_ceiling step=%d tokens=%d ceiling=%d — "
+                               "this pass's token budget is spent; closing with what the loop "
+                               "already gathered", i, total_in + total_out, self.MAX_TURN_TOKENS)
+                break
 
             # ── feed results back for the next iteration ──────────────
             self._feed_back(use_native, messages, raw_calls, execs, assistant_text, valid_names)
@@ -901,6 +972,22 @@ class EgoStage:
         except Exception:                 # noqa: BLE001 — a trace field must not abort a turn
             logger.warning("stage=ego event=policy_is_mutating_failed tool=%s", name)
             return None
+
+    def _duplicate_cap(self, policy: "Optional[ToolPolicyDispatcher]", name: str) -> int:
+        """How many identical executions of a ``(tool, args)`` are allowed before the next is
+        blocked — the stricter :data:`MAX_DUPLICATE_WRITE_CALLS` for a WRITE, else the looser
+        :data:`MAX_DUPLICATE_CALLS`.
+
+        A tool is a WRITE only when the host POSITIVELY declared it mutating
+        (``_declared_mutating`` is ``True``). No policy, or a classification that raised
+        (``None``), is NOT read as a write: it keeps the read cap — the same "no claim about the
+        tool → no extra block" direction the same-step guard takes, so a host that declares
+        nothing sees exactly today's behavior. The classification is the one already on this
+        stage; this invents none.
+        """
+        if self._declared_mutating(policy, name) is True:
+            return self.MAX_DUPLICATE_WRITE_CALLS
+        return self.MAX_DUPLICATE_CALLS
 
     @staticmethod
     def _is_confirmed(confirmed: object, name: str) -> bool:

@@ -34,7 +34,7 @@ reference host documents its side in its own `LOGGING.md`.
 
 - **ERROR** — never emitted. A fatal error becomes an exception and propagates; the host logs
   the ERROR.
-- **WARNING** — 55 calls. A condition that was recovered or handled: a reply a stage had to
+- **WARNING** — 56 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
 - **INFO** — 23 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
@@ -95,11 +95,12 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.ego` | `duplicate_call` (`step`, `tool`) | WARNING | the same call was issued more often than the loop allows |
 | `cogno_anima.ego` | `pending_confirmation` (`step`, `tool`) | INFO | gate B held a call the host declared as needing confirmation |
 | `cogno_anima.ego` | `pending_confirmation` (`source=skill`, `step`, `tool`) | INFO | gate C: the skill ran and asked for confirmation of this call |
+| `cogno_anima.ego` | `token_ceiling` (`step`, `tokens`, `ceiling`) | WARNING | this executor pass's token budget (`MAX_TURN_TOKENS`) is spent; the loop stops consulting the model and closes with what it gathered |
 | `cogno_anima.ego` | `side_effect_without_success` (`tool`) | WARNING | the dispatcher stamped `side_effect` on a call that failed |
 | `cogno_anima.ego` | `policy_is_mutating_failed` (`tool`) | WARNING | the host's `is_mutating` raised; the call is recorded without that fact |
 | `cogno_anima.ego` | `step` (`step`, `tool`, `ok`, `side_effect`) | INFO | a tool call was executed — never its arguments, never its result |
 | `cogno_anima.ego` | `done` (`steps`, `tools`, `interrupted=false`) | INFO | the loop ended by itself; `tools` is how many calls ran |
-| `cogno_anima.ego` | `done` (`steps`, `tools`, `interrupted=true`, `reason`) | WARNING | the loop was cut: `reason=max_steps\|duplicate_calls` |
+| `cogno_anima.ego` | `done` (`steps`, `tools`, `interrupted=true`, `reason`) | WARNING | the loop was cut: `reason=max_steps\|duplicate_calls\|token_ceiling` |
 | `cogno_anima.superego` | `voice_traits_dropped` (`persona`, `dropped`, `kept`) | WARNING | the persona's declared traits held values the vocabulary does not have (how many were dropped, how many kept); once per configuration per process |
 | `cogno_anima.superego` | `contact_state_unusable` (`persona`, `shape`, `type`) | WARNING | the host's contact-state carrier is malformed; once per shape per process |
 | `cogno_anima.superego` | `hint_within_own_normal` (`dropped=tone:empathetic`, `persona`, `sentiment`, `neutral`, `n`) | INFO | the turn's negative sentiment is this contact's normal, so the empathy hint is not rendered |
@@ -218,6 +219,7 @@ There is no class for text, and no digest is logged today.
 | `branch` | closed | the judge's criteria branch |
 | `change_subject` | count | a boolean |
 | `changed` | count | a boolean |
+| `ceiling` | count | the executor pass's token budget, `EgoStage.MAX_TURN_TOKENS` |
 | `chars` | count | the length of the reply that arrived cut |
 | `coerced` | closed | the intent class the stage used |
 | `complexity` | closed | `LOW`, `MEDIUM`, `HIGH`, `EXPERT` |
@@ -262,7 +264,7 @@ There is no class for text, and no digest is logged today.
 | `persona` | name | the host's persona label, cut at 40 characters, control characters removed |
 | `pii_risk` | closed | the PII risk level |
 | `read` | closed | how a verdict or a boolean was read (`VALID_VERDICT_READS`) |
-| `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`); otherwise a literal |
+| `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`, `token_ceiling`); otherwise a literal |
 | `refused` | count | a boolean: the reply declared a refusal/limit the approved draft did not |
 | `repairs` | closed | the repair marks of the reply, comma-joined (`-` when none) |
 | `retried_len` | count | the length of the second rewrite |
@@ -283,6 +285,7 @@ There is no class for text, and no digest is logged today.
 | `steps` | count | how many steps the loop took |
 | `streak` | count | the circling streak |
 | `tag` | closed | the drift tag |
+| `tokens` | count | prompt+completion tokens the executor pass has spent so far |
 | `tool` | name | a tool of the host's catalogue |
 | `tools` | count | how many tools |
 | `turn` | count | the turn number |
