@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.27 — 2026-12-01 — the spoken reply says a single fact once instead of repeating it as a list line
+## 0.1.27 — 2026-12-09 — the spoken reply says a single fact once instead of repeating it as a list line
 
 ### Fixed
 
