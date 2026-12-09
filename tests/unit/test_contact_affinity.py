@@ -36,7 +36,7 @@ from cogno_anima.security.prompt_guard import FENCE_TAGS
 from cogno_anima.stages.superego import SuperegoStage
 from tests.unit.test_superego import _ctx, _m  # noqa: F401  (_m re-exported for symmetry)
 
-#: Invented topics — a team and a child's hobby, the owner's own example shape.
+#: Invented topics — a team and a child's hobby, an example shape.
 TOPICS = "Torce pro Grêmio. A filha faz balé."
 LIMITS = "Stay within the persona's scope."
 

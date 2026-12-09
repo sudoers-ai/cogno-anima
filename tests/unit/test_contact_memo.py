@@ -32,8 +32,8 @@ from cogno_anima.security.contact_memo import (
 from cogno_anima.stages.superego import _MEMO_RULE, SuperegoStage
 from tests.unit.test_superego import _ctx, _m  # noqa: F401  (_m re-exported for symmetry)
 
-#: A note with the two things the owner named: a nickname to USE, and an internal remark to
-#: NEVER say. The remark is the owner's own example; the name is invented.
+#: A note with the two things a note can hold: a nickname to USE, and an internal remark to
+#: NEVER say. The remark is an example; the name is invented.
 NOTE = ("Apelido: Zeca. Prefere horário de manhã. É um cliente difícil e reclama de tudo — "
         "tratar com paciência.")
 LIMITS = "Stay within the persona's scope."

@@ -379,7 +379,7 @@ def test_dropping_the_component_is_symmetric_not_an_inflation():
 
 
 def test_the_absence_is_never_ITSELF_the_escalation():
-    """Half of the owner's twin, and ONLY the half that was measured — the name says so
+    """Half of the requested twin, and ONLY the half that was measured — the name says so
     on purpose.
 
     What IS pinned: the absence is never a value that pushes. A 1.0 default escalates on
@@ -394,7 +394,7 @@ def test_the_absence_is_never_ITSELF_the_escalation():
     evidence that WAS gathered, not by the gap. `test_dropping_the_component_is_symmetric`
     above is the bound on how far the gap can move anything at all (+/-0.30 here).
 
-    The open question that belongs to the owner, not to this test: whether an incomplete
+    The open product question, not this test's: whether an incomplete
     vote should be capped below `self_correct` at all. Capping it would also change 546
     grid cells of the PRE-EXISTING `ontological_drift=None` case (greetings), which is
     not this defect — so the policy is deliberately NOT added here."""

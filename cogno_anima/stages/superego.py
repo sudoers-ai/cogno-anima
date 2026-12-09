@@ -628,7 +628,7 @@ SCOPE_TENANT_FACTS_HEADER = (
 #: that, and the ONLY section of this prompt the core renders on the host's word rather than
 #: out of the slot it is handed (``metakeys.SCOPE_PENDING_REQUEST``, where the contract is).
 #:
-#: Measured on the owner's own tenant: the voice asked «poderia fornecer o nome completo?», the
+#: Measured on an example tenant: the voice asked «poderia fornecer o nome completo?», the
 #: contact answered with the name, and the guard refused the answer to the assistant's own
 #: question — ``ego.ran=false``, ``tools_offered=[]``, the judge never ran, the contact got a
 #: canned refusal. A bare proper name has no verb and no object; the request that makes it a

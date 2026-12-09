@@ -7,7 +7,7 @@ whose first attempt already wrote; a grounding repair that re-executes with the 
 "yes" answered twice to the same proposal; a model that simply issues the call again. Each one
 is rare, and the damage is asymmetric — tokens spent twice recover on their own, a person who
 received the same message twice or a ledger that carries the same income twice does not. The
-owner's words: *sending the message twice and saying it was not sent is dangerous*.
+rule: *sending the message twice and saying it was not sent is dangerous*.
 
 **The mechanism: a key per effectful call, looked up BEFORE the call runs.** The key is a
 digest of ``(scope, tool, normalised arguments)``; ``scope`` is the caller's (who is asking, in

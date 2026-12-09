@@ -45,7 +45,7 @@ PII_RISK_MAP: dict[str, str] = {
     #
     # It was HIGH by inheritance, and that had a measured consequence far from privacy. The ID
     # routes `pii_risk == "HIGH"` straight to the SUPEREGO, so the EGO never runs and NO TOOL
-    # IS OFFERED. Measured on the owner's own scenario (2026-09-03, session `1a6cb213`, turn 2):
+    # IS OFFERED. Measured on an example scenario (session `0000beef`, turn 2):
     # the contact sends the company's registration data, `pii=[EMAIL, PHONE, TAX_ID]` scores
     # HIGH — email and phone alone are only MEDIUM, so the CNPJ is the whole of it — the turn
     # is routed away from the executor, and the model, holding no tools, ANNOUNCES the write it

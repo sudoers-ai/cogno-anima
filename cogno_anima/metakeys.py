@@ -526,7 +526,7 @@ SCOPE_REPAIRS = "scope_repairs"
 # What THIS ASSISTANT asked the contact for on the previous turn — the one fact the scope
 # guard needs and cannot have, because it reads the SENTENCE and never the conversation.
 #
-# Measured on the owner's own tenant: the voice asked «poderia fornecer o nome completo?», the
+# Measured on an example tenant: the voice asked «poderia fornecer o nome completo?», the
 # contact answered with the name, and the guard refused it — `ego.ran=false`, `tools_offered=[]`,
 # the judge never ran, and the contact was told «Desculpe, mas não posso ajudar com isso.» over
 # the answer to the assistant's own question. A proper name on its own has no verb and no
