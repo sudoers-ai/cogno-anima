@@ -27,6 +27,8 @@ import re
 from collections import deque
 from typing import Awaitable, Callable, Optional
 
+from cogno_anima.vocab import FALLBACK_DOMAIN
+
 
 def _tokenize(text: str) -> set[str]:
     """Lowercased word tokens (keeps accents and short words), punctuation stripped."""
@@ -48,6 +50,15 @@ _COMPLETION_INTENTS = {"SOCIAL"}
 
 # Intents that can create or continue goals.
 _GOAL_INTENTS = {"ACTION_REQUEST", "INFORMATION_REQUEST", "CREATIVE_TASK", "CLARIFICATION"}
+
+# The catch-all domain that is NOT a topic. `vocab.FALLBACK_DOMAIN` ("GENERAL") is the one
+# member of the knowledge-domain list that records an ABSENCE of subject — where nearly every
+# turn lands when nothing more specific fits. A shared one is therefore no evidence that the
+# goal continues — {GENERAL}∩{GENERAL} is not continuity — so Stage 1 excludes it. Derived
+# from `vocab` rather than restated here so there is one definition of "subjectless domain"
+# (the NER's `carried_domains` reads the same constant). The legacy `OTHER` bucket never
+# reaches this manager: the NER aliases it to GENERAL (`ner.py`) before the ID stage runs.
+_NON_SPECIFIC_DOMAINS = {FALLBACK_DOMAIN}
 
 SimilarityFn = Callable[[str, str], Awaitable[float]]
 
@@ -265,9 +276,14 @@ class GoalManager:
         if intent_class == "CLARIFICATION":
             return True, 1.0
 
-        # Stage 1: domain intersection signal.
+        # Stage 1: domain intersection signal — a shared SPECIFIC domain only.
+        # A shared catch-all (the FALLBACK_DOMAIN, GENERAL) is not evidence of continuity and
+        # once froze an active goal for dozens of turns while the per-turn goal kept changing.
+        # True continuations that happen to be GENERAL are carried by the anaphoric paths
+        # below (Stage 1.5/1.6), not by this one.
         if self._require_domain_match and current_domains and self._goal_domains:
-            if (current_domains & self._goal_domains) and intent_class in _GOAL_INTENTS:
+            shared_specific = (current_domains & self._goal_domains) - _NON_SPECIFIC_DOMAINS
+            if shared_specific and intent_class in _GOAL_INTENTS:
                 return True, 1.0
 
         # Stage 1.5: anaphoric fast-path with pii_session_hint (no embedding).

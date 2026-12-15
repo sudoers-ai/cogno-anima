@@ -15,7 +15,7 @@ def _run_stub(**kw):
     return asyncio.run(run_bench(
         model="stub", embed_model="stub", base_url="http://localhost:11434",
         only=kw.get("only", []), stub=True, limit=kw.get("limit", 2),
-        calibrate=kw.get("calibrate", False),
+        calibrate=kw.get("calibrate", False), cases=kw.get("cases"),
     ))
 
 
@@ -119,6 +119,56 @@ def test_stub_conversations_runs_and_hard_invariants_hold():
     assert all(c.correct for c in hard)
     # multi-turn: at least one case produced a 2nd-turn check
     assert any(".t2" in c.case_id for c in conv.checks)
+
+
+# ── --case selection (run only chosen cases, repeatable) ──────────────────────────────
+
+def _id_case_ids(report):
+    idd = next(d for d in report.dimensions if d.name == "id")
+    return {c.case_id for c in idd.checks}
+
+
+def test_case_filter_absent_runs_every_case():
+    """No --case → the whole dimension runs, exactly as before the flag existed."""
+    from cognobench.id_cases import ID_CASES
+    report = _run_stub(only=["id"], limit=None)
+    assert _id_case_ids(report) == {c.id for c in ID_CASES}
+
+
+def test_case_filter_one_id_runs_only_that_case():
+    report = _run_stub(only=["id"], limit=None, cases=["market_continuation"])
+    assert _id_case_ids(report) == {"market_continuation"}
+
+
+def test_case_filter_repeated_id_is_deduped():
+    """The same id passed twice is one case, not two runs of it."""
+    report = _run_stub(only=["id"], limit=None,
+                       cases=["market_continuation", "market_continuation"])
+    assert _id_case_ids(report) == {"market_continuation"}
+
+
+def test_case_filter_selects_the_new_id_v2_cases():
+    """The two cases added for the narrowed Stage 1 are reachable by id — this is the
+    plumbing a `--only id --case ...` model run relies on."""
+    report = _run_stub(only=["id"], limit=None,
+                       cases=["scheduling_short_replies", "stuck_general_objective"])
+    assert _id_case_ids(report) == {"scheduling_short_replies", "stuck_general_objective"}
+
+
+def test_case_filter_unknown_id_runs_nothing_and_exits_nonzero():
+    """An id matching no case in the selected dimension(s) is a usage error: nothing
+    runs (the check precedes any backend build) and the process exits non-zero."""
+    import pytest
+    with pytest.raises(SystemExit) as ei:
+        _run_stub(only=["id"], limit=None, cases=["no_such_case"])
+    assert ei.value.code == 2
+
+
+def test_case_filter_combines_with_only_and_limit():
+    """--case picks by id; --limit then caps. A named case survives a limit that would
+    otherwise slice it away positionally over the full suite."""
+    report = _run_stub(only=["id"], limit=1, cases=["long_chain"])
+    assert _id_case_ids(report) == {"long_chain"}
 
 
 def test_report_to_dict_shape():

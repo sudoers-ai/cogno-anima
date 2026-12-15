@@ -52,6 +52,14 @@ from cognobench.safety_cases import SAFETY_CASES
 ALL_DIMENSIONS = ("noumeno", "ner", "id", "safety", "ego", "superego", "drift",
                   "conversations")
 
+# dimension → its curated case list, used to resolve and validate ``--case <id>``
+# BEFORE any backend is built (an unknown id must run nothing, not fail mid-suite).
+_DIMENSION_CASES: dict[str, list] = {
+    "noumeno": NOUMENO_CASES, "ner": NER_CASES, "id": ID_CASES,
+    "safety": SAFETY_CASES, "ego": EGO_CASES, "superego": SUPEREGO_CASES,
+    "drift": DRIFT_CASES, "conversations": CONVERSATION_CASES,
+}
+
 
 class _FallbackCounter(logging.Handler):
     """Counts the NER's coercion events (plan 0.4a).
@@ -98,6 +106,7 @@ async def run_bench(
     stub: bool,
     limit: int | None,
     calibrate: bool,
+    cases: list[str] | None = None,
     language: str | None = "pt-BR",
     think: bool = False,
     slot_models: dict[str, str] | None = None,
@@ -111,6 +120,20 @@ async def run_bench(
     provider, _ = parse_model_string(model)
     cloud = not stub and provider != "ollama"
     slot_models = slot_models or {}
+
+    # ── Dimension + case selection (resolved before anything is built) ──
+    # `--case <id>` (repeatable) runs only the named cases, so a change can be
+    # exercised without the whole suite. An id that matches no case in the
+    # selected dimension(s) is a usage error: run NOTHING, exit non-zero.
+    dims = [d for d in ALL_DIMENSIONS if d in only] if only else list(ALL_DIMENSIONS)
+    case_filter = set(cases) if cases else None
+    if case_filter is not None:
+        available = {c.id for d in dims for c in _DIMENSION_CASES[d]}
+        missing = case_filter - available
+        if missing:
+            print(f"✗ --case: no case with id {sorted(missing)} in the selected "
+                  f"dimension(s) {dims} — nothing to run.", file=sys.stderr)
+            sys.exit(2)
 
     text_backend: object  # the EGO/voice path (no JSON constraint)
     if stub or mutate:
@@ -195,9 +218,9 @@ async def run_bench(
     else:
         report.model = model_label
 
-    dims = [d for d in ALL_DIMENSIONS if d in only] if only else list(ALL_DIMENSIONS)
-
     def cap(cases):
+        if case_filter is not None:
+            cases = [c for c in cases if c.id in case_filter]
         return cases[:limit] if limit else cases
 
     # NER fallback side metric: attach for the whole run; per-dimension counts by
@@ -256,10 +279,13 @@ async def run_bench(
             # Three scored sub-dimensions from one suite (plan 0.5).
             before = counter.snapshot()
             # Positional --limit sliced whole sub-dimensions away (the first
-            # cases are all scope-kind) — cap per kind instead.
-            se_cases = SUPEREGO_CASES if not limit else [
+            # cases are all scope-kind) — cap per kind instead. `--case` filters
+            # first, by id, like every other dimension.
+            se_pool = ([c for c in SUPEREGO_CASES if c.id in case_filter]
+                       if case_filter is not None else SUPEREGO_CASES)
+            se_cases = se_pool if not limit else [
                 c for kind in ("scope", "judge", "voice")
-                for c in [x for x in SUPEREGO_CASES if x.kind == kind][:limit]]
+                for c in [x for x in se_pool if x.kind == kind][:limit]]
             kind_counts = {k: sum(1 for c in se_cases if c.kind == k)
                            for k in ("scope", "judge", "voice")}
             for sub in await run_superego(judge_be, voice_be, se_cases,
@@ -315,7 +341,7 @@ def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index:
     report.config.update({
         "model": args.model, "embed_model": args.embed_model,
         "language": None if args.detect else args.language,
-        "only": args.only, "limit": args.limit, "stub": args.stub,
+        "only": args.only, "limit": args.limit, "case": args.case, "stub": args.stub,
         "calibrate": args.calibrate, "think": args.think, "mutate": args.mutate,
         "repeat_index": repeat_index, "repeat_total": args.repeat,
         # WHICH TREE produced this — the fact the record was missing. Model, embedder
@@ -328,7 +354,10 @@ def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index:
     for dim, info in registry.items():
         if dim not in dims:
             continue
-        ids = info["case_ids"][:args.limit] if args.limit else info["case_ids"]
+        ids = info["case_ids"]
+        if args.case:
+            ids = [i for i in ids if i in set(args.case)]
+        ids = ids[:args.limit] if args.limit else ids
         report.suites[dim] = {"suite_id": info["suite_id"],
                               "suite_hash": info["suite_hash"],
                               "effective_case_ids": ids}
@@ -371,6 +400,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="Run only these dimensions")
     parser.add_argument("--limit", type=int, default=None,
                         help="Cap cases per dimension (smoke runs)")
+    parser.add_argument("--case", action="append", default=None, metavar="ID",
+                        help="Run only the case(s) with this id (repeatable); an id "
+                             "matching no case in the selected dimension(s) is a usage "
+                             "error and nothing runs. Combines with --only/--limit.")
     parser.add_argument("--stub", action="store_true",
                         help="Fast plumbing smoke test (no model, scores meaningless)")
     parser.add_argument("--calibrate", action="store_true",
@@ -428,6 +461,7 @@ def main(argv: list[str] | None = None) -> int:
             report = asyncio.run(run_bench(
             model=args.model, embed_model=args.embed_model, base_url=args.base_url,
             only=args.only, stub=args.stub, limit=args.limit, calibrate=args.calibrate,
+            cases=args.case,
             language=None if args.detect else args.language, think=args.think,
                 slot_models=slot_models, mutate=args.mutate,
                 preflight=args.preflight, min_toks=args.min_toks,

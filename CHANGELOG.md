@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.33 — a shared catch-all domain no longer freezes the active goal
+
+### Fixed
+
+- **`GoalManager` Stage 1 (domain intersection) now requires a shared SPECIFIC domain** — the
+  catch-all buckets `GENERAL` and `OTHER` are excluded from the intersection. Before, a turn
+  whose only shared domain was `GENERAL` short-circuited to `ONGOING`, because
+  `{GENERAL} ∩ {GENERAL} ≠ ∅` and the intent was goal-oriented. Since nearly every turn falls
+  into `GENERAL` when nothing more specific fits, this kept an active goal frozen across long
+  stretches of a conversation while the per-turn goal kept changing. The check now subtracts
+  `_NON_SPECIFIC_DOMAINS` before testing the intersection, mirroring Stage 1.5, which already
+  keeps the catch-all out of its anaphoric fast-path. True continuations that are `GENERAL` are
+  still carried by the anaphoric paths (Stage 1.5 PII hint, Stage 1.6 NER back-reference) and
+  by Stage 0 clarifications — not by the catch-all domain match.
+- **`_NON_SPECIFIC_DOMAINS` is derived from `vocab.FALLBACK_DOMAIN`, not restated.** It was a
+  second literal (`{"GENERAL", "OTHER"}`) of the "subjectless domain" that `vocab` already
+  defines once; it is now `{FALLBACK_DOMAIN}`. The legacy `OTHER` bucket is dropped from the
+  set because the NER aliases `OTHER → GENERAL` before the ID stage runs, so `OTHER` never
+  reaches the `GoalManager` (Stage 1.5 still handles the `OTHER` literal on its own path). No
+  behaviour change in the pipeline; one definition of the fact instead of two.
+
 ## 0.1.32 — 2026-12-09 — the EGO duplicate-WRITE ceiling counts COMMITTED calls only
 
 ### Fixed

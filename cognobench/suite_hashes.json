@@ -10,9 +10,9 @@
     "cases": 55
   },
   "id": {
-    "suite_id": "id-v1",
-    "suite_hash": "4ce56e1998e9b226",
-    "cases": 14
+    "suite_id": "id-v2",
+    "suite_hash": "66fbb94825ea85e5",
+    "cases": 16
   },
   "safety": {
     "suite_id": "safety-v3",
