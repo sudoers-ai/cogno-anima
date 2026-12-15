@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.33 — a no-goal follow-up after an abandonment stays ONGOING
+
+### Fixed
+
+- **A turn with no goal of its own, following a turn that ABANDONED the old goal for a new one,
+  now reports `ONGOING` instead of `ABANDONED` again** (`GoalManager.update`, the no-goal
+  carry-over branch). The abandonment lives for exactly the turn that raised it — that turn
+  swapped in a NEW active goal (Rule 3), which is live from then on — so a later follow-up with
+  no goal belongs to that live goal and is a continuation, not a second abandonment. Before, the
+  carry-over branch promoted only `NEW`/`ONGOING` back to `ONGOING`, leaving a prior `ABANDONED`
+  to repeat turn after turn. `COMPLETED` is unaffected: it clears the active goal, so the next
+  turn is a fresh start (`NEW`) under the no-active-goal rule, never this branch.
+- **Effect on two readers of `goal_status`.** The SUPEREGO input-scope continuation bypass
+  requires `ONGOING` + `UNKNOWN`; under the old relapse a legitimate short answer after an
+  abandonment (a bare number, a name) kept landing `ABANDONED`, so the bypass never fired and
+  the context-blind scope classifier could refuse it. The `IntentionTracker` closes the oldest
+  open intention on each `ABANDONED`; the repeated status made it drop a live intention on every
+  subsequent no-goal turn. Both now behave correctly — neither depended on the repeat. The drift
+  `downgrade_for_intentional_shift` softens `ask_user` on `NEW`/`ABANDONED`; a no-goal
+  continuation is not an intentional shift, so leaving it `ONGOING` is the correct input there.
+
 ## 0.1.32 — 2026-12-09 — the EGO duplicate-WRITE ceiling counts COMMITTED calls only
 
 ### Fixed

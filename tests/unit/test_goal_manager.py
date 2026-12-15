@@ -168,6 +168,55 @@ async def test_no_goal_carryover_keeps_ongoing():
     assert goal == "configure docker" and sim == 1.0
 
 
+async def test_no_goal_after_abandoned_carries_the_new_goal_as_ongoing():
+    # After a turn ABANDONED the old goal for a new one, the new goal is live. A follow-up
+    # with no goal of its own belongs to that new goal — ONGOING, not ABANDONED a second time.
+    sim_fn = _SimRecorder(0.10)
+    gm = GoalManager(similarity_fn=sim_fn)
+    await gm.update("configure docker", "ACTION_REQUEST", domains=["TECH"])      # NEW
+    s_aba, g_aba, _ = await gm.update("best pizza place", "INFORMATION_REQUEST", domains=[])
+    assert s_aba == "ABANDONED" and g_aba == "best pizza place"
+    status, goal, sim = await gm.update(None, "UNKNOWN", domains=[])
+    assert status == "ONGOING"
+    assert goal == "best pizza place" and sim == 1.0
+
+
+async def test_two_no_goal_turns_after_abandoned_stay_ongoing():
+    # The carry-over must settle to ONGOING and keep reporting it, not relapse to ABANDONED.
+    sim_fn = _SimRecorder(0.10)
+    gm = GoalManager(similarity_fn=sim_fn)
+    await gm.update("configure docker", "ACTION_REQUEST", domains=["TECH"])
+    await gm.update("best pizza place", "INFORMATION_REQUEST", domains=[])       # ABANDONED
+    s1, _, _ = await gm.update(None, "UNKNOWN", domains=[])
+    s2, g2, _ = await gm.update(None, "UNKNOWN", domains=[])
+    assert s1 == "ONGOING"
+    assert s2 == "ONGOING" and g2 == "best pizza place"
+
+
+async def test_no_goal_after_completed_is_a_fresh_start():
+    # COMPLETED wipes the active goal, so the following no-goal turn is a fresh NEW — unchanged
+    # by this fix, which only touches the carry-over branch (active goal still present).
+    gm = GoalManager()
+    await gm.update("configure docker", "ACTION_REQUEST", domains=["TECH"])
+    s_comp, g_comp, _ = await gm.update("thanks!", "SOCIAL", domains=[])
+    assert s_comp == "COMPLETED" and g_comp is None
+    status, goal, sim = await gm.update(None, "UNKNOWN", domains=[])
+    assert status == "NEW"
+    assert goal is None and sim == 1.0
+
+
+async def test_new_goal_after_abandoned_is_evaluated_as_before():
+    # A follow-up that DOES carry its own goal still goes through Rule 3 continuity; a third
+    # distinct, low-similarity goal is ABANDONED again, exactly as today.
+    sim_fn = _SimRecorder(0.10)
+    gm = GoalManager(similarity_fn=sim_fn)
+    await gm.update("configure docker", "ACTION_REQUEST", domains=["TECH"])
+    await gm.update("best pizza place", "INFORMATION_REQUEST", domains=[])       # ABANDONED
+    status, goal, sim = await gm.update("fix my bicycle", "ACTION_REQUEST", domains=[])
+    assert status == "ABANDONED"
+    assert goal == "fix my bicycle" and sim == pytest.approx(0.10)
+
+
 async def test_ellipsis_reply_guard_keeps_goal_on_social():
     # "Sim" answering the assistant's pending question is often classified SOCIAL by the
     # context-blind NER; Rule 1 must NOT read it as completion when the caller flags the

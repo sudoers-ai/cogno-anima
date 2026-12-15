@@ -204,8 +204,13 @@ class GoalManager:
                 self._set_active_goal(new_goal, intent_class, current_domains)
             return self._goal_status, self._active_goal, similarity
 
-        # No goal detected — keep ONGOING if already active.
-        if prior_status in ("NEW", "ONGOING"):
+        # No goal detected — keep ONGOING if a goal is still active. ABANDONED is in the set
+        # because it never outlives the turn that raised it: that turn swapped the old goal for
+        # a NEW one (Rule 3), which is live from here on. A later no-goal follow-up belongs to
+        # that live goal, so it is ONGOING — reporting ABANDONED again would claim a second
+        # abandonment that did not happen. (COMPLETED cannot reach this branch: Rule 1 clears
+        # the active goal, so the next turn is a fresh start under Rule 2.)
+        if prior_status in ("NEW", "ONGOING", "ABANDONED"):
             self._goal_status = "ONGOING"
         return self._goal_status, self._active_goal, 1.0
 

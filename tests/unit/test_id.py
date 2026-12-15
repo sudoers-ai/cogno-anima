@@ -508,3 +508,49 @@ async def test_an_URGENT_user_keeps_their_TOOLS():
     out2 = await stage.process(ctx2, PlainEmbedder())
     assert out2.id_result.emotional_override is None
     assert out2.id_result.triad_route == "EGO", "a hurried user is the last one to lose tools"
+
+
+# ── ID carry-over feeds the scope guard's continuation bypass ─────────────────────────────
+
+class _BlockingScopeBackend:
+    """A scope classifier double that BLOCKS whenever it is consulted and counts its calls.
+
+    Used to prove the continuation bypass: if the guard reaches the model, this backend refuses;
+    a turn that passes did so because the bypass fired and the model was never asked.
+    """
+    model = "stub-scope"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def generate(self, system: str, prompt: str):
+        self.calls += 1
+        return '{"blocked": true}', 5, 2
+
+
+async def test_no_goal_follow_up_after_abandoned_passes_the_scope_guard():
+    # A short answer ("Entre 7 a 10") carries no goal of its own and the context-blind NER lands
+    # UNKNOWN. The ID stage must carry the live (previously ABANDONED) goal forward as ONGOING,
+    # which is exactly the pair the scope guard's continuation bypass needs — ONGOING + UNKNOWN —
+    # so a legitimate short follow-up is let through, never refused.
+    from cogno_anima.stages.superego import SuperegoStage
+
+    ctx = make_ctx(_intent(intent_class="UNKNOWN", goal=None))
+    ctx.user_input = "Entre 7 a 10"
+    ctx.metadata["id_state"] = {"goal": {
+        "active_goal": "find a good pizza place",
+        "goal_status": "ABANDONED",
+        "goal_intent": "INFORMATION_REQUEST",
+        "goal_tokens": ["find", "good", "pizza", "place"],
+        "goal_domains": [],
+        "goal_history": ["find a good pizza place", "configure docker"],
+    }}
+
+    out = await IDStage().process(ctx, PlainEmbedder())
+    assert out.id_result.goal_status == "ONGOING", "the live goal must carry forward, not relapse"
+
+    scope = _BlockingScopeBackend()
+    result = await SuperegoStage().check_input_scope(
+        ctx, scope, scope_prompt="You answer questions about the course and nothing else.")
+    assert result.blocked is False
+    assert scope.calls == 0, "the continuation bypass must fire — the classifier is never asked"
