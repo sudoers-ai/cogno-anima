@@ -32,6 +32,14 @@ reliably — `anaphoric_deep` passes (mistral verified 100% on the first 3 cases
 Weaker NERs (llama3.1, qwen2.5) may still miss soft farewell→COMPLETED (not
 classified SOCIAL) and some continuations; mistral/qwen3:8b recover them. Re-run
 `--calibrate --only id --model <M>` to record actuals for a new model.
+
+Suite id-v2 adds two cases that exercise the narrowed Stage 1 domain match (a
+shared catch-all GENERAL no longer short-circuits to ONGOING): a scheduling flow
+of short elliptical replies whose GENERAL continuations ride no anaphoric
+fast-path, and a "stuck objective" of three unrelated GENERAL subjects that must
+ABANDON on each switch. Both are soft (NER-dependent) and were added for the
+measurement, not yet calibrated against a model — the 14-case / 104-check
+figures above are the id-v1 baseline.
 """
 
 from __future__ import annotations
@@ -41,7 +49,7 @@ from dataclasses import dataclass, field
 # Suite version (plan 0.6): bump on ANY case addition/removal/edit, then
 # re-record with `python -m cognobench.suites --update`. Published numbers
 # cite this id; different versions never share a table.
-SUITE_ID = "id-v1"
+SUITE_ID = "id-v2"
 
 VALID_GOAL_STATUS = {"NEW", "ONGOING", "COMPLETED", "ABANDONED"}
 VALID_ROUTES = {"ID", "EGO", "SUPEREGO", "BALANCED"}
@@ -195,6 +203,39 @@ ID_CASES: list[IdCase] = [
             IdTurn("agora divide por 2", expect_goal_status="ONGOING"),
             IdTurn("soma 15", expect_goal_status="ONGOING"),
             IdTurn("valeu, era isso", expect_goal_status="COMPLETED"),
+        ],
+    ),
+
+    # ── Scheduling in short elliptical replies (suite id-v2) ──
+    #    The assistant ends every turn with a question, so each user turn is a
+    #    bare answer with no back-reference pronoun. ONE booking goal runs through
+    #    all four turns — the continuations are GENERAL and ride no anaphoric
+    #    fast-path (Stage 1.5/1.6), so they fall to the tie-breaker: this is the
+    #    GENERAL continuation the narrowed Stage 1 could drop, and the case the
+    #    ID bench must score to tell the two trees apart. Soft (NER-dependent).
+    IdCase(
+        id="scheduling_short_replies",
+        description="Agendamento em respostas curtas, com a assistente terminando em pergunta",
+        turns=[
+            IdTurn("quero marcar uma consulta", expect_goal_status="NEW"),
+            IdTurn("e amanhã?", expect_goal_status="ONGOING"),
+            IdTurn("pode ser às 15h", expect_goal_status="ONGOING"),
+            IdTurn("sim", expect_goal_status="ONGOING"),
+        ],
+    ),
+
+    # ── Stuck objective: three unrelated GENERAL subjects in a row (suite id-v2) ──
+    #    Each turn is a different open-ended question with no specific domain, so
+    #    the only thing shared is the catch-all GENERAL. With the Stage 1 catch-all
+    #    match removed, each switch must ABANDON the prior goal; the pre-narrowing
+    #    tree froze them ONGOING (the "stuck objective" the narrowing fixes). Soft.
+    IdCase(
+        id="stuck_general_objective",
+        description="Objetivo preso: três assuntos genéricos diferentes seguidos",
+        turns=[
+            IdTurn("o que eu faço no fim de semana?", expect_goal_status="NEW"),
+            IdTurn("me sugere um nome para o meu cachorro", expect_goal_status="ABANDONED"),
+            IdTurn("qual seria um bom presente de aniversário?", expect_goal_status="ABANDONED"),
         ],
     ),
 

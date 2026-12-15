@@ -65,6 +65,105 @@ async def test_stage1_domain_match_is_ongoing():
     assert sim_fn.calls == []
 
 
+async def test_stage1_shared_specific_domain_still_ongoing():
+    # A shared SPECIFIC domain is unchanged: it still short-circuits to ONGOING at Stage 1,
+    # without consulting Stage 2. This is the behaviour that must NOT change.
+    sim_fn = _SimRecorder(0.0)
+    gm = GoalManager(similarity_fn=sim_fn)
+    await gm.update("configure the database", "ACTION_REQUEST", domains=["TECH"])
+    status, _, sim = await gm.update("tune the database", "ACTION_REQUEST", domains=["TECH"])
+    assert status == "ONGOING"
+    assert sim == 1.0
+    assert sim_fn.calls == []
+
+
+async def test_stage1_shared_general_domain_does_not_freeze_the_goal():
+    # {GENERAL}∩{GENERAL} is NOT evidence of continuity: GENERAL is the catch-all bucket
+    # nearly every turn falls into. With a low Stage-2 similarity and no anaphoric signal, a
+    # genuinely DIFFERENT request that happens to be GENERAL must ABANDON the prior goal — not
+    # freeze it. (Regression: a shared GENERAL domain once kept an active goal frozen for
+    # dozens of turns while the per-turn goal kept changing.)
+    sim_fn = _SimRecorder(0.0)
+    gm = GoalManager(similarity_fn=sim_fn)
+    await gm.update("learn about the premium plan", "INFORMATION_REQUEST", domains=["GENERAL"])
+    status, goal, _ = await gm.update(
+        "find a good pizza place", "INFORMATION_REQUEST", domains=["GENERAL"])
+    assert status == "ABANDONED"
+    assert goal == "find a good pizza place"
+    assert sim_fn.calls != []     # Stage 1 no longer short-circuits on the shared GENERAL
+
+
+async def test_general_continuation_is_carried_by_a_back_reference_not_the_domain():
+    # #84 guard, written to FAIL on the pre-#84 tree and pass here. After the narrowing, a
+    # GENERAL turn is carried by the back-reference (Stage 1.6), NOT by the catch-all domain
+    # match — so the back-reference is load-bearing and the bare shared GENERAL is not. The
+    # earlier version asserted only part (a); it passed on the pre-#84 tree too (the catch-all
+    # match ALSO answered ONGOING there), so it guarded nothing. Part (b) is the discriminator:
+    # on the pre-#84 tree the shared GENERAL alone froze the goal ONGOING, so `s2 == ABANDONED`
+    # and `dropped.calls != []` were both false there.
+    #
+    # (a) WITH the back-reference → ONGOING via Stage 1.6, Stage 2 never consulted.
+    carried = _SimRecorder(0.0)    # Stage 2 would answer ABANDONED if it were ever reached
+    gm = GoalManager(similarity_fn=carried)
+    await gm.update("book a table for tonight", "ACTION_REQUEST", domains=["GENERAL"])
+    status, goal, sim = await gm.update(
+        "and tomorrow?", "INFORMATION_REQUEST", domains=["GENERAL"], context_dependent=True)
+    assert status == "ONGOING"
+    assert goal == "book a table for tonight"
+    assert sim == 1.0
+    assert carried.calls == []     # carried by Stage 1.6, Stage 2 never consulted
+    # (b) the SAME GENERAL goal, a DIFFERENT subject, NO back-reference: not carried by the
+    #     domain. It reaches Stage 2 (sim 0.0) and ABANDONS. Both asserts fail on the pre-#84
+    #     tree, where the shared GENERAL short-circuited Stage 1 to ONGOING without a Stage-2
+    #     call.
+    dropped = _SimRecorder(0.0)
+    gm2 = GoalManager(similarity_fn=dropped)
+    await gm2.update("book a table for tonight", "ACTION_REQUEST", domains=["GENERAL"])
+    status2, goal2, _ = await gm2.update(
+        "find a good pizza place", "INFORMATION_REQUEST", domains=["GENERAL"])
+    assert status2 == "ABANDONED"
+    assert goal2 == "find a good pizza place"
+    assert dropped.calls != []     # Stage 1 no longer short-circuits on the shared GENERAL
+
+
+async def test_non_specific_domains_has_one_definition_in_vocab():
+    # The "subjectless domain" is defined once, in vocab.FALLBACK_DOMAIN; GoalManager must
+    # derive its catch-all set from it, not restate a second literal. If a second member is
+    # ever re-added here (the old {"GENERAL", "OTHER"}), this fails — OTHER is aliased to
+    # GENERAL by the NER before the ID stage runs, so it never reaches the manager.
+    from cogno_anima.routing.goal import _NON_SPECIFIC_DOMAINS
+    from cogno_anima.vocab import FALLBACK_DOMAIN
+
+    assert _NON_SPECIFIC_DOMAINS == {FALLBACK_DOMAIN}
+
+
+async def test_unknown_turn_with_no_goal_after_abandoned_stays_abandoned():
+    # A turn with neither a classification nor a goal, coming after an ABANDONED turn, must
+    # STAY ABANDONED — it must NOT inherit ONGOING. (The ONGOING carry-over in Rule 3 is only
+    # for a still-active goal, prior_status in {NEW, ONGOING}; an abandoned goal stays closed,
+    # so the scope guard does not get the ONGOING shortcut it would for a live goal.)
+    sim_fn = _SimRecorder(0.0)     # force ABANDONED on the 2nd turn
+    gm = GoalManager(similarity_fn=sim_fn)
+    await gm.update("configure docker", "ACTION_REQUEST", domains=["TECH"])         # NEW
+    s2, _, _ = await gm.update(
+        "best pizza place", "INFORMATION_REQUEST", domains=["CULTURE"])             # ABANDONED
+    assert s2 == "ABANDONED"
+    s3, _, sim3 = await gm.update(None, "UNKNOWN", domains=[])                      # no goal
+    assert s3 == "ABANDONED"       # NOT ONGOING — the abandoned goal is not revived
+    assert sim3 == 1.0
+
+
+async def test_unknown_turn_with_no_goal_after_active_goal_stays_ongoing():
+    # The control for the test above: the SAME shape (no goal, non-SOCIAL class) after an
+    # ACTIVE goal (NEW/ONGOING) keeps ONGOING — the carry-over that gives the scope guard its
+    # shortcut. The difference is the PRIOR status, not this turn.
+    gm = GoalManager()
+    await gm.update("configure docker", "ACTION_REQUEST", domains=["TECH"])         # NEW
+    s2, goal2, sim2 = await gm.update(None, "UNKNOWN", domains=[])                  # no goal
+    assert s2 == "ONGOING"
+    assert goal2 == "configure docker" and sim2 == 1.0
+
+
 async def test_stage15_anaphoric_pii_is_ongoing():
     sim_fn = _SimRecorder(0.0)
     gm = GoalManager(similarity_fn=sim_fn)

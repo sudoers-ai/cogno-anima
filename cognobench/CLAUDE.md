@@ -13,6 +13,10 @@ nothing — and two modes run the OTHER way: `judge_string_false` and
 the must-reject judge cases and the must-allow scope cases must stay GREEN,
 because only a JSON boolean is a verdict); `--<slot>-model` routes any of noumeno/ner/ego/scope/judge/voice to
 its own backend so slot sweeps are not contaminated by the upstream stages.
+`--case <id>` (repeatable) runs only the named case(s) so one change can be exercised without
+the whole dimension; it resolves and VALIDATES ids before any backend is built, so an id that
+matches no case in the selected `--only` dimension(s) runs nothing and exits non-zero, and it
+composes with `--only`/`--limit` (filter by id first, then cap positionally).
 **Editing any `*_cases.py` requires bumping its `SUITE_ID` and re-recording**
 (`python -m cognobench.suites --update`, refused without the bump) — the pin
 test fails otherwise, and published numbers cite the suite version. **And every
