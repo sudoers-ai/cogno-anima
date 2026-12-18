@@ -30,7 +30,7 @@ it is the piece that turns the stages into a turn.
 | Which persona answers this turn, and the tenant's own rules for it | **host** (it may use `cogno-persona`'s `PersonaSelector`) | — |
 | Deciding which tool to call, with what arguments, and holding a write for confirmation | **cogno-anima** (the EGO) | `cogno_anima/stages/ego.py`; `docs/ACT_CONFIRM_READONLY.md` |
 | The tool contract and the generic wrappers around it (one table over many sources, idempotency, id provenance, the pre-judge) | **cogno-anima** | `cogno_anima/tools/` |
-| Tool sources | **cogno-cortex** (in-process skills), **cogno-mcp** (any MCP server as tools), **cogno-praxis** (business verticals served over MCP) | each repository |
+| Tool sources | **cogno-cortex** (in-process skills), **cogno-mcp** (any MCP server as tools), **cogno-praxis** (business verticals served over MCP, and pure domain rules a host imports in process — `league`) | each repository |
 | Composing the sources for a persona, executing the side effects, RBAC over tools | **host** | — |
 | Memory: sessions, turns, long-term memories, the knowledge graph, documents | **cogno-engram** (stores and their Postgres/pgvector adapters) | `cogno-engram` |
 | What is retrieved for a turn, and writing the turn back | **host** (calls `cogno-engram`; hands the result to `SessionRunner.run(memories=…)`) | — |
@@ -137,9 +137,9 @@ them change what a model reads:
 - **Drift across languages** (`cogno-anima`) — the epistemological drift compares a message with
   its English rewrite through an embedder that is not multilingual, so a change of language
   reads as a change of meaning. The measure, not the rewrite, is what needs fixing.
-- **Group rooms in more channels** (`cogno-gateway`) — WhatsApp groups (Telegram already has an
-  opt-in), and new channels on the same webhook family as WhatsApp Cloud (Instagram Direct,
-  Messenger).
+- **New channels** (`cogno-gateway`) — channels on the same webhook family as WhatsApp Cloud
+  (Instagram Direct, Messenger); group rooms already have a host opt-in on both Telegram and
+  WhatsApp.
 - **Releases** — every library on PyPI at the version its sources declare, `cogno-sync`
   included, and the install instructions moved from git to `pip install`.
 
