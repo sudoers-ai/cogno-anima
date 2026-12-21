@@ -9,6 +9,8 @@
 > Want to see the whole organism running? Try the live Cogno on
 > WhatsApp, or explore the ecosystem: https://github.com/sudoers-ai
 
+> 📖 *The story behind it* (in Portuguese): A História do Bit — [Chapter 08 · when systems started to decide](https://medium.com/@aquino.vale/cap%C3%ADtulo-08-a-era-da-intelig%C3%AAncia-quando-os-sistemas-come%C3%A7aram-a-decidir-2d597759678c) ([video](https://www.youtube.com/watch?v=ocJKaszdTgA)) and [Chapter 09 · when intelligence learned to act](https://medium.com/@aquino.vale/cap%C3%ADtulo-09-a-era-dos-agentes-quando-a-intelig%C3%AAncia-aprendeu-a-agir-57b36771e457). Full playlist: [A História do Bit](https://www.youtube.com/playlist?list=PLN6BLxkzCZuM).
+
 **The infrastructure-agnostic cognitive pipeline at the heart of [Cogno](https://github.com/sudoers-ai).**
 
 `cogno-anima` is a modular, dependency-light library that turns raw user input
