@@ -1,5 +1,14 @@
 # 🧠 cogno-anima
 
+[![PyPI version](https://img.shields.io/pypi/v/cogno-anima)](https://pypi.org/project/cogno-anima/)
+[![Downloads/month](https://img.shields.io/pypi/dm/cogno-anima)](https://pypi.org/project/cogno-anima/)
+[![License](https://img.shields.io/pypi/l/cogno-anima)](https://github.com/sudoers-ai/cogno-anima/blob/main/LICENSE)
+
+> ⭐ **Using this library?** A star is how other builders find it —
+> and issues and PRs are genuinely welcome.
+> Want to see the whole organism running? Try the live Cogno on
+> WhatsApp, or explore the ecosystem: https://github.com/sudoers-ai
+
 **The infrastructure-agnostic cognitive pipeline at the heart of [Cogno](https://github.com/sudoers-ai).**
 
 `cogno-anima` is a modular, dependency-light library that turns raw user input
