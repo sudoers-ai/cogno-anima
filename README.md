@@ -95,8 +95,8 @@ pip install -e .
 python examples/secretary_demo.py --trace     # --trace shows each cognitive stage live
 ```
 
-(Every package in this chain is on PyPI as well — `pip install cogno-anima cogno-soma` — the git
-chain installs the latest sources, which the demo follows.)
+(Every package in this chain is on PyPI as well — `pip install cogno-anima cogno-soma` — so `pip`
+resolves them automatically.)
 
 ## Install
 
