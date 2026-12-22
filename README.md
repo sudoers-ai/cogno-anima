@@ -88,11 +88,7 @@ MCP subprocess — free, offline, any language in:
 ```bash
 ollama pull qwen3:8b && ollama pull nomic-embed-text     # the download IS most of the 15 min
 
-pip install "git+https://github.com/sudoers-ai/cogno-homeo" \
-            "git+https://github.com/sudoers-ai/cogno-synapse" \
-            "git+https://github.com/sudoers-ai/cogno-anima" \
-            "git+https://github.com/sudoers-ai/cogno-soma" \
-            "cogno-mcp[mcp] @ git+https://github.com/sudoers-ai/cogno-mcp"
+pip install cogno-homeo cogno-synapse cogno-anima cogno-soma "cogno-mcp[mcp]"
 
 git clone https://github.com/sudoers-ai/cogno-praxis && cd cogno-praxis
 pip install -e .
