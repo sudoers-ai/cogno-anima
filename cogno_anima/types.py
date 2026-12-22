@@ -994,10 +994,10 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
     host is the only layer that knows, so it says so (``mk.PRIOR_ATTEMPT_COMMITTED``) and this
     predicate believes it.
 
-    Fixing it HERE and not in each caller is the whole point. ELEVEN places CALL this — six
+    Fixing it HERE and not in each caller is the whole point. TWELVE places CALL this — six
     measured 2026-09-06 rather than recalled, the seventh and the eighth added 2026-09-29, the ninth
-    2026-09-30, the tenth 2026-10-06, the eleventh 2026-12-10 — and not more, because
-    the enumeration SPLIT: seven callers were asking a different question and moved to
+    2026-09-30, the tenth 2026-10-06, the eleventh 2026-12-10, the twelfth 2026-12-22 — and not
+    more, because the enumeration SPLIT: seven callers were asking a different question and moved to
     `wrote_for_the_contact` (its docstring carries that list). What stayed are the callers for
     whom the answer is *"repeating is unsafe"*, which is what this predicate means:
 
@@ -1049,6 +1049,12 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
         HELD message the judge rejected, and the recomposition is judged again before it is
         proposed. It calls this predicate for its siblings' reason: re-running a turn that already
         acted commits a SECOND time;
+      * the conversational rewrite gate (`pipeline.py::_owes_a_rewrite`, soma) — the twelfth,
+        added 2026-12-22, the fourth sibling under the same ceiling and the last in precedence. It
+        grants ONE more EGO pass, with the judge's critique, to a turn on the conversational
+        branch whose draft the judge rejected, and only when the host opts in. It calls this
+        predicate for its siblings' reason: re-running a turn that already acted commits a SECOND
+        time, and a conversational turn can still have committed;
       * and `wrote_for_the_contact` itself, which delegates here when the host declares no
         routing set. Named for the same reason as the others: a delegation the enumeration does
         not list is a re-derivation hiding behind a call.
