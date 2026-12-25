@@ -236,9 +236,22 @@ _PART = (
 _OF_THE_PART = ("da ", "do ", "de la ")
 _PART_OF = r"d[ao] (?:manh|tarde|noite|madrugada)"
 
+#: What makes a DAY of the number before it: "20 de novembro", "20 nov", "20 of november", "20 del 11".
+_MONTH = (r"(?:jan(?:eiro|uary)?|ene(?:ro)?|fe[vb](?:ereiro|rero|ruary)?|mar(?:[çc]o|zo|ch)?|a[bp]r(?:il)?|"
+          r"mayo?|maio?|jun(?:ho|io|e)?|jul(?:ho|io|y)?|ago(?:sto)?|aug(?:ust)?|set(?:embro|iembre)?|"
+          r"sept?(?:iembre|ember)?|out(?:ubro)?|oct(?:ubre|ober)?|nov(?:embro|iembre|ember)?|"
+          r"de[zc](?:embro|ember)?|dic(?:iembre)?)\b")
+#: …whose name, with no "de" before it, is another word: "at 3 30 may I come", "15h 20 dez".
+_MAYBE_A_MONTH = r"(?:may|mar|set|out|dez)\b"
+_OF_A_MONTH = (rf"(?: (?:(?:de|do|del|of) |(?!{_MAYBE_A_MONTH})){_MONTH}"
+               r"| (?:de|do|del) (?:\d|m[êe]s\b|corrente\b))")
+
 #: "vinte", "vinte e cinco", "forty five", and not the first half of "vinte e dois".
 _NUMBER = (rf"(?:{'|'.join(_NUMBERS)})\b(?: (?:[ey] )?(?:cinco|five)\b)?"
            r"(?! [ey] (?:um|dois|tr[êe]s|quatro|seis|sete|oito|nove|un[oa]|dos|cuatro|siete|ocho|nueve)\b)")
+#: "vinte e um de novembro", which is no minute either.
+_DAY_IN_WORDS = (rf"(?:{'|'.join(_NUMBERS)})(?: (?:[ey] )?(?:um|dois|tr[êe]s|quatro|cinco|seis|sete|oito|nove|"
+                 rf"uno|dos|cuatro|siete|ocho|nueve|one|two|three|four|five|six|seven|eight|nine))?{_OF_A_MONTH}")
 _FRACTION = rf"(?:{'|'.join(_FRACTIONS)})\b(?! (?:hora|d[úu]zia|docena)\b)"
 
 #: What may close an hour: a unit, the half of the day, or both.
@@ -259,23 +272,26 @@ _HOUR_RE = re.compile(
     rf"(?:\b(?:(?P<at>{_AT}|hor[áa]rio de)|(?P<of>das|de las)|(?P<span>{_SPAN})|"
     r"(?P<length>de|com|con|with|em|en|in|within|for)) )?"
     r"(?<!\w)(?<!\d[:/.,])(?<!h/)(?P<hour>\d{1,2})"
-    rf"(?: ?(?P<colon>:|h(?! (?:1\d|2[0-4])(?: ?h| {_PART_OF}))) ?(?P<minute>\d{{2}})(?::\d{{2}})?)?"
+    rf"(?: ?(?P<colon>:|h(?! (?:1\d|2[0-4])(?: ?h| {_PART_OF}))(?! \d\d{_OF_A_MONTH})) ?(?P<minute>\d{{2}})(?::\d{{2}})?)?"
     r"(?P<unit> ?(?:h(?:oras?|ours?|rs?|s)?|o['’]?clock|m(?:in(?:uto)?s?)?))?"
     r"(?(minute)|(?:"
-    rf"(?: [ey])? (?P<number>{_NUMBER})| [ey] (?P<fraction>{_FRACTION})"
+    rf"(?! {_DAY_IN_WORDS})(?: [ey])? (?P<number>{_NUMBER})| [ey] (?P<fraction>{_FRACTION})"
     r"| (?:[ey]|and) (?P<counted>\d{1,2}) ?min(?:utos?|utes)?"
     rf"| menos (?P<less>{_NUMBER}|{_FRACTION}|[0-5]?\d)"
     # "às 15 30". A number that is itself an hour, or a day of a month, is not its minutes.
     r"|(?(at) (?P<second>(?:[01]\d|2[0-3])(?! ?h)|2[4-9]|[3-5]\d)(?![\d:/])"
-    r"(?! de (?!la |manh|tard|noit|noch|madrug|hoje|amanh))(?: ?h(?:oras?|rs?|s)?)?|(?!)))?)"
+    rf"(?!{_OF_A_MONTH})(?! de (?!la |manh|tard|noit|noch|madrug|hoje|amanh))(?: ?h(?:oras?|rs?|s)?)?|(?!)))?)"
     rf"(?: ?(?P<half>[ap]m)| (?P<part>{_PART}))?"
     r"(?!\w)(?!/\d)(?! ?%)")
+_OF_A_MONTH_RE = re.compile(_OF_A_MONTH)
+_MAYBE_A_MONTH_RE = re.compile(f" {_MAYBE_A_MONTH}")
 #: The half of the day said just before the hour: "hoje à tarde às 3", "tomorrow morning at 8".
 _PART_BEFORE_RE = re.compile(rf"(?<!\w)({_PART}) $")
 #: Minutes this reader does not read, after an hour that came without them: "às 15 e 30", "às 15:3",
 #: "às 3 e pouco".
 _UNREAD_MINUTES_RE = re.compile(
-    rf" ?[:h]\d|(?<=h) [0-5]\d(?![\d:/]| ?h)| (?:(?:[ey]|and) )?(?:{'|'.join(_NUMBERS)})\b"
+    rf" ?[:h]\d|(?<=h) [0-5]\d(?![\w:/]| ?h|{_OF_A_MONTH})"
+    rf"|(?! {_DAY_IN_WORDS}) (?:(?:[ey]|and) )?(?:{'|'.join(_NUMBERS)})\b"
     rf"| (?:[ey]|and|menos) (?:(?:um |un |a )?(?:quarto|{'|'.join(_FRACTIONS)})|[0-5]\d(?!/)|"
     r"pouco|tanto|pico|algo)\b")
 #: The same, where the hour cannot be told from what follows it: "às 15h30min30".
@@ -435,6 +451,9 @@ def _minutes_of(m: "re.Match[str]", clause: str) -> Optional[int]:
     apart = words or second or (minute and clause[m.start("minute") - 1] == " ")
     if apart and not m["counted"] and _COUNTED_RE.match(clause, m.end()):
         return None     # "às 15 30 pessoas", "às 9 e dez pessoas"
+    if (apart and _MAYBE_A_MONTH_RE.match(clause, m.end())) or (
+            m["colon"] == "h" and _OF_A_MONTH_RE.match(clause, m.end())):
+        return None     # "at 3 30 may I come"; "15h20 de novembro", with or without its space
     if second:
         # Two hours can be written so: "às 14 15", or "às 3h 15 da tarde".
         two = int(second) % 5 or int(second) == int(m["hour"]) + 1 or (

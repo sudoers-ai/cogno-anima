@@ -228,6 +228,8 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     "marca às 14 15", "marca às 15 32", "marca às 3 e meia dúzia de pessoas", "marca às 3 e vinte e dois",
     "marca às 3 e pouco", "marca às 20 e um quarto pra 2", "agenda a las 3 y un cuarto", "agenda a las 15 y 30",
     "reserve at 3 and a half", "reserve at 3 and 20",
+    # …or a day: no space, or a month whose short name is another word
+    "marca às 15h20 de novembro", "marca às 15h 20 dez", "reserve at 15 30 may I bring a friend",
     # minutes before an hour, or people for it
     "marca 15 pras 4", "marca às 15 pras 4", "reserva dez pras 4", "marca às 20 pra 2", "marca dez pra 4",
     "marca um quarto pras 4", "pode ser um quarto pras 4", "agenda 15 para las 4", "agenda un cuarto para las 4",
@@ -445,6 +447,27 @@ def test_the_half_of_the_day_in_the_three_languages(text, meant):
     ("marca às 9 20 de março", {"09:00", "21:00"}), ("marca 3 pras 16", {"16:00"}),
 ])
 def test_minutes_said_in_words_or_apart_are_never_left_behind(text, meant):
+    assert _means(text) == meant
+
+
+@pytest.mark.parametrize("text,meant", [
+    # pt
+    ("marca às 15h 20 de novembro", {"15:00"}), ("marca 15h 20 de novembro", {"15:00"}), ("15h 20 de novembro", {"15:00"}),
+    ("marca às 15 20 de novembro", {"15:00"}), ("marca às 15h 20 nov", {"15:00"}), ("marca às 15 h 10 de março", {"15:00"}),
+    ("marca às 15h 20/11", {"15:00"}), ("marca às 15h vinte de novembro", {"15:00"}), ("marca às 15h 20 do 11", {"15:00"}),
+    ("marca às 15h vinte e um de novembro", {"15:00"}), ("marca às 9h 10 de março", {"09:00", "21:00"}),
+    ("marca às 15h30 20 de novembro", {"15:30"}), ("marca 20 de novembro às 15h", {"15:00"}),
+    # es
+    ("agenda a las 15h 20 de noviembre", {"15:00"}), ("agenda a las 15 20 de noviembre", {"15:00"}),
+    ("agenda a las 15h veinte de enero", {"15:00"}), ("agenda a las 15h 20 del 11", {"15:00"}),
+    # en
+    ("reserve at 15h 20 november", {"15:00"}), ("reserve at 15 20 november", {"15:00"}), ("reserve at 3pm 20 nov", {"15:00"}),
+    ("reserve at 15h 20 of november", {"15:00"}), ("reserve at 15h 20th of november", {"15:00"}),
+    # and no month follows
+    ("marca às 15h 20", {"15:20"}), ("marca às 15h 20 amanhã", {"15:20"}),
+    ("marca às 15h e vinte", {"15:20"}), ("agenda a las 15h 20 del jueves", {"15:20"}),
+])
+def test_a_number_before_a_month_is_a_day_and_not_the_minutes(text, meant):
     assert _means(text) == meant
 
 
