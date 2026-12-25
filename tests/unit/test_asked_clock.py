@@ -229,7 +229,7 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     "marca às 3 e pouco", "marca às 20 e um quarto pra 2", "agenda a las 3 y un cuarto", "agenda a las 15 y 30",
     "reserve at 3 and a half", "reserve at 3 and 20",
     # …or a day: no space, or a month whose short name is another word
-    "marca às 15h20 de novembro", "marca às 15h 20 dez", "reserve at 15 30 may I bring a friend",
+    "marca às 15h20 de novembro", "marca às 15h 20 dez", "reserva para 4 às 6", "agenda para 4 a las 6h", "reserve at 15 30 may I bring a friend",
     # minutes before an hour, or people for it
     "marca 15 pras 4", "marca às 15 pras 4", "reserva dez pras 4", "marca às 20 pra 2", "marca dez pra 4",
     "marca um quarto pras 4", "pode ser um quarto pras 4", "agenda 15 para las 4", "agenda un cuarto para las 4",
@@ -548,6 +548,36 @@ def test_an_hour_affirmed_before_the_denied_one_is_the_one_asked_for():
     for text in ("marca às 16, às 15 não", "às 16, não às 15", "marca às 16, não marca às 15",
                  "agenda a las 16, a las 15 no", "reserve at 16, not at 15"):
         assert _means(text) == {"16:00"}
+
+
+@pytest.mark.parametrize("count,ask", [
+    *((count, "{} às {}") for count in (
+        "mesa para 4", "mesa pra 4", "mesa 4", "sala 3", "a sala nº 3", "quadra 2", "para 2 pessoas",
+        "mesa para 4 ou 5", "mesa para 4 pessoas", "de 2 a 3 lugares", "2 ou 3 lugares", "mesa para quatro")),
+    *((count, "{} a las {}") for count in (
+        "mesa para 4", "una mesa para 4", "mesa 4", "sala 3", "habitación 12", "para 2 personas",
+        "mesa para 4 o 5", "4 o 5 personas", "mesa para cuatro")),
+    *((count, "{} at {}") for count in (
+        "table for 4", "a table for 4", "room 3", "a party of 6", "for 2 people", "table for 4 or 5", "3 or 4 seats",
+        "table for four")),
+])
+def test_a_count_is_not_an_hour_and_does_not_hide_the_one_beside_it(count, ask):
+    for hour, meant in (("21h", {"21:00"}), ("21", {"21:00"}), ("21:30", {"21:30"}), ("9 pm", {"21:00"})):
+        said = ask.format(count, hour)
+        assert _means(f"reserva {said}") == _means(f"reserve {said}") == meant
+
+
+@pytest.mark.parametrize("text,meant", [
+    ("mesa para 4 a las 21h", {"21:00"}), ("mesa para 4 às 21h", {"21:00"}), ("table for 4 at 9pm", {"21:00"}),
+    ("para 2 pessoas às 21h", {"21:00"}), ("reserva para 4 às 21h", {"21:00"}), ("reserva para 4 a las 21h", {"21:00"}),
+    ("reserva mesa para 4 às 9", {"09:00", "21:00"}),
+    ("marca a sala 3 das 15 às 16", {"any"}), ("marca a sala 3 às 15 ou 16", {"any"}),
+    # the number is the hour
+    ("reserva a sala 15h", {"15:00"}), ("reserva mesa para 8 da noite", {"20:00"}), ("reserva a sala 3:30", {"03:30", "15:30"}),
+    ("reserve a table for 8pm", {"20:00"}), ("reserva a sala às 3", {"03:00", "15:00"}),
+])
+def test_a_place_and_an_hour_are_told_apart(text, meant):
+    assert _means(text) == meant
 
 
 @pytest.mark.parametrize("text", [

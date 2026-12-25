@@ -186,10 +186,22 @@ _SCHEDULE_VERB_RE = re.compile(
 #: What stands before an hour somebody asks for. "ás" is a common way to type "às".
 _AT = r"(?:às|ás|as|à|pras|pra as|para as|a las?|para las?|at)"
 
-#: A clause that OPENS with a time or a date is a booking ask with no verb. Fillers may come first.
+#: Who a number counts, and what a number names: "para 4 pessoas", "mesa para 4", "sala 3".
+_PEOPLE = (r"(?:pessoas?|personas?|people|persons?|guests?|convidad[oa]s?|invitad[oa]s?|lugar(?:es)?|adult[oa]?s?|"
+           r"crian[çc]as?|ni[ñn][oa]s?|kids|children|cadeiras?|sillas?|seats?|places?|vagas?|alun[oa]s?|"
+           r"alumn[oa]s?|comensales|pax)\b")
+_PLACE = (r"(?:mesas?|salas?|quadras?|turmas?|grupos?|cabines?|consult[óo]rios?|habitaci[óo]n|canchas?|"
+          r"sal(?:[ãa]o|[óo]n)|tables?|rooms?|courts?|party|groups?|lanes?|studios?)")
+#: What `_in_one_writing` leaves where such a number was: no hour, no end of a range and no
+#: alternative, so that the hour beside it is read.
+_COUNT = "#"
+
+#: A clause that OPENS with a time or a date is a booking ask with no verb. Fillers may come first,
+#: and so may who it is for: "mesa para 4 às 21h".
 _LED_RE = re.compile(
     r"^ ?(?:(?:amanh[ãa]|hoje|depois de amanh[ãa]|pode ser|por favor|pode|sim|ok|t[áa]|ent[ãa]o|"
     r"beleza|blz|(?:pasado )?ma[ñn]ana|hoy|puede ser|sí|vale|tomorrow|today|yes|please) )*"
+    rf"(?:(?:(?:uma?|una?|a|the) )?(?:{_PLACE} )?(?:(?:para|pra|for|of|de) )?{_COUNT} (?:{_PEOPLE} )?)?"
     rf"(?:{_AT} \d|\d{{1,2}} ?[:h] ?\d{{2}}(?!\d)|\d{{1,2}} ?(?:h|[ap]m)\b|"
     r"(?:d[ií]a )?\d{1,2}/\d{1,2})")
 
@@ -375,6 +387,32 @@ _LISTED_RE = re.compile(
     rf"(?:ou|or|o|e|y|and) (?:{_AT} )?{_LISTED}(?![\w/:]|{_COUNTED}))")
 
 
+#: A number that counts people or names a place, and the second one of "4 ou 5". Never one that a unit,
+#: minutes or a word for the half of the day make an hour ("a sala 15h", "mesa para 8 da noite"), and
+#: never one that "às" announces: "às 15 30 pessoas" may be half past three.
+_HOW_MANY = (r"\d{1,3}(?![\d%]|[/.,:]\d| ?(?:h(?:oras?|ours?|rs?|s)?\b|h\d|:|[ap]m\b|o['’]?clock)"
+             rf"| {_PART_OF}| de la (?:ma[ñn]ana|tarde|noche|madrugada)"
+             rf"| [ey] (?:{'|'.join([*_FRACTIONS, *_NUMBERS])}|\d\d)\b)")
+_HOW_MANY_OR = rf"{_HOW_MANY}(?: ?(?:ou|or|o|a|to|e|y|and|-|–) {_HOW_MANY})?"
+_COUNT_OF_RE = re.compile(
+    rf"(?P<place>\b{_PLACE} (?:n[ºo°]\.? ?|n[úu]mero |number )?(?:(?:(?<=mesa )(?:para|pra)|p/|for|of|de) )?){_HOW_MANY_OR}"
+    r"(?! (?:e|y|and) (?:às|as|a las?|at) )"
+    rf"|(?P<before>\b(?:para|pra|for|of|de|com|con|with|somos|seremos|s[ãa]o|we are) ){_HOW_MANY_OR}(?= {_PEOPLE})"
+    r"|(?<![\w:/.,])(?<!às )(?<!ás )(?<!as )(?<!à )(?<!at )(?<!\d )(?<!\dh )(?<! h )(?<!hs )(?<!ras )(?<! [ey] )(?<!and )"
+    rf"{_HOW_MANY_OR}(?= {_PEOPLE})")
+#: "para 4 às 21h", with no table and nobody: four people, or the first end of a range.
+_FOR_SOME_RE = re.compile(
+    rf"(?P<before>\b(?:para|pra) )(?P<many>{_HOW_MANY})(?= (?:às|ás|as|a las?) (?P<hour>\d{{1,2}})(?!\d))")
+
+
+def _for_some(m: "re.Match[str]") -> str:
+    """The number of "para 4 às 21h" as a count: nobody books 17 hours. Where the two are near ("para 4
+    às 6") it can be the end of a range too, and it is left in a form that no hour has."""
+    if 0 < int(m["hour"]) - int(m["many"]) <= 8:
+        return f"{m['before']}às {m['many']}:0x"
+    return m["before"] + _COUNT
+
+
 def _minutes_said(words: str) -> int:
     """"vinte e cinco" as 25, "cuarto" as 15, "10" as 10."""
     said = {**_NUMBERS, **_FRACTIONS}
@@ -412,9 +450,11 @@ def _with_a_colon(m: "re.Match[str]") -> str:
 
 def _in_one_writing(text: str) -> str:
     """The message in lower case, with one space for a run of blanks, and with its hours in one
-    writing: the dots and commas that belong to one would end its clause in the middle of it, and
-    "quinze pras 4" names an hour that is not the one asked for."""
+    writing: the dots and commas that belong to one would end its clause in the middle of it, "quinze
+    pras 4" names an hour that is not the one asked for, and "mesa para 4 às 21h" is no range."""
     text = _DOTTED_HALF_RE.sub(r"\1m", " ".join(text.split())).lower()
+    text = _COUNT_OF_RE.sub(lambda m: (m["place"] or m["before"] or "") + _COUNT, text)
+    text = _FOR_SOME_RE.sub(_for_some, text)
     text = _FROM_THE_HOUR_RE.sub(_from_the_hour, _DOTTED_MINUTES_RE.sub(_with_a_colon, text))
     return _LISTED_RE.sub(r"\1 ou ", text)
 
