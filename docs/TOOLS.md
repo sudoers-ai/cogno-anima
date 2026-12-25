@@ -51,6 +51,45 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   purpose — forgetting the return trip is otherwise invisible until production. **The last ask is the
   one on record**: when the same call asks again, what its earlier ask named is dropped first, so a
   second ask that names nothing (or more than `MAX_CONFIRM_ARGS`) leaves nothing to replay.
+- **`ConfirmedCallDispatcher` + `canonical_arguments`/`confirmed_rows`/`take_confirmed`**
+  (`tools/confirmed_calls.py`) — a yes runs the call it was given to, once. `mk.EGO_CONFIRMED` opens
+  gate B by tool NAME for the whole turn, so the model can call the confirmed tool again, inside the
+  loop of the same turn, with arguments nobody was shown. On a turn that carries
+  `mk.EGO_CONFIRMED_CALLS`, a call to one of those tools reaches the source only when its arguments
+  are one of the confirmed rows, and each row is spent by one call, also when that call failed.
+  Anything else to that tool is a recoverable refusal. The comparison is exact, over JSON with
+  sorted keys: `"15:00"` is not `"15h"`. Arguments that are not plain JSON (a `NaN`, a tuple, a key
+  that is not text) match nothing, and a row whose arguments cannot be read keeps its tool held.
+  `confirmed_calls` has no default. `leave_third_party=True` leaves out the tools `CallFacts`
+  declares as delivering a text to another person, and is right only where another wrapper of the
+  stack holds them to the same rule. It goes above whatever injects the caller's ids and below the
+  recorders. Fresh per turn, not per attempt. Import from `cogno_anima.tools.confirmed_calls`.
+- **`TerminalOnceDispatcher`** (`tools/terminal_once.py`) — a tool whose outcome settles the turn
+  (passing the conversation to a person) runs at most once per turn, compared by NAME. The loop's
+  duplicate guard and the idempotency window both compare the arguments, so a second call with other
+  words is a new call to them. The repeat gets the first outcome behind `[ALREADY TRIED]`, as a
+  recoverable refusal. **An attempt counts when it starts**: a first call that raised, returned
+  `None` or is still running may have taken effect, so its repeat is refused and told that the
+  outcome is unknown; `repeat_when_unknown=True` runs it again. `terminal_tools` is the caller's
+  catalog and has no default. Fresh per turn. Import from `cogno_anima.tools.terminal_once`.
+- **`AskedClockDispatcher` + `divergence`/`held_proposal`** (`tools/asked_clock.py`) — a declared
+  write runs with the ONE hour and the ONE date the person asked for, or it does not run. The
+  message is read clause by clause, and only a booking ask that names a single point counts; none,
+  two, a bound, a range or a refused value compare nothing. The words that mark a booking ask are
+  Portuguese, so a message in another language is compared only where it writes the same forms. One
+  predicate, two doors: at EXECUTE the call is refused recoverably with both values in the reason (a
+  call the person confirmed passes, once); at the HOLD the call never reaches `execute`, so
+  `held_proposal` says the difference before the proposal. The caller brings everything that is its
+  own, with no default: which writes and which arguments (`ClockArguments`), how a date is read
+  (`ClockReaders`), today in the person's zone, and the sentences the person reads
+  (`DivergenceWording`). **What could not be compared did not agree**: a reader that raises, or a
+  value in the call that nobody can read, refuses the call (`CLOCK_NOT_COMPARED`) and makes the hold
+  door say `DivergenceWording.unchecked`; `pass_unchecked=True` runs it instead, and never one
+  already known to differ. A call that carries no value where the message asks for one is not
+  refused: whether it is required is the tool's schema to say. `day_is_grounded` is the companion
+  question for a scheduled call whose day was named relatively: was that day resolved on this turn?
+  It is a different reader from `explicit_values.py`, which finds every time a text states. Import
+  from `cogno_anima.tools.asked_clock`.
 - **`IdProvenanceDispatcher`** (`tools/id_provenance.py`) — refuses (recoverably) a guarded write
   whose id did not appear in a successful result of its read EARLIER IN THE SAME TURN, so a stale id
   recalled from an old session's memories cannot reach a write. `guarded` (`tool → (id argument, the
@@ -244,7 +283,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     class, and walks every cell of the decision: each answer a source may give, the layers over it, the
     turn, and the tables.
 
-The two recorders, the idempotency guard and the pre-judge bind their policy conditionally (they add
+The two recorders, the idempotency guard, the pre-judge and the three gates that only refuse
+(`confirmed_calls`, `terminal_once`, `asked_clock`) bind their policy conditionally (they add
 no verdict of their own, so claiming one would be a lie about the source), and so does the mask. The
 tentative-turn wrapper overrides `requires_confirmation`, which it tightens, and binds `is_mutating`.
 The provenance guard, the write gate and the router DECLARE it: the first and the last answer the EGO's
@@ -252,6 +292,7 @@ own fail-safe defaults, and the write gate that everything writes, because all t
 behalf of a source that may have none.
 `tests/unit/test_protocol_probe_contract.py` derives the wrapper list from the package and fails a new
 wrapper that arrives without the binding — the rule is pinned by mechanism, not by a hand-written list.
+A wrapper imported by its own path, as those three are, pins it in its own file.
 
 ### When a call runs without the question
 
@@ -290,6 +331,7 @@ request.
 
 A host that has to keep `ego_confirmed` wraps `execute` of the composed dispatcher and refuses
 (`ToolResult(ok=False, error=…)`) a destructive call whose tool and arguments are not among the approved
-ones. No wrapper of this package does that. Answering `needs_confirmation=True` there asks nobody: for a
-name already confirmed the EGO records a failed call. `PreJudgeDispatcher`'s `confirmed(tool, arguments)`
+ones. `ConfirmedCallDispatcher` (`tools/confirmed_calls.py`) is that wrapper, for the tools of the approved
+calls. Answering `needs_confirmation=True` there asks nobody: for a name already confirmed the EGO records
+a failed call. `PreJudgeDispatcher`'s `confirmed(tool, arguments)`
 does compare the arguments, but it only spares a confirmed call a second judgement.

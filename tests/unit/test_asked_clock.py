@@ -1,0 +1,596 @@
+"""`tools.asked_clock`: a write's hour and date are the ones the person asked for.
+
+Three things are pinned here: which forms of an hour and a date count as the ONE value a message
+asks for, what happens to a call that carries another one (at the execute door and at the hold
+door), and what happens when nobody can tell. That last part is refused by default, so every path
+to it has its twin with ``pass_unchecked=True``.
+
+The date reader below is a small one written for these tests; a host brings its own. The tools,
+people and values are invented.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import logging
+import re
+import time
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from cogno_anima.tools import ToolPolicyDispatcher
+from cogno_anima.tools import asked_clock as ac
+from cogno_anima.tools.asked_clock import (
+    CLOCK_NOT_COMPARED,
+    AskedClockDispatcher,
+    ClockArguments,
+    ClockReaders,
+    ClockUnreadable,
+    Divergence,
+    DivergenceWording,
+    asked_date,
+    asked_hour,
+    asked_time,
+    day_is_grounded,
+    divergence,
+    executor_refusal,
+    held_proposal,
+    meant_times,
+    named_divergence,
+)
+from cogno_anima.types import ToolResult
+
+#: A Thursday.
+TODAY = date(2027, 3, 4)
+
+RENT = "rent_kayak"          # an hour and a date, in two arguments
+SEND = "launch_flare"        # both in one argument
+DECLARED = {RENT: ClockArguments(hour="at", date="day"),
+            SEND: ClockArguments(hour="when", date="when"),
+            "open_gate": ClockArguments(hour="at"), "close_pier": ClockArguments(date="day")}
+
+_DIGITS = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{4}))?\b")
+
+
+def _written(clause: str) -> "set[tuple[int, int, int | None]]":
+    return {(int(d), int(m), int(y) if y else None) for d, m, y in _DIGITS.findall(clause)
+            if 1 <= int(d) <= 31 and 1 <= int(m) <= 12}
+
+
+def _mentions(clause: str, today: date) -> "list[date]":
+    named = [today + timedelta(days=n) for word, n in (("hoje", 0), ("amanhã", 1))
+             if word in clause]
+    return named + [date(y or today.year, m, d) for d, m, y in _written(clause)]
+
+
+def _when(text: str) -> "datetime | None":
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M")
+    except ValueError:
+        return None
+
+
+READERS = ClockReaders(mentions=_mentions, written=_written, when=_when)
+
+
+def _broken(*_args: Any) -> Any:
+    raise RuntimeError("Quillan Ombrosa")
+
+
+BROKEN = ClockReaders(mentions=_broken, written=_broken, when=_broken)
+
+
+def _call(at: Any = "16:00", day: Any = "2027-03-05") -> dict:
+    return {"at": at, "day": day, "renter": "Quillan Ombrosa"}
+
+
+def _differs(tool: str, arguments: Any, text: str, **options: Any) -> "Divergence | None":
+    options = {"today": TODAY, "declared": DECLARED, "readers": READERS, **options}
+    return divergence(tool, arguments, text, **options)
+
+
+# ── the reading: the ONE hour a message asks for ────────────────────────────────────────────
+
+@pytest.mark.parametrize("text,asked", [
+    ("Agenda pra mim às 16", (16, 0)),
+    ("reserva um caiaque às 8h20", (8, 20)),
+    ("pode ser 9:45?", (9, 45)),
+    ("quero marcar pras 7", (7, 0)),
+    ("marque 5 da tarde", (17, 0)),
+    ("marque às 5 da manhã", (5, 0)),
+    ("agende 9 da noite", (21, 0)),
+    ("agende 12 da noite", (12, 0)),
+    ("agende 1 da tarde", (13, 0)),
+    ("agende 11 da noite", (23, 0)),
+    ("agende 2 da madrugada", (2, 0)),
+    ("às 11", (11, 0)),
+    ("ok, às 11h", (11, 0)),
+    ("sim amanhã às 18:30", (18, 30)),
+    ("08:20", (8, 20)),
+    ("22h", (22, 0)),
+    ("dia 9/3 às 10h", (10, 0)),
+    ("as 10 com a Ombrosa", (10, 0)),
+    ("ÀS 16H", (16, 0)),
+    ("às 23:59", (23, 59)),
+    ("às 0h", (0, 0)),
+    ("o almoço das 13h foi longo, agenda às 16", (16, 0)),
+    ("cheguei às 9h. Marca às 10h", (10, 0)),
+    ("às 9 não consigo, marca às 10", (10, 0)),
+    ("marca às 10, se lotar às 12", (10, 0)),
+])
+def test_the_hour_asked_for(text, asked):
+    assert asked_time(text) == asked and asked_hour(text) == asked[0]
+
+
+@pytest.mark.parametrize("text", [
+    "", "bom dia", "amanhã", "5 da tarde", "às nove", "meio-dia",
+    # the hour of something else
+    "cheguei às 9h", "tenho aula às 9h, agenda no fim do dia",
+    # refused
+    "às 9 não dá", "às 9 não posso", "marcar às 9 fica ruim",
+    # not a point
+    "marca antes das 9", "marca depois das 9h", "marca até as 9", "marca a partir das 9",
+    "marca por volta das 9", "marca entre as 9 e as 11", "marca das 9 às 11", "marca 9-11h",
+    "marca às 9 ou 10", "book around 9:00, pode ser from 9:00",
+    # a quantity
+    "remarca as 2 aulas", "marca as 3 pessoas",
+    # two
+    "marca às 9 e às 10", "marca às 9, marca às 10",
+    # not a time of day
+    "marca às 24h", "marca às 9:75", "marca às 9:60",
+])
+def test_no_single_hour_is_asked_for(text):
+    assert asked_time(text) is None and asked_hour(text) is None
+
+
+@pytest.mark.parametrize("text", ["marca às 9 horas", "marca as 9 horas", "marca as 9 pra mim",
+                                  "marca as 9 amanhã"])
+def test_a_word_that_follows_an_hour_does_not_make_it_a_quantity(text):
+    assert asked_time(text) == (9, 0)
+
+
+def test_the_words_are_read_in_any_letter_case_and_none_is_no_message():
+    assert asked_time("MARCA ÀS 16") == (16, 0)
+    assert asked_time(None) is None and asked_date(None, TODAY, readers=READERS) is None
+
+
+# ── the reading: the ONE date ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("text,asked", [
+    ("marca amanhã", (5, 3, None)),
+    ("marca dia 18/3", (18, 3, None)),
+    ("marca dia 18/3/2027", (18, 3, 2027)),
+    ("marca hoje, pode ser 4/3", (4, 3, None)),
+    ("agenda 18/3. Pode ser 18/3/2027", (18, 3, 2027)),
+    ("dia 18/3 não dá, marca 19/3", (19, 3, None)),
+])
+def test_the_date_asked_for(text, asked):
+    assert asked_date(text, TODAY, readers=READERS) == asked
+
+
+@pytest.mark.parametrize("text", [
+    "", "marca às 9", "o passeio foi 18/3", "marca hoje, marca amanhã", "marca 18/3 ou 19/3",
+    "marca dias 18 e 19/3", "marca 18 a 20/3", "marca antes do dia 18/3", "18/3 não serve",
+])
+def test_no_single_date_is_asked_for(text):
+    assert asked_date(text, TODAY, readers=READERS) is None
+
+
+def test_two_written_years_of_one_day_leave_the_year_out():
+    text = "marca 18/3/2027, pode ser 18/3/2028"
+    readers = ClockReaders(mentions=lambda c, t: [date(2027, 3, 18)], written=_written, when=_when)
+    assert asked_date(text, TODAY, readers=readers) == (18, 3, None)
+
+
+def test_a_year_written_for_another_day_is_not_this_ones():
+    readers = ClockReaders(mentions=lambda c, t: [date(2027, 3, 18)],
+                           written=lambda c: [(18, 3, None), (18, 4, 2031), (17, 3, 2031)],
+                           when=_when)
+    assert asked_date("marca dia 18/3", TODAY, readers=readers) == (18, 3, None)
+
+
+# ── the comparison ──────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("asked,meant", [
+    ((3, 0), {(3, 0), (15, 0)}), ((11, 0), {(11, 0), (23, 0)}), ((1, 0), {(1, 0), (13, 0)}),
+    ((3, 30), {(3, 30)}), ((12, 0), {(12, 0)}), ((0, 0), {(0, 0)}),
+])
+def test_an_hour_of_the_morning_with_no_minutes_is_also_the_afternoons(asked, meant):
+    assert meant_times(asked) == meant
+
+
+@pytest.mark.parametrize("text,at", [
+    ("marca às 16", "16:00"), ("marca às 4", "16:00"), ("marca às 4", "04:00"),
+    ("marca às 16", "16"), ("marca às 16", "16:00:00"), ("marca às 8h20", "08:20"),
+    ("marca às 23:59", "23:59"), ("marca às 16", " 16:00 "), ("marca às 16", 16), ("marca à noite", "20:00"),
+    ("cheguei às 9h", "16:00"),
+])
+def test_an_hour_that_agrees_or_was_not_asked_for(text, at):
+    assert _differs(RENT, _call(at=at), text) is None
+
+
+@pytest.mark.parametrize("text,at,said", [
+    ("marca às 16", "14:00", "14:00"), ("marca às 16", "16:30", "16:30"),
+    ("marca às 8h20", "08:00", "08:00"), ("marca às 8h20", "20:20", "20:20"),
+    ("marca às 16", "4:00", "04:00"), ("marca às 16", 9, "09:00"), ("marca às 16", 0, "00:00"),
+])
+def test_another_hour_is_a_difference(text, at, said):
+    found = _differs(RENT, _call(at=at), text)
+    assert found == Divergence(tool=RENT, asked_time=asked_time(text), call_time=said)
+    assert found.part == "hour"
+
+
+@pytest.mark.parametrize("text,day,differs", [
+    ("marca amanhã", "2027-03-05", False), ("marca amanhã", "2027-03-06", True),
+    ("marca amanhã", "2027-04-05", True), ("marca 18/3", "2027-03-18", False),
+    ("marca 18/3", "2028-03-18", False), ("marca 18/3/2027", "2028-03-18", True),
+    ("marca 18/3/2027", "2027-03-18", False), ("marca um dia", "2029-01-01", False),
+])
+def test_a_date_is_compared_by_day_and_month_and_by_a_written_year(text, day, differs):
+    found = _differs(RENT, _call(day=day), text)
+    assert (found is not None) is differs
+    if found is not None:
+        assert found.part == "date" and found.call_date == date.fromisoformat(day)
+
+
+def test_both_can_differ_and_one_argument_can_carry_both():
+    found = _differs(SEND, {"when": "2027-03-19 14:00"}, "agenda dia 18/3 às 16")
+    assert found == Divergence(tool=SEND, asked_time=(16, 0), call_time="14:00",
+                               asked_date=(18, 3, None), call_date=date(2027, 3, 19))
+    assert found.part == "hour_and_date"
+    assert _differs(SEND, {"when": "2027-03-18 16:00"}, "agenda dia 18/3 às 16") is None
+
+
+def test_only_the_declared_argument_of_a_declared_tool_is_compared():
+    text = "agenda dia 18/3 às 16"
+    assert _differs("read_tides", _call("09:00", "2027-01-01"), text) is None
+    assert _differs("open_gate", _call("16:00", "2027-01-01"), text) is None
+    assert _differs("open_gate", _call("09:00"), text).part == "hour"
+    assert _differs("close_pier", _call("09:00", "2027-03-18"), text) is None
+    assert _differs("close_pier", _call("09:00", "2027-03-19"), text).part == "date"
+
+
+def test_a_part_that_is_not_declared_is_not_even_read():
+    no_dates = ClockReaders(mentions=_broken, written=_broken, when=_when)
+    assert _differs("open_gate", _call("16:00"), "marca amanhã às 16", readers=no_dates) is None
+    assert _differs("open_gate", None, "marca amanhã") is None
+    assert _differs("close_pier", None, "marca às 16") is None
+
+
+@pytest.mark.parametrize("arguments", [{}, {"at": None, "day": None}, {"at": "", "day": "  "}],
+                         ids=["absent", "null", "blank"])
+def test_a_call_that_carries_no_value_has_nothing_to_compare(arguments):
+    readers = ClockReaders(mentions=_mentions, written=_written, when=_broken)
+    assert _differs(RENT, arguments, "agenda dia 18/3 às 16", readers=readers) is None
+
+
+# ── what cannot be read did not agree ───────────────────────────────────────────────────────
+
+UNREADABLE = [
+    ({"at": "de tarde"}, "marca às 16"), ({"at": "4pm"}, "marca às 16"),
+    ({"at": "24:00"}, "marca às 16"), ({"at": "16:60"}, "marca às 16"),
+    ({"at": float("nan")}, "marca às 16"), ({"at": False}, "marca às 16"),
+    ({"at": -16}, "marca às 16"), ({"at": ["16:00"]}, "marca às 16"),
+    ({"day": "amanhã"}, "marca amanhã"), ({"day": "05/03/2027"}, "marca amanhã"),
+    ({"day": "2027-02-30"}, "marca amanhã"),
+    ({"at": "de tarde", "day": "2027-03-05"}, "marca amanhã às 16"),
+    ({"at": "16:00", "day": "logo"}, "marca amanhã às 16"),
+    ({"at": "de tarde", "day": "logo"}, "marca amanhã às 16"),
+    ({"at": "de tarde"}, "marca amanhã às 16"), ({"day": "logo"}, "marca amanhã às 16"),
+    ("16:00", "marca às 16"), (None, "marca amanhã"),
+]
+
+
+@pytest.mark.parametrize("arguments,text", UNREADABLE, ids=[str(n) for n in range(len(UNREADABLE))])
+def test_a_value_nobody_can_read_raises_unless_the_caller_passes_it(arguments, text):
+    with pytest.raises(ClockUnreadable) as said:
+        _differs(RENT, arguments, text)
+    assert str(said.value) == ""
+    assert _differs(RENT, arguments, text, pass_unchecked=True) is None
+    for switch in (None, 0, 1, "true"):
+        with pytest.raises(ClockUnreadable):
+            _differs(RENT, arguments, text, pass_unchecked=switch)
+
+
+def test_a_value_nobody_can_read_is_nothing_when_the_message_asks_for_none():
+    assert _differs(RENT, _call("de tarde", "logo"), "marca pra mim") is None
+    assert _differs(RENT, None, "marca pra mim") is None
+
+
+@pytest.mark.parametrize("arguments", [_call("de tarde", "2027-03-19"), _call("14:00", "logo")],
+                         ids=["the_date_differs", "the_hour_differs"])
+@pytest.mark.parametrize("loose", [False, True])
+def test_a_part_that_differs_is_said_even_when_the_other_cannot_be_read(arguments, loose):
+    found = _differs(RENT, arguments, "agenda dia 18/3 às 16", pass_unchecked=loose)
+    assert found is not None and found.part in ("hour", "date")
+
+
+def test_zero_is_a_value_and_only_the_loose_reading_takes_it_for_none():
+    assert _differs(RENT, _call(at=0), "marca às 16").call_time == "00:00"
+    assert _differs(RENT, _call(at=0), "marca às 16", pass_unchecked=True) is None
+
+
+# ── a day that was resolved, not guessed ────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("when,text,grounded,answer", [
+    ("2027-03-05 16:00", "avisa amanhã às 16", ["2027-03-05"], True),
+    ("2027-03-05 16:00", "avisa amanhã às 16", ["2027-03-06"], False),
+    ("2027-03-05", "avisa amanhã", {"2027-03-05"}, True),
+    ("2027-03-05 16:00", "avisa amanhã às 16", [], False),
+    ("2027-03-05 16:00", "avisa amanhã às 16", None, False),
+    # the message writes the date: the comparison is `divergence`'s
+    ("2027-03-05 16:00", "marca 5/3 às 16", [], True),
+    ("2027-03-19 16:00", "marca 5/3 às 16", [], True),
+    # …a booking ask, and one date
+    ("2027-03-05 16:00", "o passeio foi 5/3", [], False),
+    ("2027-03-05 16:00", "marca 5/3, marca 6/3", [], False),
+    # no value
+    ("", "marca amanhã", [], True), (None, "marca amanhã", [], True), ("  ", "marca", [], True),
+])
+def test_the_day_of_a_scheduled_call_was_resolved(when, text, grounded, answer):
+    assert day_is_grounded(when, text, grounded, readers=READERS) is answer
+
+
+@pytest.mark.parametrize("when", ["logo", "2027-02-30 10:00", 0, False], ids=repr)
+def test_a_day_nobody_can_read_is_not_grounded_unless_the_caller_passes_it(when):
+    assert day_is_grounded(when, "marca amanhã", ["2027-03-05"], readers=READERS) is False
+    assert day_is_grounded(when, "marca amanhã", [], readers=READERS, pass_unchecked=True) is True
+    assert day_is_grounded(when, "marca amanhã", [], readers=READERS, pass_unchecked=1) is False
+
+
+# ── the hold door ───────────────────────────────────────────────────────────────────────────
+
+WORDING = DivergenceWording(
+    hour="pediu {asked}, segue {proposed}", date="pediu {asked}, segue {proposed}",
+    both="pediu {asked_date} {asked_hour}, segue {date} {hour}",
+    show_time=lambda hhmm: f"<{hhmm}>", unchecked="confira a hora")
+SUMMARY = "alugo o caiaque {verde}"
+
+
+def _held(arguments: Any, text: str, *, tool: str = RENT, readers: ClockReaders = READERS,
+          wording: DivergenceWording = WORDING) -> str:
+    return held_proposal(tool, arguments, SUMMARY, text, today=TODAY, declared=DECLARED,
+                         readers=readers, wording=wording)
+
+
+@pytest.mark.parametrize("arguments,text,clause", [
+    (_call("14:00"), "marca às 16", "pediu <16:00>, segue <14:00>"),
+    (_call("14:30"), "marca às 4", "pediu <16:00>, segue <14:30>"),
+    (_call("05:00"), "marca às 4", "pediu <04:00>, segue <05:00>"),
+    (_call("10:00"), "marca às 4", "pediu <04:00>, segue <10:00>"),
+    (_call("10:10"), "marca às 4", "pediu <16:00>, segue <10:10>"),
+    (_call(day="2027-03-19"), "marca dia 8/3", "pediu 08/03, segue 19/03"),
+    (_call("14:00", "2027-03-19"), "marca dia 18/3 às 16",
+     "pediu 18/03 <16:00>, segue 19/03 <14:00>"),
+])
+def test_the_proposal_says_the_difference_before_the_summary(arguments, text, clause):
+    assert _held(arguments, text) == f"{clause} — {SUMMARY}"
+
+
+@pytest.mark.parametrize("arguments,text", [
+    (_call(), "marca amanhã às 16"), (_call("09:00"), "marca pra mim"), ({}, "marca às 16")])
+def test_the_proposal_is_the_summary_when_nothing_differs(arguments, text):
+    assert _held(arguments, text) == SUMMARY
+    assert _held(_call("09:00"), "marca às 16", tool="read_tides") == SUMMARY
+
+
+def test_the_summary_is_untouched_when_there_is_no_difference_to_name():
+    assert named_divergence(None, SUMMARY, wording=WORDING) == SUMMARY
+    for half in ({}, {"asked_date": (18, 3, None)}, {"call_date": TODAY}):
+        assert named_divergence(Divergence(tool=RENT, **half), SUMMARY, wording=WORDING) == SUMMARY
+
+
+_SILENT = DivergenceWording(hour="{asked}", date="{asked}", both="{date}",
+                            show_time=lambda hhmm: hhmm, unchecked="")
+
+
+@pytest.mark.parametrize("readers,arguments", [(BROKEN, _call()), (READERS, _call("de tarde"))],
+                         ids=["a_reader_raises", "unreadable"])
+def test_a_proposal_that_was_not_compared_says_so(readers, arguments, caplog):
+    text = "marca amanhã às 16"
+    assert _held(arguments, text, readers=readers) == f"confira a hora — {SUMMARY}"
+    assert "event=asked_clock_check_failed tool=rent_kayak error=" in caplog.text
+    assert "Ombrosa" not in caplog.text
+    assert _held(arguments, text, readers=readers, wording=_SILENT) == SUMMARY
+
+
+def test_a_sentence_that_breaks_never_stops_the_question():
+    broken = DivergenceWording(hour="{nobody}", date="", both="", show_time=str, unchecked="?")
+    assert _held(_call("14:00"), "marca às 16", wording=broken) == f"? — {SUMMARY}"
+
+
+def test_the_sentences_have_no_default():
+    with pytest.raises(TypeError):
+        DivergenceWording()      # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        ClockReaders()      # type: ignore[call-arg]
+
+
+# ── the execute door ────────────────────────────────────────────────────────────────────────
+
+class _Source:
+    pier = "an attribute of the source"
+
+    def __init__(self) -> None:
+        self.calls: "list[tuple[str, Any]]" = []
+
+    def tools_schema(self) -> "list[dict]":
+        return [{"type": "function", "function": {"name": RENT}}]
+
+    async def execute(self, name: str, arguments: Any) -> ToolResult:
+        self.calls.append((name, arguments))
+        return ToolResult(output="done", side_effect=True)
+
+
+class _SourceWithPolicy(_Source):
+    def is_mutating(self, name: str) -> bool:
+        return True
+
+    def requires_confirmation(self, name: str) -> bool:
+        return False
+
+
+def _gate(source: Any, text: Any, **options: Any) -> AskedClockDispatcher:
+    options = {"today": TODAY, "declared": DECLARED, "readers": READERS, "confirmed_calls": (),
+               **options}
+    return AskedClockDispatcher(source, user_input=text, **options)
+
+
+def _run(gate: Any, name: str, arguments: Any) -> ToolResult:
+    return asyncio.run(gate.execute(name, arguments))
+
+
+def test_another_hour_is_refused_and_the_corrected_call_runs():
+    source = _Source()
+    gate = _gate(source, "marca amanhã às 16")
+    refused = _run(gate, RENT, _call("14:00"))
+    assert (refused.ok, refused.side_effect, refused.needs_confirmation) == (False, False, False)
+    assert refused.error == (
+        "NOT EXECUTED: the hour asked for is 16:00 and the call has 14:00. Nothing was written. "
+        "Send the values the user asked for. When they are not available, write nothing else in "
+        "their place: say so in the reply and offer the alternatives there.")
+    assert source.calls == []
+    corrected = _call("16:00")
+    assert _run(gate, RENT, corrected).ok
+    assert source.calls == [(RENT, corrected)] and source.calls[0][1] is corrected
+
+
+def test_the_reason_carries_both_values_of_each_part():
+    both = _differs(RENT, _call("14:00", "2027-03-19"), "marca 18/3/2027 às 4")
+    assert ("the hour asked for is 04:00 or 16:00 and the call has 14:00, and the date asked for "
+            "is 18/03/2027 (day/month) and the call has 2027-03-19.") in executor_refusal(both)
+    day = _differs(RENT, _call(day="2027-03-19"), "marca 18/3")
+    assert executor_refusal(day).startswith("NOT EXECUTED: the date asked for is 18/03 (day/month)")
+
+
+@pytest.mark.parametrize("half", [{"asked_date": (18, 3, None)}, {"call_date": TODAY}],
+                         ids=["asked", "called"])
+def test_half_a_date_is_not_said(half):
+    said = executor_refusal(Divergence(tool=RENT, asked_time=(16, 0), call_time="14:00", **half))
+    assert "date" not in said and "the call has 14:00. Nothing was written." in said
+
+
+@pytest.mark.parametrize("name,arguments,text", [
+    (RENT, _call(), "marca amanhã às 16"), (RENT, _call("09:00"), "marca pra mim"),
+    (RENT, _call("09:00"), ""), ("read_tides", _call("09:00"), "marca às 16"),
+    ("read_tides", _call("09:00"), None),
+], ids=["agrees", "nothing_asked", "no_message", "not_declared", "not_declared_nor_compared"])
+def test_every_other_call_is_handed_over(name, arguments, text):
+    source = _Source()
+    assert _run(_gate(source, text), name, arguments).ok and source.calls == [(name, arguments)]
+
+
+def test_a_confirmed_call_passes_once_and_only_that_call():
+    held = [{"tool": RENT, "arguments": _call("14:00")}]
+    source = _Source()
+    gate = _gate(source, "sim, pode ser às 16", confirmed_calls=held)
+    assert not _run(gate, RENT, _call("13:00")).ok
+    assert _run(gate, RENT, _call("14:00")).ok
+    assert not _run(gate, RENT, _call("14:00")).ok
+    assert len(source.calls) == 1
+
+
+def test_no_confirmed_calls_exempt_nothing():
+    assert not _run(_gate(_Source(), "marca às 16", confirmed_calls=None), RENT, _call("14:00")).ok
+
+
+def test_a_confirmed_row_that_is_not_a_mapping_exempts_nothing():
+    row = SimpleNamespace(tool=RENT, arguments=_call("14:00"))
+    assert not _run(_gate(_Source(), "marca às 16", confirmed_calls=[row, None]), RENT,
+                    _call("14:00")).ok
+
+
+def test_the_confirmed_call_is_compared_by_the_callers_form():
+    gate = _gate(_Source(), "marca às 16", canonical=lambda a: str(a.get("renter")),
+                 confirmed_calls=[{"tool": RENT, "arguments": _call("14:00")}])
+    assert _run(gate, RENT, _call("13:00")).ok
+
+
+@pytest.mark.parametrize("readers,arguments,text", [
+    (BROKEN, _call(), "marca amanhã às 16"), (READERS, _call("de tarde"), "marca às 16"),
+    (READERS, "at 16", "marca às 16"), (READERS, _call(), None), (READERS, _call(), b"16h"),
+], ids=["a_reader_raises", "unreadable", "no_arguments", "no_message", "bytes"])
+def test_a_call_that_could_not_be_compared_is_refused(readers, arguments, text, caplog):
+    source = _Source()
+    refused = _run(_gate(source, text, readers=readers), RENT, arguments)
+    assert (refused.ok, refused.side_effect, refused.error) == (False, False, CLOCK_NOT_COMPARED)
+    assert source.calls == []
+    assert "event=asked_clock_check_failed tool=rent_kayak error=" in caplog.text
+    assert "Ombrosa" not in caplog.text and "tarde" not in caplog.text
+    for switch in (None, 0, 1, "true"):
+        assert not _run(_gate(source, text, readers=readers, pass_unchecked=switch), RENT,
+                        arguments).ok
+    assert _run(_gate(source, text, readers=readers, pass_unchecked=True), RENT, arguments).ok
+    assert len(source.calls) == 1
+
+
+def test_a_check_that_raised_is_logged_when_the_call_runs_too(caplog):
+    gate = _gate(_Source(), "marca amanhã às 16", readers=BROKEN, pass_unchecked=True)
+    assert _run(gate, RENT, _call()).ok
+    assert "error=RuntimeError — the call runs, not compared" in caplog.text
+    assert "Ombrosa" not in caplog.text
+
+
+def test_pass_unchecked_never_lets_a_known_difference_through():
+    source = _Source()
+    for refusal in (_broken, lambda _div: "", lambda _div: None):
+        gate = _gate(source, "marca às 16", pass_unchecked=True, refusal=refusal)
+        assert _run(gate, RENT, _call("14:00")).error == CLOCK_NOT_COMPARED
+    assert source.calls == []
+
+
+def test_the_refusals_are_the_callers_when_it_brings_them():
+    gate = _gate(_Source(), "marca às 16", refusal=lambda div: f"not {div.call_time}",
+                 unchecked_refusal="cannot tell")
+    assert _run(gate, RENT, _call("14:00")).error == "not 14:00"
+    assert _run(gate, RENT, _call("tarde")).error == "cannot tell"
+
+
+def test_what_decides_the_comparison_has_no_default():
+    """Each of these left out would make the gate compare nothing, and look the same."""
+    required = {n for n, p in inspect.signature(AskedClockDispatcher).parameters.items()
+                if p.default is inspect.Parameter.empty}
+    assert required == {"inner", "user_input", "today", "declared", "readers", "confirmed_calls"}
+
+
+def test_the_policy_is_the_sources_and_absent_when_the_source_has_none():
+    gate = _gate(_SourceWithPolicy(), "")
+    assert isinstance(gate, ToolPolicyDispatcher) and gate.is_mutating(RENT)
+    for member in ("is_mutating", "requires_confirmation"):      # as Python 3.12 probes them
+        assert inspect.getattr_static(gate, member)
+    assert not isinstance(_gate(_Source(), ""), ToolPolicyDispatcher)
+
+
+def test_the_surface_and_every_other_attribute_are_the_sources():
+    gate = _gate(_Source(), "")
+    assert gate.tools_schema() == _Source().tools_schema()
+    assert gate.pier == "an attribute of the source"
+    with pytest.raises(AttributeError):
+        AskedClockDispatcher.__new__(AskedClockDispatcher).pier
+
+
+def test_the_log_lines_carry_the_tool_and_the_part_and_no_value(caplog):
+    caplog.set_level(logging.INFO)
+    _run(_gate(_Source(), "marca às 16"), RENT, _call("14:00"))
+    _held(_call("14:00", "2027-03-19"), "marca 18/3 às 16")
+    assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
+        "event=asked_clock_refused_at_execute tool=rent_kayak part=hour",
+        "event=asked_clock_divergence_named tool=rent_kayak part=hour_and_date"]
+
+
+# ── the cost ────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("piece", [" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n"],
+                         ids=lambda p: repr(p))
+def test_a_long_message_costs_its_length(piece):
+    """A pattern whose cost grew with the square of the length would need minutes here."""
+    text = "marca" + piece * (120_000 // len(piece)) + "às 9 x"
+    start = time.perf_counter()
+    asked_time(text)
+    asked_date(text, TODAY, readers=ClockReaders(mentions=lambda c, t: (), written=lambda c: (),
+                                                 when=_when))
+    assert time.perf_counter() - start < 5.0

@@ -194,6 +194,20 @@ EGO has the whole policy protocol (§ *When a call runs without the question*). 
 a tool by name, so within that turn a yes to one target lets the same tool run on another; passing
 `ego_confirmed_calls` alone does not (§ *A "yes" opens the tool, not the target*).
 
+**What a yes opens, and for how many calls.** `mk.EGO_CONFIRMED` names TOOLS, so gate B stays open
+for a confirmed tool during the whole turn, and gate C reads the same key. The replay sends the held
+arguments; a call the model writes afterwards sends its own. `ConfirmedCallDispatcher`
+(`tools/confirmed_calls.py`) brings the yes back to the CALL: on that turn a confirmed tool runs only
+with the arguments of a confirmed row, once per row, and any other call to it is refused with nothing
+executed. That is this document's rule, nothing is executed that was not re-proposed to the contact,
+applied to the arguments. The rows are the ones `held_calls` returns, read when the wrapper is built.
+
+**What the proposal says when the value is not the one asked for.** A call held by name never runs, so
+a wrong hour in it is seen only if the proposal says so. `held_proposal` (`tools/asked_clock.py`)
+compares the held call with the message and puts both values before the proposal's own sentence; a
+comparison that could not be made has a sentence of its own. The yes that follows confirms the value
+that was shown.
+
 ## Decisions taken (the original open points)
 
 1. **Classification lives in a dispatcher hook** — `ToolPolicyDispatcher`

@@ -34,10 +34,10 @@ reference host documents its side in its own `LOGGING.md`.
 
 - **ERROR** — never emitted. A fatal error becomes an exception and propagates; the host logs
   the ERROR.
-- **WARNING** — 60 calls. A condition that was recovered or handled: a reply a stage had to
+- **WARNING** — 63 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
-- **INFO** — 24 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
+- **INFO** — 28 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
   `id`, `ego`), the EGO's `start` and each `step`, the cumulative drift, the scope verdict, the
   judge's approval, the voice, and what a tool wrapper decided.
 - **DEBUG** — 2 calls: a retry the EGO loop blocked (`blocked_retry`) and the NER's domains
@@ -127,8 +127,12 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.stages.scope_options` | `scope_options_failed` (`error`) | WARNING | the option selector's call raised; the refusal stands |
 | `cogno_anima.stages.scope_options` | `scope_options` (`outcome`, `offered`, `discarded`, `covered_unsupported`) | INFO | the option selector answered |
 | `cogno_anima.scope_table` | `scope_table_truncated` (`dropped`, `named`, `probed`, `cap`) | WARNING | the turn offers more tools than the scope guard's table names; once per set of dropped tools per process |
+| `cogno_anima.tools.asked_clock` | `asked_clock_check_failed` (`tool`, `error`) | WARNING | a declared write could not be compared with the hour or date the message asks for: a reader raised, or a value could not be read. The execute door refused the call, or ran it when the caller armed `pass_unchecked`; the hold door said the caller's `unchecked` sentence |
+| `cogno_anima.tools.asked_clock` | `asked_clock_divergence_named` (`tool`, `part`) | INFO | a held write carries another hour or date than the one asked for, and its proposal says both |
+| `cogno_anima.tools.asked_clock` | `asked_clock_refused_at_execute` (`tool`, `part`) | INFO | a write with another hour or date than the one asked for was refused before it ran |
 | `cogno_anima.tools.composite` | `tool_name_collision` (`name`) | WARNING | two sources offer a tool of the same name; the first one wins |
 | `cogno_anima.tools.confirm_args` | `confirm_args_too_many` (`tool`, `n`) | WARNING | a proposal named more confirmation arguments than the recorder keeps; they are dropped |
+| `cogno_anima.tools.confirmed_calls` | `confirmed_call_refused` (`tool`, `reason=not_the_confirmed_call`) | INFO | on the confirmation turn, a confirmed tool was called with other arguments, or a second time; it was refused |
 | `cogno_anima.tools.id_provenance` | `id_provenance_refused` (`tool`, `arg`, `id_len`) | WARNING | a guarded write named an id its read did not return this turn; `arg` is the argument's NAME |
 | `cogno_anima.tools.idempotency` | `idempotency_withheld` (`tool`, `state`, `at`) | INFO | the same declared call already succeeded, or is still in flight, inside its window; it was not executed again |
 | `cogno_anima.tools.idempotency` | `idempotency_store_unavailable` (`tool`, `step`, `error`) | WARNING | the store did not answer at `step=claim\|complete\|release`, or answered `claim` with something that is not a claim; the call goes on without the repeat check (fail-OPEN) |
@@ -143,13 +147,15 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.pre_judge` | `judge_pre_confirmed_failed` (`tool`) | WARNING, with a traceback | the host's `confirmed` raised; the call is treated as not confirmed |
 | `cogno_anima.tools.pre_judge` | `judge_pre_confirm_failed` (`tool`) | WARNING, with a traceback | the host's `confirm` raised; a neutral proposal is used |
 | `cogno_anima.tools.pre_judge` | `judge_pre_launch_failed` (`tool`) | WARNING, with a traceback | a pre-judgement could not be started; the call runs unjudged |
+| `cogno_anima.tools.terminal_once` | `terminal_repeat_blocked` (`tool`) | INFO | a terminal tool was called again on the same turn; the first outcome was returned and nothing ran |
 | `cogno_anima.tools.write_policy` | `policy_unreadable` (`tool`) | WARNING | a policy method raised or did not answer with a boolean; the strict answer is used |
 | `cogno_anima.tools.write_policy` | `self_confirming_probe_failed` (`tool`) | WARNING | the source's schema raised while the gate looked for the argument that lets a tool ask by itself; the call is held |
 | `cogno_anima.tools.write_policy` | `hesitant_hold` (`tool`) | INFO | a write the policy exempts was held because the person was tentative |
 | `cogno_anima.tools.write_policy` | `deescalation_mask_degraded` (`offered_unclassified`) | WARNING | a tool of a frustrated turn could not be classified (no policy, a policy that raised, an answer that is no boolean): it was not offered, or, under the unsafe option `offer_unclassified`, it was |
 | `cogno_anima.utils` | `truncated_response` (`stage`, `attempt`, `attempts`, `chars`) | WARNING | a JSON stage's reply arrived cut mid-stream and the call is made again; `stage` is the stage that asked |
 
-`judge_pre_enforced` is emitted from two places with the same fields. It has one row.
+`judge_pre_enforced` is emitted from two places with the same fields, and
+`asked_clock_check_failed` from three. Each has one row.
 
 A line of a stage opens with `stage=<name>`: `noumeno`, `ner`, `id`, `ego`, `drift`,
 `superego` (the option selector and the scope guard's tool table log as `stage=superego`, each
@@ -272,6 +278,7 @@ There is no class for text, and no digest is logged today.
 | `offered_unclassified` | count | a boolean: the turn was offered a tool nobody classified, which may write |
 | `ok` | count | a boolean |
 | `outcome` | closed | the selector's outcome, or the pre-judge's (`executed`, `held`, `executed_fail_open`) |
+| `part` | closed | which value differs from the one asked for: `hour`, `date` or `hour_and_date` |
 | `path` | closed | `native` or `text` |
 | `persona` | name | the host's persona label, cut at 40 characters, control characters removed |
 | `pii_risk` | closed | the PII risk level |
