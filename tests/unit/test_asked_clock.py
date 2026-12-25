@@ -281,17 +281,17 @@ def test_an_hour_with_minutes_nobody_can_read_is_not_an_hour_nobody_asked_for(te
     assert _differs("close_pier", _call(), text) is None            # nor does the tool declare one
 
 
-#: What somebody writes, an hour they may mean, and one they do not.
+#: What somebody writes, an hour they may mean, and one they do not: ``""`` where a word of it leaves every hour open.
 _NOT_CERTAIN = [
     # pt
     ("marca às 14 e 15", "14:15", "10:00"), ("marca às 14 e 15", "15:00", "16:00"), ("marca às 3 e pouco", "15:10", "09:00"),
     ("marca às 15h20 de novembro", "15:20", "14:00"), ("marca 15 pras 4", "15:45", "10:00"), ("marca 15 para as oito", "07:45", "10:00"),
-    ("marca às oito e sete", "20:07", "10:00"), ("reserva para 4 às 6", "18:00", "09:00"), ("às 15, não 16", "16:00", "10:00"),
-    ("marca às 3 da noite", "03:00", "20:00"), ("marca dez para o meio-dia", "11:50", "15:00"), ("às 15, aliás 16 ou 17", "17:00", "10:00"),
-    ("marca às vinte e três ou não às vinte e um e 5, marca às vinte e duas e 7", "22:07", "10:00"),
+    ("marca às oito e sete", "20:07", "10:00"), ("reserva para 4 às 6", "18:00", "09:00"), ("às 15, não 16", "16:00", ""),
+    ("marca às 3 da noite", "03:00", "20:00"), ("marca dez para o meio-dia", "11:50", "15:00"), ("às 15, aliás 16 ou 17", "17:00", ""),
+    ("marca às vinte e três ou não às vinte e um e 5, marca às vinte e duas e 7", "22:07", ""),
     # es
     ("agenda a las 14 y 15", "14:15", "10:00"), ("agenda a las 2 de la noche", "02:00", "20:00"), ("agenda diez para las ocho", "07:50", "15:00"),
-    ("agenda a las 4 menos algo", "03:50", "10:00"),
+    ("agenda a las 4 menos algo", "03:50", ""),
     # four digits, and the hour before midnight
     ("marca às 1530", "15:30", "10:00"), ("marca às 930", "21:30", "10:00"), ("marca 15 pra meia-noite", "23:45", "10:00"),
     ("agenda a las 1530h", "15:30", "10:00"), ("reserve at 1530", "15:30", "10:00"), ("reserve at 330 pm", "15:30", "10:00"),
@@ -307,13 +307,11 @@ def test_only_an_hour_the_person_wrote_is_asked_about_and_neither_runs(text, may
     gate = _gate(source, text)
     with pytest.raises(HourNotRead) as read:
         _differs("open_gate", _call(at=may_be), text)
-    with pytest.raises(HourNotWritten):
-        _differs("open_gate", _call(at=is_not), text)
     assert read.value.call_time == may_be and str(read.value) == ""
-    asked, refused = _run(gate, "open_gate", _call(at=may_be)), _run(gate, "open_gate", _call(at=is_not))
+    asked, other = _run(gate, "open_gate", _call(at=may_be)), _run(gate, "open_gate", _call(at=is_not or "10:00"))
     assert isinstance(asked, HourToAsk) and (asked.error, asked.call_time) == (HOUR_TO_ASK, may_be)
-    assert not isinstance(refused, HourToAsk) and refused.error == HOUR_NOT_WRITTEN
-    for result in (asked, refused):
+    assert isinstance(other, HourToAsk) is (is_not == "") and other.error == (HOUR_NOT_WRITTEN if is_not else HOUR_TO_ASK)
+    for result in (asked, other):
         assert (result.ok, result.side_effect, result.needs_confirmation, result.output) == (False, False, False, "")
     assert source.calls == []
 
@@ -728,19 +726,19 @@ _H = "{:02d}:00".format
     ("marca depois da reunião das 15h", [], [], [14, 15, 16]), ("marca depois das 15h", [], [], [15, 9, 16]), ("marca antes das 15h", [], [], [15, 16, 14]),
     ("marca a partir das 15h", [], [], [14, 15, 16]), ("marca até as 15h", [], [], [16, 15, 14]), ("marca depois das 3", [], [], [3, 2, 4, 15, 16]),
     ("reserve after my 3pm class", [], [], [15, 9, 16]), ("agenda antes de la reunión de las 15", [], [], [15, 14]), ("marca das 15h em diante", [], [], [14, 15, 16]),
-    ("marca depois das 14h e antes das 17h", [], [], [14, 17, 9, 15, 16]), ("marca antes das 15h ou depois das 17h", [], [16], [15, 17]),
+    ("marca depois das 14h e antes das 17h", [], [], [14, 17, 9, 15, 16]), ("marca antes das 15h ou depois das 17h", [], [], [16, 15, 17]),
     ("não posso antes das 15h", [], [], [14, 15, 16]), ("estou ocupado até as 15h, marca pra mim", [], [], [14, 15, 16]),
     ("trabalho até às 18h, marca às 19h", [], [], [19, 17, 20]), ("marca às 4, só posso depois das 14h", [], [], [16, 4, 15]),
     ("marca às 16h antes da aula das 17h", [], [], [16, 17, 15]),
     # the hour is somebody else's, or it can be of either
-    ("às 15h começa a reunião, marca pra mim", [], [16], [15]), ("o ônibus passa às 15h, marca a aula", [], [16], [15]),
-    ("marca depois da aula às 15h", [], [16], [15]), ("reserve after lunch at 3pm", [], [16], [15]),
+    ("às 15h começa a reunião, marca pra mim", [], [], [16, 15]), ("o ônibus passa às 15h, marca a aula", [], [], [16, 15]),
+    ("marca depois da aula às 15h", [], [], [16, 15]), ("reserve after lunch at 3pm", [], [], [16, 15]),
     ("reserve from 7 o'clock in the afternoon to 8 o'clock in the afternoon", [], [], [9, 7, 19, 20]), ("marca antes das 22 05pm", [], [], [9, 22, 17]),
     ("marca as 1 não dá", [], [], [1, 13, 16]), ("às 10 horas menos quinze da manhã", [], [10, 22, 9], []), ("marca às 1 horaspm", [13], [1], []),
     # …and it is the one asked for
     ("às 15h tá bom", [15], [16], []), ("às 15h fica ótimo", [15], [16], []), ("às 15h tenho livre", [15], [16], []), ("at 3pm is fine", [15], [16], []),
-    ("marca depois de amanhã às 15h", [15], [16], []), ("marca às 15h depois da aula", [], [16], [15]), ("marca às 15h que depois tenho médico", [], [16], [15]),
-    ("marca às 15h com a Ombrosa que trabalha à tarde", [], [16], [15]), ("marca às 15h antes que lote", [], [16], [15]),
+    ("marca depois de amanhã às 15h", [15], [16], []), ("marca às 15h depois da aula", [], [], [16, 15]), ("marca às 15h que depois tenho médico", [], [], [16, 15]),
+    ("marca às 15h com a Ombrosa que trabalha à tarde", [], [], [16, 15]), ("marca às 15h antes que lote", [], [], [16, 15]),
 ])
 def test_what_each_hour_of_the_message_is_for(text, runs, refused, asked):
     got = {"runs": [], "refused": [], "asked": []}
@@ -752,7 +750,7 @@ def test_what_each_hour_of_the_message_is_for(text, runs, refused, asked):
 
 def test_the_class_of_a_refusal_is_in_the_log(caplog):
     caplog.set_level(logging.INFO)
-    for text, at in (("marca de manhã", "09:00"), ("cheguei às 9h", "10:00"), ("às 15h tenho médico", "15:00"), ("marca depois das 15h", "15:00"),
+    for text, at in (("marca de manhã", "09:00"), ("marca às 14 e 15", "10:00"), ("às 15h tenho médico", "15:00"), ("marca depois das 15h", "15:00"),
                      ("às 15h tenho médico", "16:00"), ("cheguei às 9h", "09:00")):
         _run(_gate(_Source(), text), "open_gate", _call(at=at))
     assert [r.getMessage().removeprefix("event=asked_clock_") for r in caplog.records if r.name == ac.log.name] == [

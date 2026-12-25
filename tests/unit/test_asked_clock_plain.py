@@ -88,6 +88,22 @@ def limit(lang: str) -> Iterator[Case]:
             yield Case(around.format(form.format(written)), at, ASK)
 
 
+WORKED_OUT = {
+    "pt": [("marca 1h antes das 18h", "17:00"), ("marca meia hora depois das 15h", "15:30"), ("marca duas horas depois das 14h", "16:00"), ("pode ser entre 14h e 16h", "15:00"),
+           ("marca das 14h às 16h", "15:00"), ("não pode ser depois das 14h?", "15:00"), ("não dá pra ser antes das 15h?", "14:00"), ("marca às 15h, uma hora mais tarde", "16:00"),
+           ("marca às 14h, melhor 30 minutos depois", "14:30"), ("só posso depois das 14h", "16:30"), ("não posso antes das 15h", "17:00"), ("marca depois da reunião das 15h", "16:00"),
+           ("marca até as 11h", "10:30"), ("marca duas horas antes do voo das 20h", "18:00"), ("marca 14h30 em diante", "15:30"), ("marca de 14 a 16h", "15:00")],
+    "es": [("agenda una hora antes de las 18h", "17:00"), ("agenda entre las 14h y las 16h", "15:00"), ("¿no puede ser después de las 14h?", "15:00"), ("agenda de las 14h a las 16h", "15:00")],
+    "en": [("book it an hour before 6pm", "17:00"), ("book it between 2pm and 4pm", "15:00"), ("can't it be after 2pm?", "15:00"), ("book it from 2pm to 4pm", "15:00"), ("book it half an hour past 3pm", "15:30")],
+}
+
+
+def an_hour_worked_out(lang: str) -> Iterator[Case]:
+    """ "marca 1h antes das 18h": the right hour is one the message does not write, and it is not refused."""
+    for (text, at), around in itertools.product(WORKED_OUT[lang], ("{}", "oi, {}", "{}, por favor", "{} Ombrosa", "sexta {}")):
+        yield Case(around.format(text), at, ASK)
+
+
 NEGATED = {
     "pt": ["não pode ser {}?", "não dá pra ser {}?", "não tem {}?", "não teria {}?", "não consegue {}?", "não rola {}?", "não daria {}?", "não seria melhor {}?", "por que não {}?",
            "não era {}?", "não ficou {}?", "não pode {}? é o único horário que tenho", "não tem como marcar {}?", "não quer marcar {}?", "vocês não atendem {}?"],
@@ -135,7 +151,7 @@ def a_correction(lang: str) -> Iterator[Case]:
             yield Case(around.format(text), "10:00", NOT_RUN)
 
 
-CLASSES = (busy, limit, a_question_that_says_no, a_no_beside_the_hour, a_correction)
+CLASSES = (busy, limit, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction)
 
 
 def outcome(case: Case) -> str:

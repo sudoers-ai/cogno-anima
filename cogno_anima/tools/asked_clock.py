@@ -244,8 +244,8 @@ class HourNotRead(ClockUnreadable):
         #: Why, from a closed list: ``two_readings`` when the hour asked for can be read in more than one
         #: way, ``denied`` when a word of the message is against it ("às 15h tenho médico", "depois das 15h") or may
         #: be ("não pode ser às 15h?"), ``not_the_one_asked_for`` when the message does not ask for the hour it writes, or asks
-        #: for no single one, ``no_hour_asked_for`` when it only says which hours will not do and this is
-        #: none that it writes, ``several_offered`` when the message accepts an offer of more than one,
+        #: for no single one, ``no_hour_asked_for`` when a word of it says no, gives a limit or measures from
+        #: another hour ("1h antes das 18h") and this hour is none that it writes, ``several_offered`` when the message accepts an offer of more than one,
         #: ``an_option`` when it picks one by its place and nobody knows the hours.
         self.reason = reason
 
@@ -1555,6 +1555,8 @@ class _Reading:
     #: The hours the assistant offered, when the message picks one of them by its place, or none.
     offered: "tuple[_Time, ...]" = ()
     an_option: bool = False
+    #: Is there a word in it that leaves its hour in doubt, or a range of hours?
+    doubt: bool = False
 
     def is_out_of_limit(self, time: _Time) -> bool:
         return not all(any(_WITHIN[side](time, limit) for limit in meant_times(said)) for side, said in self.limits)
@@ -1575,7 +1577,7 @@ class _Reading:
         if time[0] in _hours_written(self.text):
             denied = time in self.denied or self.is_out_of_limit(time)
             return HourNotRead(called, "denied" if denied else "two_readings" if self.unread else "not_the_one_asked_for")
-        if self.denied or self.limits:      # they said which hours will not do, and not which one will
+        if self.doubt:      # "1h antes das 18h", "das 14h às 16h": the right one can be an hour nobody wrote
             return HourNotRead(called, "no_hour_asked_for")
         return HourNotWritten("hour_not_written" if self.hours else "hour_never_said")
 
@@ -1656,7 +1658,10 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     hours, days = _numbers_that_can_be_hours(said), len(_SAYS_A_DAY_RE.findall(said))
     says_when = bool(asked is not None or unread or clauses.denied or clauses.limits or an_option or number or hours
                      or days or _SAYS_WHEN_RE.search(said) or _AN_HOUR_FOR_CERTAIN_RE.search(said))
-    return replace(reading, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
+    parts = list(_clauses_of(text))
+    doubt = bool(clauses.denied or clauses.limits) or any(map(_leaves_a_doubt, parts)) or any(
+        rx.search(clause) for clause in parts for rx in (_RANGE_RE, _FROM_TO_RE))
+    return replace(reading, doubt=doubt, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
                    offered=choices, an_option=an_option)
 
 
