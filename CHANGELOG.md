@@ -21,6 +21,8 @@
   empty table every write asks. What a source says needs confirmation is held whatever the tables say,
   even when the same source calls the tool a read, and a policy that raises or does not answer with a
   boolean is read as the strict answer. → `docs/TOOLS.md`
+- **`vocab.READER_STAFF_ROLES`**: the closed set of role names the outgoing-PII rule reads as staff
+  (`EMPLOYEE`, `SUPERVISOR`, `ADMIN`).
 - **`cogno_anima.security.visible_text`**: `visible_text(text)` is the text without the characters no
   screen shows, and `visible(value)` the same over a JSON value. Letters, accents, spaces, line breaks
   and emoji stay byte for byte. For a host to apply where a text enters.
@@ -32,6 +34,12 @@
 
 ### Security
 
+- **An unknown reader role is a guest.** The outgoing-PII rule reads `mk.PII_READER_ROLE` by membership
+  in `vocab.READER_STAFF_ROLES`. Any other name is an unknown reader and gets what a visitor gets:
+  masked under `enforce`, recorded under `observe`. Before, only `GUEST` and a blank did. The three
+  staff names read as they did, in any case and with surrounding blanks. `sanitize_reader_role` returns
+  the member, upper-cased, or `""`. A host whose roles have other names maps them when it stamps the
+  key. No prompt moved by a byte.
 - **The structural half of the prompt guard compares what a reader sees.** A reserved header, a tag of
   `FENCE_TAGS` and a marker of `reserved_markers()` in untrusted text were compared character by
   character; they are now compared over a normalised reading of it. The edit is the one it was (a

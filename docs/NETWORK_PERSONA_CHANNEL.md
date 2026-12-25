@@ -186,8 +186,10 @@ Two consequences worth stating, because both look like oversights and are decisi
   it deliberately, because the alternative measured worse.
 
 **What the core may NOT assume about the reader role.** That it was verified. It arrives as a
-string the host stamps; `sanitize_reader_role` coerces a non-`str` to `""`, and absent or blank
-reads as GUEST — the stricter side, so a host that forgets the key gets more masking and never a
+string the host stamps; `sanitize_reader_role` keeps a name of the closed set
+`vocab.READER_STAFF_ROLES` (a host with other names maps them when it stamps the key) and turns
+everything else into `""`. A non-`str`, a blank and a role outside the set all read as GUEST — the
+stricter side, so a host that forgets the key gets more masking and never a
 silent widening. **In `cogno-host` that role is, on every contact-facing channel but one, an
 attribute of a row looked up by an identifier the sender asserted and nothing verified.** The
 host contract enumerates which channel is which. Nothing here should be read as implying the
