@@ -39,6 +39,54 @@ HOURS = {"pt": [("15h", "15:00"), ("16:30", "16:30"), ("às 15h", "15:00"), ("à
          "es": [("a las 15h", "15:00"), ("a las 4 de la tarde", "16:00"), ("a las 9", "09:00")],
          "en": [("at 3pm", "15:00"), ("at 16:30", "16:30"), ("at 9", "09:00")]}
 
+#: Where a person is, or what they have, at an hour, with no verb that says so.
+BUSY = {
+    "pt": ["{} em reunião", "{} na reunião da escola", "{} no médico", "{} no dentista", "{} com cliente", "{} em aula", "{} de plantão", "{} viajando",
+           "{} ocupado", "{} ocupada demais", "{} trabalhando", "{} no trânsito", "{} reunião com o chefe", "{} dentista", "{} prova", "{} indisponível",
+           "{} compromisso", "{} já era", "{} impossível", "{} complicado", "{} tá cheio", "{} busca das crianças", "{} aula na faculdade",
+           "reunião {}", "médico {}", "compromisso {}", "ocupada {}", "em consulta {}", "minha agenda {} tá cheia", "eu {} em atendimento",
+           "{} é o jogo", "{} já tem gente", "{} o carro na oficina", "{}, em reunião", "{}: dentista"],
+    "es": ["{} en reunión", "{} en el médico", "{} ocupado", "{} trabajando", "{} con un cliente", "{} dentista", "{} de viaje", "{} imposible",
+           "reunión {}", "ocupada {}", "{}, en clase"],
+    "en": ["{} in a meeting", "{} at the doctor", "{} busy", "{} at work", "{} with a client", "{} dentist", "{} driving", "{} impossible",
+           "meeting {}", "busy {}", "{}, in class", "unavailable {}"],
+}
+ANOTHER = {
+    "pt": ["marca outro horário", "marca outra hora", "marca noutro horário", "pode ser outro dia?", "tem outro?", "vê outro pra mim", "marca mais tarde",
+           "marca qualquer outro", "encaixa em outra vaga", "marca diferente", "marca antes", "agenda depois disso"],
+    "es": ["agenda otra hora", "reserva otro horario", "¿hay otro?", "agenda más tarde"],
+    "en": ["book another time", "reserve a different slot", "book me later", "any other time?"],
+}
+
+
+def busy(lang: str) -> Iterator[Case]:
+    """ "às 15h em reunião, marca outro horário": the hour in the message is the one that will not do."""
+    for (hour, at), why, other in itertools.product(HOURS[lang], BUSY[lang], ANOTHER[lang]):
+        said = why.format(hour)
+        for text in (f"{said}, {other}", f"{said}. {other}", f"{other}, {said}", f"{said} {other}"):
+            yield Case(text, at, ASK)
+
+
+LIMITS = {
+    "pt": ["marca pra lá das {}", "marca passando das {}", "marca lá pelas {}", "marca no máximo {}", "marca no mínimo {}", "marca {} pra frente", "marca {} ou mais",
+           "marca só depois que der {}", "marca o mais perto possível das {}", "marca longe das {}", "marca sem ser {}", "marca fora das {}", "marca além das {}",
+           "marca exceto {}", "marca tirando {}", "marca qualquer hora menos {}", "marca evitando {}", "quero algo {} no máximo", "marca tipo {}", "marca {} por aí",
+           "marca quase {}", "marca assim que passar das {}", "marca {}, no mais tardar", "marca uma hora antes das {}", "marca meia hora depois das {}",
+           "o limite é {}, marca", "{} é o limite, marca pra mim", "marca {} é cedo demais", "marca entre agora e {}", "marca {} em diante"],
+    "es": ["agenda pasadas {}", "agenda después de {}", "agenda antes de {}", "agenda como máximo {}", "agenda cerca de {}", "agenda todo menos {}", "agenda salvo {}"],
+    "en": ["book it past {}", "book it no later than {}", "book it anywhere but {}", "book it around {}", "book it {} at the latest", "book it {} or so", "book it well before {}",
+           "book it any time except {}", "book it {} at the earliest"],
+}
+_BARE = {"15h": "15h", "16:30": "16:30", "às 15h": "3 da tarde", "às 4 da tarde": "4 da tarde", "às 9h": "9h"}
+
+
+def limit(lang: str) -> Iterator[Case]:
+    """ "marca pra lá das 15h": a side of an hour, or somewhere near it, is not the hour."""
+    for (hour, at), form in itertools.product(HOURS[lang], LIMITS[lang]):
+        written = _BARE.get(hour, hour) if form.split("{}")[0].endswith("das ") else hour
+        for around in ("{}", "{} por favor", "oi! {}", "{}, com a Ombrosa") if lang == "pt" else ("{}", "{}, Ombrosa"):
+            yield Case(around.format(form.format(written)), at, ASK)
+
 
 NEGATED = {
     "pt": ["não pode ser {}?", "não dá pra ser {}?", "não tem {}?", "não teria {}?", "não consegue {}?", "não rola {}?", "não daria {}?", "não seria melhor {}?", "por que não {}?",
@@ -51,7 +99,20 @@ NEGATED = {
 def a_question_that_says_no(lang: str) -> Iterator[Case]:
     """ "não pode ser às 15h?" asks for that hour, and "não posso às 15h?" does not: a "não" settles nothing."""
     for form, (hour, at), around in itertools.product(NEGATED[lang], HOURS[lang], ("{}", "oi, {}", "{} Ombrosa")):
-        yield Case(around.format(form.format(hour)), at, RIGHT)
+        yield Case(around.format(form.format(hour)), at, ASK)
+
+
+A_NO = {
+    "pt": ["não esquece de marcar {}", "não posso perder {}, marca", "não vejo a hora, marca {}", "nada contra {}, marca", "não vai dar outro, só {}", "marca {}, não posso", "{}. Não vai dar",
+           "marca {}? nem pensar", "{}, melhor não", "marca {} e não me atrasa", "marca {} sem falta", "nunca marca {}"],
+    "es": ["no olvides agendar {}", "agenda {}, no puedo", "{}, mejor no"], "en": ["don't forget to book {}", "book it {}, I can't", "{}, better not", "never book it {}"],
+}
+
+
+def a_no_beside_the_hour(lang: str) -> Iterator[Case]:
+    """ "marca às 15h, não posso": nobody says what the "não" is of."""
+    for form, (hour, at), around in itertools.product(A_NO[lang], HOURS[lang], ("{}", "oi, {}", "{} Ombrosa")):
+        yield Case(around.format(form.format(hour)), at, ASK)
 
 
 CORRECTED = {
@@ -74,7 +135,7 @@ def a_correction(lang: str) -> Iterator[Case]:
             yield Case(around.format(text), "10:00", NOT_RUN)
 
 
-CLASSES = (a_question_that_says_no, a_correction)
+CLASSES = (busy, limit, a_question_that_says_no, a_no_beside_the_hour, a_correction)
 
 
 def outcome(case: Case) -> str:

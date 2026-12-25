@@ -132,7 +132,6 @@ ASKED_FOR = [
     ('18:00', 'necesito cambiar mi clase a las 18h'),
     ('18:00', '¿me puede atender a las 18h?'),
     ('18:00', 'a las 18h está bien'),
-    ('18:00', 'marca às 18h, mas se não der pode ser amanhã'),
     ('18:00', 'agenda na sexta, 18h, sala 2'),
     ('10:00', 'bom dia, tem como marcar pra quinta às 10h?'),
     ('10:00', 'queria saber se tem vaga às 10h'),
@@ -432,6 +431,7 @@ NOT_ASKED_FOR = [
 NOT_CERTAIN = [
     ("16:00", "me lembra de pagar o boleto às 16h"), ("16:00", "quero de tarde, umas 16h"), ("10:00", "gostei do horário das 10h"),
     ("09:00", "preciso levar meu cachorro às 9h, tem vaga?"), ("15:00", "marca depois da aula às 15h"),
+    ("18:00", "marca às 18h, mas se não der pode ser amanhã"),
     # two hours
     ("16:00", "remarca minha aula das 15h pras 16h de sexta"),
     ("16:00", "não consigo às 15h, pode ser às 16h?"),

@@ -248,7 +248,7 @@ ORDINARY = {
     "pt": ["quero {}", "queria um horário {}", "gostaria de marcar uma aula {}", "tem horário {}?", "tem vaga {}?", "consegue {}?", "dá {}?",
            "pode ser {}?", "posso ir {}?", "preciso de um horário {}", "me encaixa {}", "coloca {} pra mim", "prefiro {}", "vou {}", "bota {}",
            "quero cortar o cabelo {}", "corte de cabelo {}", "aula de violão {}", "remarca {}", "me lembra {}", "manda a mensagem {}",
-           "quero agendar uma consulta {}", "consigo chegar {}", "seria possível {}?", "então fica {}", "reserva pra mim {}", "confirma {}"],
+           "quero agendar uma consulta {}", "consigo chegar {}", "seria possível {}?", "então quero {}", "reserva pra mim {}", "confirma {}"],
     "es": ["quiero {}", "quisiera un turno {}", "me gustaría reservar {}", "¿hay lugar {}?", "¿puede ser {}?", "¿tienes hora {}?",
            "necesito una cita {}", "resérvame {}", "ponme {}", "prefiero {}", "una cita {}", "recuérdame {}"],
     "en": ["I want {}", "I'd like an appointment {}", "can I come {}?", "do you have a slot {}?", "book it {}", "schedule me {}", "could we do {}?",
