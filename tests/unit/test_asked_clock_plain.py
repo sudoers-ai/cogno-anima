@@ -290,6 +290,19 @@ def test_each_call_gets_an_outcome_it_may_have(family):
     assert [(case, got) for case in sample(family) if (got := outcome(case)) not in case.may] == []
 
 
+def test_an_hour_that_another_thing_can_have_is_asked_about():
+    """ "reserva um táxi pro voo às 15h": the flight has the hour, and the taxi is what the call books."""
+    things = {"pt": (["reserva", "marca", "quero reservar"], ["um táxi", "uma carona", "um corte", "uma massagem", "um lembrete"],
+                     ["pro voo", "para a reunião", "pra festa", "antes da aula", "pro meu show"], "às 15h"),
+              "es": (["reserva", "quiero reservar"], ["un taxi", "un corte"], ["para el vuelo", "para la reunión", "antes de la clase"], "a las 15h"),
+              "en": (["book", "I need"], ["a taxi", "a haircut"], ["for the flight", "for my meeting", "before the class"], "at 3pm")}
+    for verbs, booked, others, hour in things.values():
+        texts = [" ".join(words) for words in itertools.product(verbs, booked, others, [hour])]
+        assert [text for text in texts if outcome(Case(text, "15:00", ASK)) != "asked"] == []
+    one = ["reserva um táxi às 15h", "marca luzes às 15h", "reserva a sala pra reunião às 15h", "marca um horário pro Quillan às 15h", "marca a revisão do carro às 15h", "reserva mesa pro jantar às 15h"]
+    assert [text for text in one if outcome(Case(text, "15:00", RUN)) != "runs"] == []
+
+
 if __name__ == "__main__":
     total: "Counter[str]" = Counter()
     for one in CLASSES:

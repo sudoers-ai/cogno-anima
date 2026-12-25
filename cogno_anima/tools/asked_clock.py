@@ -1382,6 +1382,56 @@ def _first_ask(clause: str) -> "Optional[re.Match[str]]":
     return min((m for m in found if m), key=lambda m: m.start(), default=None)
 
 
+#: What has an hour of its own, and is not what a call books: "um táxi pro voo às 15h", "a taxi for the party at 3".
+_WITH_ITS_OWN_HOUR = (r"(?:v[ôo]os?|festas?|casamento|jogo|shows?|provas?|viagem|embarque|trem|[ôo]nibus|avi[ãa]o|filme|cinema|teatro|concerto|eventos?|formatura|aeroporto|missa|batizado|anivers[áa]rio|"
+                      r"palestra|entrevista|audi[êe]ncia|vuelo|fiesta|boda|partido|examen|viaje|tren|autob[úu]s|avi[óo]n|pel[íi]cula|cine|concierto|aeropuerto|cumplea[ñn]os"
+                      r"flight|party|wedding|game|match|exam|trip|train|bus|plane|movie|concert|event|airport|birthday|interview|ceremony)")
+_THE = r"(?:(?:o|a|os|as|el|la|los|las|the|my|our|an?|um|uma|una?|meus?|minhas?|noss[oa]s?|mi|seu|sua) ){0,2}"
+_FOR_A_THING_RE = re.compile(rf"\b(?:para|pra|pro|pr[ao]s|for|to|before|de|d[ao]s?|del|of|n[ao]s?|en|in|at|ao|à|al) {_THE}{_WITH_ITS_OWN_HOUR}(?!\w)")
+#: …and a booking that another thing is for. "uma vaga pra aula às 15h" is one thing, and "um corte pra reunião às 15h" is two.
+_FOR_A_BOOKING_RE = re.compile(
+    rf"\b(?:para|pra|pro|for|before|d[ao]s?|del|of the|of my) {_THE}(?:aulas?|consultas?|reuni[ãa]o|reuni[óo]n|sess[ãa]o|exame|treino|visita|encontro|liga[çc][ãa]o|dentista|almo[çc]o|jantar|almuerzo|cena|lunch|dinner|clases?|citas?|sesi[óo]n|class|lesson|meeting|appointment|session|visit|call|dentist)(?!\w)")
+_ROOM_FOR_IT_RE = re.compile(
+    rf"(?: |{_OPENERS}|{_NAMED_DAY}|(?:um|uma?|una?|o|a|os|as|el|la|the|an?|my|me|nos|meu|minha|mi|de|com|hor[áa]rios?|horario|vagas?|encaixe|salas?|quadra|mesas?|lugar|turno|hora|room|table|slot|spot|opening|time|cita|"
+    r"marcar|agendar|reservar|encaixar|confirmar|mudar|trocar|cambiar|book|schedule|reserve|make|get|have)(?!\w))")
+#: A person, and not a thing, after "for my": "pro meu sobrinho".
+_THEIRS_RE = re.compile(
+    r"\b(?:para|pra|pro|for) (?:(?:o|a|os|as) )?(?:meus?|minhas?|noss[oa]s?|mis?|my|our|the|el|la) "
+    r"(?!(?:sobrin|net|av[óôo]|cliente|paciente|namorad|noiv|ti[oa]|prim[oa]|sogr|cachorr|gat[oa]|pet|chefe|beb[êe]|crian|filh|m[ãa]e|pai|espos|marid|mulher|irm|amig|car|"
+    r"hij|madre|padre|herman|abuel|novi[oa]|perr|son|daughter|wife|husband|mom|dad|friend|neph|niece|grand|client|patient|boss|dog|cat|kid|brother|sister|mother|father|partner)\w*)(?P<what>[^\W\d]+)")
+#: A whole word of a booking, and not the "ta" of "table".
+_A_WHOLE_BOOKING_WORD_RE = re.compile(rf"[ :]|{_A_BOOKING_WORD}(?!\w)")
+_A_WORD_RE = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*")
+_JOINED_RE = re.compile(r" (?:(?:e|y|and|de|d[aeo]s?|del|of|sobre|about) (?:(?:o|a|el|la|the) )?)?(?=[^\W\d_])")
+
+
+def _is_one_booking(said: str, things: int = 1) -> bool:
+    """Is what an ask says before its hour made of the words of a booking and at most one thing that is booked ("reserva um
+    táxi")? With another beside it ("um táxi pro voo às 15h") nobody says which of them has the hour."""
+    beside = _FOR_A_BOOKING_RE.search(said)
+    if _FOR_A_THING_RE.search(said) or (beside and not _is_made_of(said[:beside.start()], _ROOM_FOR_IT_RE)):
+        return False
+    theirs = _THEIRS_RE.search(said)
+    if theirs and not _A_WHOLE_BOOKING_WORD_RE.fullmatch(theirs["what"]):
+        return False
+    at = found = 0
+    while at < len(said):
+        known = _WITH_SOMEBODY_RE.match(said, at) or _A_WHOLE_BOOKING_WORD_RE.match(said, at) or _KIND_WORD_RE.match(said, at)
+        if known and known.end() > at:
+            at = known.end()
+            continue
+        word = _A_WORD_RE.match(said, at)
+        if word is None:      # a sign, or a number
+            at += 1
+            continue
+        if word[0] not in ("e", "y", "and", "sobre", "about"):
+            found += 1
+        at = word.end()
+        while (joined := _JOINED_RE.match(said, at)) and not _A_WHOLE_BOOKING_WORD_RE.match(said, joined.end()):
+            at = _A_WORD_RE.match(said, joined.end()).end()  # type: ignore[union-attr]  # it looked ahead to a letter
+    return found <= things
+
+
 def _is_plainly_asked(clause: str, asked: bool, known: bool) -> bool:
     """Is the hour of this clause the object of its ask, or the whole of the clause? ``asked``: another clause asks for
     something, and then an hour with no verb of its own can be what that one is about, or what is in its way. It is
@@ -1398,6 +1448,9 @@ def _is_plainly_asked(clause: str, asked: bool, known: bool) -> bool:
     if ask is None:
         whom = None if asked else _WITH_SOMEBODY_RE.match(after)
         return known and _is_made_of(after[whom.end():] if whom else after, _KIND_WORD_RE)
+    if not _is_one_booking(before[ask.start() if ask.re is _A_BOOKING_RE else ask.end():]) or (
+            _ORDERED_RE.search(before) and _FOR_A_BOOKING_RE.search(before)):      # "me lembra da reunião às 15h"
+        return False
     return _is_made_of(before[:ask.start()].replace("¿", " "), _A_BOOKING_WORD_RE) and (
         _is_made_of(after, _WITH_SOMEBODY_RE, _FOR_WHOM_RE, _KIND_WORD_RE, _A_BOOKING_WORD_RE)
         or (_ORDERED_RE.search(before) is not None and _WHAT_TO_SAY_RE.fullmatch(after) is not None))
