@@ -678,6 +678,31 @@ def test_a_date_taken_back_leaves_one_written_date():
     assert day_is_grounded("2027-03-19", "marca dia 18/3, aliás 19/3", [], readers=READERS)
 
 
+@pytest.mark.parametrize("text,meant", [
+    # the comma after the words that take back, and none before them
+    ("às 19 digo, 8", {"20:00"}), ("às 21 desculpa, às 3", {"03:00", "15:00"}), ("a las 9 perdón, 10", {"10:00", "22:00"}),
+    ("at 21 sorry, 8", {"20:00"}),
+    # a length just before the hour is no end of a range
+    ("marca uma aula de 1h às 15", {"15:00"}), ("marca uma aula de 1h30min às 15", {"15:00"}), ("marca por 2 horas às 9", {"09:00", "21:00"}),
+    ("agenda una clase de 2 horas a las 21", {"21:00"}), ("reserve the room, for 10h at 9:30", {"09:30", "21:30"}),
+    ("marca uma aula de uma hora e meia às 15", {"15:00"}), ("marca de 1h às 3", {"any"}), ("marca de 9h às 11h", {"any"}),
+    # the unit between the hour in words and its minutes, and an hour of two words
+    ("marca dez horas e meia da noite", {"22:30"}), ("agenda doce horas y media de la tarde", {"12:30"}),
+    ("reserve at twenty two thirty", {"22:30"}),
+    # the minutes apart in each member of a list
+    ("marca às 2 15 da tarde, 3 15 da tarde ou 4 15 da tarde", {"any"}),
+])
+def test_what_stands_between_the_words_of_an_hour_does_not_change_it(text, meant):
+    assert _means(text) == meant
+
+
+@pytest.mark.parametrize("text", ["às 15 não às 16", "marca às 16 e não às 15", "a las 3 no a las 4", "reserve at 4 not at 3",
+                                  "agenda trece menos diez de la noche", "reserve at 15 to 5am", "at half 4", "para 8 às 9h"])
+def test_two_readings_of_one_breath_are_not_nothing(text):
+    with pytest.raises((HourNotRead, HourNotWritten)):
+        _differs("open_gate", _call(at="13:13"), text)
+
+
 def test_an_hour_affirmed_before_the_denied_one_is_the_one_asked_for():
     for text in ("marca às 16, às 15 não", "às 16, não às 15", "marca às 16, não marca às 15",
                  "agenda a las 16, a las 15 no", "reserve at 16, not at 15"):
