@@ -3,8 +3,8 @@
 Each class below is a role an hour can have in a message (the one wanted, one the person is busy with, a
 limit, one nobody can read) in the three languages. A class yields every sentence it can write; the
 tests take a seeded sample of each and try a call at every half hour of the day against each sentence.
-Four things may never happen: a call runs with an hour that is not the one wanted, the right one does not
-run, an hour the person denied is not refused, and an hour nobody denied is refused as if they had.
+Three things may never happen: a call runs with an hour that is not the one wanted, the right one does not
+run, and an hour that only the person can settle is refused.
 
 The sentences are invented, and so are the people and the tools.
 """
@@ -189,12 +189,13 @@ JOINTS = {"pt": [", ", ". ", "; ", " então ", " mas "], "es": [", ", ". ", " en
 
 
 def an_hour_that_is_denied(lang: str) -> Iterator[Said]:
-    """ "às 15h tenho médico, marca outro horário". That hour is refused, and no other is because of it."""
-    for (hour, means), busy, another in itertools.product(HOURS[lang], BUSY[lang], ANOTHER[lang]):
+    """ "às 15h tenho médico, marca outro horário". Every hour is asked about, and that one too: a "não" can be of a
+    question that asks for it."""
+    for (hour, _means), busy, another in itertools.product(HOURS[lang], BUSY[lang], ANOTHER[lang]):
         for joint in JOINTS[lang] if another else [""]:
-            yield Said(busy.format(hour) + joint + another, refused=means, rest_is_asked=True)
+            yield Said(busy.format(hour) + joint + another, rest_is_asked=True)
             if another:
-                yield Said(f"{another}, {busy.format(hour)}", refused=means, rest_is_asked=True)
+                yield Said(f"{another}, {busy.format(hour)}", rest_is_asked=True)
 
 
 #: The sides of a limit, and how each is said.
@@ -211,25 +212,17 @@ LIMITS = {"pt": [("15h", 15), ("14", 14), ("16:00", 16), ("3 da tarde", 15), ("d
           "es": [("15h", 15), ("14", 14), ("3 de la tarde", 15), ("diez de la mañana", 10)], "en": [("3pm", 15), ("4 pm", 16), ("10am", 10), ("14:00", 14)]}
 KEEPS = {"after": lambda at, limit: at > (limit, 0), "from": lambda at, limit: at >= (limit, 0),
          "before": lambda at, limit: at < (limit, 0), "until": lambda at, limit: at <= (limit, 0)}
-#: The side the person can when they say the one they cannot.
-OPPOSITE = {"after": "until", "from": "before", "before": "from", "until": "from"}
-
-
-def _within(side: str, limit: int) -> "dict[str, Any]":
-    return {"refused": frozenset(at for at in DAY if not KEEPS[side](at, limit)), "rest_is_asked": True}
 
 
 def an_hour_that_is_a_limit(lang: str) -> Iterator[Said]:
-    """ "marca depois da reunião das 15h". An hour on the wrong side is refused, and the others were not asked for."""
+    """ "marca depois da reunião das 15h". No hour was asked for, and nothing runs on either side of it."""
     asks = {"pt": ["marca {}", "marca amanhã {}", "quero {}", "{}", "só posso {}", "marca uma aula {} por favor"], "es": ["agenda {}", "{}", "quiero {}", "agenda mañana {}"],
             "en": ["reserve {}", "{}", "I want something {}", "reserve tomorrow {}"]}[lang]
     cannot = {"pt": ["não posso {}", "tenho aula {}", "estou ocupado {}, marca pra mim"], "es": ["no puedo {}", "tengo clase {}"],
               "en": ["I can't {}", "I'm busy {}"]}[lang]
-    for (side, how), (hour, limit) in itertools.product(SIDES[lang], LIMITS[lang]):
-        for ask in asks:
-            yield Said(ask.format(how.format(hour)), **_within(side, limit))
-        for no in cannot:
-            yield Said(no.format(how.format(hour)), **_within(OPPOSITE[side], limit))
+    for (_side, how), (hour, _limit) in itertools.product(SIDES[lang], LIMITS[lang]):
+        for form in (*asks, *cannot):
+            yield Said(form.format(how.format(hour)), rest_is_asked=True)
 
 
 def an_hour_beside_another_role(lang: str) -> Iterator[Said]:

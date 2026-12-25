@@ -228,10 +228,8 @@ class HourNotWritten(ClockUnreadable):
     def __init__(self, part: str = "hour_not_written") -> None:
         super().__init__()
         #: Why, from a closed list: ``hour_not_written``, or ``hour_never_said`` when the message says
-        #: when ("sexta", "de manhã") and no number of it can be an hour, ``hour_denied`` when it is an hour
-        #: the person cannot or will not have ("às 15h tenho médico"), ``hour_out_of_limit`` when it is on
-        #: the wrong side of one ("depois das 15h"), ``hour_not_offered`` when the message takes up what the
-        #: assistant offered and it is none of those hours.
+        #: when ("sexta", "de manhã") and no number of it can be an hour, ``hour_not_offered`` when the message
+        #: takes up what the assistant offered and it is none of those hours.
         self.part = part
 
 
@@ -244,9 +242,10 @@ class HourNotRead(ClockUnreadable):
         #: The call's hour as ``HH:MM``.
         self.call_time = call_time
         #: Why, from a closed list: ``two_readings`` when the hour asked for can be read in more than one
-        #: way, ``not_the_one_asked_for`` when the message does not ask for the hour it writes, or asks
+        #: way, ``denied`` when a word of the message is against it ("às 15h tenho médico", "depois das 15h") or may
+        #: be ("não pode ser às 15h?"), ``not_the_one_asked_for`` when the message does not ask for the hour it writes, or asks
         #: for no single one, ``no_hour_asked_for`` when it only says which hours will not do and this is
-        #: not one of them, ``several_offered`` when the message accepts an offer of more than one,
+        #: none that it writes, ``several_offered`` when the message accepts an offer of more than one,
         #: ``an_option`` when it picks one by its place and nobody knows the hours.
         self.reason = reason
 
@@ -1429,14 +1428,10 @@ class _Reading:
             return None
         if self.number is not None:
             return None if time in meant_times(self.number) else HourNotWritten()
-        if time in self.denied:
-            return HourNotWritten("hour_denied")
-        if self.is_out_of_limit(time):
-            return HourNotWritten("hour_out_of_limit")
-        written = _hours_written(self.text)
-        if time[0] in written:
-            return HourNotRead(called, "two_readings" if self.unread else "not_the_one_asked_for")
-        if (self.denied or self.limits) and not self.unread:      # within what they said, and they said no hour
+        if time[0] in _hours_written(self.text):
+            denied = time in self.denied or self.is_out_of_limit(time)
+            return HourNotRead(called, "denied" if denied else "two_readings" if self.unread else "not_the_one_asked_for")
+        if self.denied or self.limits:      # they said which hours will not do, and not which one will
             return HourNotRead(called, "no_hour_asked_for")
         return HourNotWritten("hour_not_written" if self.hours else "hour_never_said")
 
