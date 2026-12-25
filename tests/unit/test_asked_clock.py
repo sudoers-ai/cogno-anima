@@ -123,10 +123,6 @@ def _differs(tool: str, arguments: Any, text: str, **options: Any) -> "Divergenc
     ("ÀS 16H", (16, 0)),
     ("às 23:59", (23, 59)),
     ("às 0h", (0, 0)),
-    ("o almoço das 13h foi longo, agenda às 16", (16, 0)),
-    ("cheguei às 9h. Marca às 10h", (10, 0)),
-    ("às 9 não consigo, marca às 10", (10, 0)),
-    ("marca às 10, se lotar às 12", (10, 0)),
 ])
 def test_the_hour_asked_for(text, asked):
     assert asked_time(text) == asked and asked_hour(text) == asked[0]
@@ -160,7 +156,8 @@ def test_the_hour_asked_for(text, asked):
     # a quantity
     "remarca as 2 aulas", "marca as 3 pessoas",
     # two
-    "marca às 9 e às 10", "marca às 9, marca às 10",
+    "marca às 9 e às 10", "marca às 9, marca às 10", "o almoço das 13h foi longo, agenda às 16", "cheguei às 9h. Marca às 10h",
+    "às 9 não consigo, marca às 10", "marca às 10, se lotar às 12",
     # not a time of day
     "marca às 24h", "marca às 9:75", "marca às 9:60",
 ])
@@ -394,8 +391,7 @@ def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():
     ("marca das 3:30pm às 5pm", None), ("marca 3:30pm e 5pm", None), ("marca 3:30pm-5", None),
     ("marca 14:30hs a 16 horas", None), ("marca das 14:30hs às 16hs", None),
     ("marca das 14hs às 15:30hs", None),
-    # …which another one beside plain minutes never was
-    ("marca às 15:30 a aula das 5pm", (15, 30)),
+    ("marca às 15:30 a aula das 5pm", None),
 ])
 def test_what_is_beside_an_hour_with_minutes_is_told_apart_from_it(text, asked):
     assert asked_time(text) == asked
@@ -557,8 +553,8 @@ def test_the_half_of_the_day_in_the_three_languages(text, meant):
     ("reserve at 10 past 3", {"03:10", "15:10"}),
     # the number is a day, a room or people, and the hour is what it was
     ("marca dia 15 pras 4", {"04:00", "16:00"}), ("marca 18/3 pras 4", {"04:00", "16:00"}),
-    ("reserva às 20 um quarto pra 2", {"20:00"}), ("marca às 20 pra 2 pessoas", {"20:00"}),
-    ("marca às 9 20 de março", {"09:00", "21:00"}), ("marca 3 pras 16", {"16:00"}),
+    ("reserva às 20 um quarto pra 2", {"none"}), ("marca às 20 pra 2 pessoas", {"20:00"}),
+    ("marca às 9 20 de março", {"09:00", "21:00"}), ("marca 3 pras 16", {"none"}),
 ])
 def test_minutes_said_in_words_or_apart_are_never_left_behind(text, meant):
     assert _means(text) == meant
@@ -647,14 +643,14 @@ def test_a_long_number_that_counts_is_no_hour():
     ("agenda a las 3,30 de la tarde", {"15:30"}), ("reserve at 3.30 in the afternoon", {"15:30"}),
     ("3:30 p.m.", {"15:30"}), ("marca a das 15.30", {"15:30"}),
     # the dot that ends the sentence too
-    ("marca às 3 p.m. Tenho aula às 9", {"15:00"}), ("marca às 15.30. Obrigado", {"15:30"}),
+    ("marca às 3 p.m. Tenho aula às 9", {"none"}), ("marca às 15.30. Obrigado", {"15:30"}),
     ("marca às 3 p.m., com a Ombrosa", {"15:00"}),
     ("marca o da tarde às 15", {"15:00"}), ("si a las 15 llueve", {"none"}),
     # a comma or a dot that is not inside the hour
     ("marca às 15, 30 pessoas", {"15:00"}), ("marca às 15, 2 ou 3 pessoas", {"15:00"}),
     ("marca às 15, 18/3 ou 19/3", {"15:00"}), ("marca umas 3 aulas às 15", {"15:00"}),
-    ("às 15 fica complicado, melhor às 16", {"16:00"}), ("marca às 10. 15 pessoas vão", {"10:00", "22:00"}),
-    ("marca às 10 o jantar de 15,30", {"10:00", "22:00"}),
+    ("às 15 fica complicado, melhor às 16", {"none"}), ("marca às 10. 15 pessoas vão", {"10:00", "22:00"}),
+    ("marca às 10 o jantar de 15,30", {"none"}),
 ])
 def test_what_else_a_dot_or_a_comma_does(text, meant):
     assert _means(text) == meant
@@ -668,11 +664,11 @@ def test_what_else_a_dot_or_a_comma_does(text, meant):
 @pytest.mark.parametrize("instead", ["às 16", "só às 16", "melhor às 16", "prefiro às 16h", "quero às 16 então",
                                      "marca às 16", "a las 16", "solo a las 16", "mejor a las 16", "at 16",
                                      "only at 16", "rather at 16 please", "às 4 da tarde", "só às 4 da tarde"])
-def test_the_hour_that_is_denied_is_not_the_one_asked_for(denied, instead):
+def test_an_hour_beside_one_that_is_denied_is_asked_about(denied, instead):
     for stop in (", ", ". ", "; ", " mas ", " pero ", " but "):
-        assert _means(f"{denied}{stop}{instead}") == {"16:00"}
-    assert _means(f"{instead}, {denied}") in ({"16:00"}, {"none"})
-    assert _means(f"{denied}, desculpa, {instead}") == {"16:00"}
+        assert _means(f"{denied}{stop}{instead}") == {"none"}
+    assert _means(f"{instead}, {denied}") == _means(f"{denied}, desculpa, {instead}") == {"none"}
+    assert isinstance(_run(_gate(_Source(), f"{denied}, {instead}"), "open_gate", _call("16:00")), HourToAsk)
 
 
 @pytest.mark.parametrize("said,back,instead", [
@@ -684,24 +680,25 @@ def test_the_hour_that_is_denied_is_not_the_one_asked_for(denied, instead):
     *(("{}at 15{} " + back + " {}", back, at) for at in ("16", "at 16", "4pm", "sixteen") for back in (
         "I mean", "sorry,", "no,", "no wait,", "actually", "make it", "or rather")),
 ])
-def test_the_last_hour_said_takes_the_place_of_the_one_it_takes_back(said, back, instead):
+def test_a_correction_with_two_hours_is_asked_about(said, back, instead):
     for stop in (",", ".") if back.endswith(",") else (",", ".", ""):      # "às 15 não" is a denial
         for ask in ("", "reserva ", "reserve "):
-            assert _means(said.format(ask, stop, instead)) == {"16:00"}
+            assert _means(said.format(ask, stop, instead)) == {"none"}
+            assert isinstance(_run(_gate(_Source(), said.format(ask, stop, instead)), "open_gate", _call("16:00")), HourToAsk)
 
 
 @pytest.mark.parametrize("text,meant", [
-    ("às 15 não, 16", {"16:00"}), ("a las 15 no, 16", {"16:00"}), ("at 15 no, 16", {"16:00"}), ("às 15 não dá, melhor 16", {"16:00"}),
-    ("marca às 15, não, marca às 16", {"16:00"}), ("marca às 15, aliás marca às 16", {"16:00"}), ("às 15, aliás 16h30 com a Ombrosa", {"16:30"}),
-    ("às 15, aliás 16, digo 17", {"17:00"}), ("às 15 e 30, aliás 16", {"16:00"}), ("às 15 ou 16, aliás 17", {"17:00"}),
+    ("às 15 não, 16", {"none"}), ("a las 15 no, 16", {"none"}), ("at 15 no, 16", {"none"}), ("às 15 não dá, melhor 16", {"none"}),
+    ("marca às 15, não, marca às 16", {"none"}), ("marca às 15, aliás marca às 16", {"none"}), ("às 15, aliás 16h30 com a Ombrosa", {"none"}),
+    ("às 15, aliás 16, digo 17", {"none"}), ("às 15 e 30, aliás 16", {"none"}), ("às 15 ou 16, aliás 17", {"none"}),
     ("marca uma aula, melhor às 15", {"15:00"}),
     # near the hour it takes the place of, in the same half of the day or in the next one
-    ("às 3 da tarde, aliás 4", {"16:00"}), ("às 11 da manhã, aliás 1", {"13:00"}), ("at 3pm, I mean 4", {"16:00"}), ("às 15, aliás 3:30", {"15:30"}),
-    ("às 8 da manhã, aliás 2", {"02:00", "14:00"}), ("at 3, I mean 4", {"04:00", "16:00"}), ("às 3 da tarde, aliás 9 da manhã", {"09:00"}),
+    ("às 3 da tarde, aliás 4", {"none"}), ("às 11 da manhã, aliás 1", {"none"}), ("at 3pm, I mean 4", {"none"}), ("às 15, aliás 3:30", {"none"}),
+    ("às 8 da manhã, aliás 2", {"none"}), ("at 3, I mean 4", {"none"}), ("às 3 da tarde, aliás 9 da manhã", {"none"}),
     # nothing that is an hour takes its place
     ("às 15, melhor 16 pessoas", {"15:00"}), ("às 15, não, 16 pessoas", {"15:00"}), ("às 15, melhor sexta", {"15:00"}),
     ("às 15, aliás 16/3", {"15:00"}), ("às 15, aliás 16 de março", {"15:00"}), ("às 15, não?", {"15:00"}), ("às 15, aliás 20 reais", {"15:00"}),
-    ("às 15, melhor às 16 não", {"15:00"}), ("às 16, não às 15", {"16:00"}), ("às 15, desculpa a demora", {"15:00"}),
+    ("às 15, melhor às 16 não", {"none"}), ("às 16, não às 15", {"none"}), ("às 15, desculpa a demora", {"15:00"}),
     # …nor does it take the place of an hour
     ("não, 16", {"none"}), ("marca 3 aulas, não, 4", {"none"}),
 ])
@@ -721,11 +718,11 @@ _H = "{:02d}:00".format
 
 @pytest.mark.parametrize("text,runs,refused,asked", [
     # busy, denied, or the one to avoid
-    ("às 15h tenho médico, marca outro horário", [], [], [15, 16, 9]), ("às 15h tenho médico marca às 17h", [17], [15, 16], []),
-    ("marca às 16h porque às 15h tenho médico", [16], [15, 17], []), ("marca às 16h que às 15h eu tenho médico", [16], [15], []),
+    ("às 15h tenho médico, marca outro horário", [], [], [15, 16, 9]), ("às 15h tenho médico marca às 17h", [], [], [17, 15, 16]),
+    ("marca às 16h porque às 15h tenho médico", [], [], [16, 15, 17]), ("marca às 16h que às 15h eu tenho médico", [], [], [16, 15]),
     ("não posso às 15h nem às 16h", [], [], [15, 16, 17]), ("às 3 tenho médico", [], [], [3, 15, 16]),
-    ("em vez de 15h marca às 16h", [16], [15], []), ("marca às 16h em vez das 15h", [16], [15], []),
-    ("marca qualquer horário menos às 15h", [], [], [15, 16]), ("a las 3 tengo médico, agenda a las 5", [5, 17], [3, 15], []),
+    ("em vez de 15h marca às 16h", [], [], [16, 15]), ("marca às 16h em vez das 15h", [], [], [16, 15]),
+    ("marca qualquer horário menos às 15h", [], [], [15, 16]), ("a las 3 tengo médico, agenda a las 5", [], [], [5, 17, 3, 15]),
     ("at 3pm I have a doctor's appointment, reserve another time", [], [], [15, 16]), ("marca às 15h, tenho médico às 15h", [], [], [15, 16]),
     # a limit, which the call has to respect, and which is not the hour asked for
     ("marca depois da reunião das 15h", [], [], [14, 15, 16]), ("marca depois das 15h", [], [], [15, 9, 16]), ("marca antes das 15h", [], [], [15, 16, 14]),
@@ -733,8 +730,8 @@ _H = "{:02d}:00".format
     ("reserve after my 3pm class", [], [], [15, 9, 16]), ("agenda antes de la reunión de las 15", [], [], [15, 14]), ("marca das 15h em diante", [], [], [14, 15, 16]),
     ("marca depois das 14h e antes das 17h", [], [], [14, 17, 9, 15, 16]), ("marca antes das 15h ou depois das 17h", [], [16], [15, 17]),
     ("não posso antes das 15h", [], [], [14, 15, 16]), ("estou ocupado até as 15h, marca pra mim", [], [], [14, 15, 16]),
-    ("trabalho até às 18h, marca às 19h", [19], [17, 20], []), ("marca às 4, só posso depois das 14h", [16], [4, 15], []),
-    ("marca às 16h antes da aula das 17h", [16], [17, 15], []),
+    ("trabalho até às 18h, marca às 19h", [], [], [19, 17, 20]), ("marca às 4, só posso depois das 14h", [], [], [16, 4, 15]),
+    ("marca às 16h antes da aula das 17h", [], [], [16, 17, 15]),
     # the hour is somebody else's, or it can be of either
     ("às 15h começa a reunião, marca pra mim", [], [16], [15]), ("o ônibus passa às 15h, marca a aula", [], [16], [15]),
     ("marca depois da aula às 15h", [], [16], [15]), ("reserve after lunch at 3pm", [], [16], [15]),
@@ -787,8 +784,8 @@ def test_a_date_taken_back_leaves_one_written_date():
 
 @pytest.mark.parametrize("text,meant", [
     # the comma after the words that take back, and none before them
-    ("às 19 digo, 8", {"20:00"}), ("às 21 desculpa, às 3", {"03:00", "15:00"}), ("a las 9 perdón, 10", {"10:00", "22:00"}),
-    ("at 21 sorry, 8", {"20:00"}),
+    ("às 19 digo, 8", {"none"}), ("às 21 desculpa, às 3", {"none"}), ("a las 9 perdón, 10", {"none"}),
+    ("at 21 sorry, 8", {"none"}),
     # a length just before the hour is no end of a range
     ("marca uma aula de 1h às 15", {"15:00"}), ("marca uma aula de 1h30min às 15", {"15:00"}), ("marca por 2 horas às 9", {"09:00", "21:00"}),
     ("agenda una clase de 2 horas a las 21", {"21:00"}), ("reserve the room, for 10h at 9:30", {"09:30", "21:30"}),
@@ -814,10 +811,10 @@ def test_two_readings_of_one_breath_are_not_nothing(text):
         _differs("open_gate", _call(at="13:13"), text)
 
 
-def test_an_hour_affirmed_before_the_denied_one_is_the_one_asked_for():
+def test_an_hour_affirmed_before_the_denied_one_is_asked_about():
     for text in ("marca às 16, às 15 não", "às 16, não às 15", "marca às 16, não marca às 15",
                  "agenda a las 16, a las 15 no", "reserve at 16, not at 15"):
-        assert _means(text) == {"16:00"}
+        assert _means(text) == {"none"}
 
 
 _HALF, _BOTH = {"20:00"}, {"08:00", "20:00"}

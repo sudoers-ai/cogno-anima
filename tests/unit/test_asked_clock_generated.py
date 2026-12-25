@@ -138,16 +138,16 @@ CORRECTS = {
 
 
 def a_correction(lang: str) -> Iterator[Said]:
-    """ "corrigindo: 16h", alone in its message or after the hour it takes back. The last one is the wanted one."""
+    """ "corrigindo: 16h", alone in its message. With the hour it takes back, or another after it, it is asked about."""
     unit = {"pt": ["16h", "às 16h", "às 4 da tarde", "16:00"], "es": ["16h", "a las 16h", "a las 4 de la tarde"],
             "en": ["4pm", "at 4pm", "at 16:00"]}[lang]
     before = {"pt": ["", "às 15h. ", "marca às 15h, ", "marca 15h amanhã. ", "às 9 e 15. "], "es": ["", "a las 15h. ", "agenda a las 15h, "],
               "en": ["", "at 3pm. ", "reserve at 3pm, "]}[lang]
     for form, hour, first in itertools.product(CORRECTS[lang], unit, before):
         if not (form.endswith("para {}") and hour[0] in "àa"):
-            yield Said(first + form.format(hour), one(16))
+            yield Said(first + form.format(hour), frozenset() if first else one(16))
             for again in CORRECTS[lang][:3]:
-                yield Said(f"{first}{form.format(hour)}, {again.format(hour.replace('16', '17').replace('4', '5'))}", one(17))
+                yield Said(f"{first}{form.format(hour)}, {again.format(hour.replace('16', '17').replace('4', '5'))}")
 
 
 #: What says when and gives no hour.
@@ -226,21 +226,21 @@ def an_hour_that_is_a_limit(lang: str) -> Iterator[Said]:
 
 
 def an_hour_beside_another_role(lang: str) -> Iterator[Said]:
-    """ "às 15h tenho médico, marca às 17h". The hour asked for runs, whatever the other one is for."""
+    """ "às 15h tenho médico, marca às 17h". Two hours, and nothing runs: the one that is wanted is asked about."""
     asked = {"pt": ["marca às 17h", "pode ser às 5 da tarde?", "marca pras 17"], "es": ["agenda a las 17h", "puede ser a las 5 de la tarde?"],
              "en": ["reserve at 5pm", "reserve at 17:00"]}[lang]
     because = {"pt": ["porque {}", "que {}", "já que {}"], "es": ["porque {}"], "en": ["because {}"]}[lang]
-    for ask, busy, (hour, means) in itertools.product(asked, BUSY[lang], HOURS[lang]):
+    for ask, busy, (hour, _means) in itertools.product(asked, BUSY[lang], HOURS[lang]):
         said = busy.format(hour)
         for joint in JOINTS[lang]:
-            yield Said(said + joint + ask, one(17), means)
-        yield Said(f"{ask}, {said}", one(17), means)
+            yield Said(said + joint + ask)
+        yield Said(f"{ask}, {said}")
         for why in because:
             if why != "que {}" or said.startswith("às"):
-                yield Said(f"{ask} {why.format(said)}", one(17), means)
+                yield Said(f"{ask} {why.format(said)}")
     for ask, (side, how), (hour, limit) in itertools.product(asked, SIDES[lang], LIMITS[lang]):
         if KEEPS[side]((17, 0), limit) and not how.endswith(("diante", "later")):
-            yield Said(f"{ask}, {how.format(hour)}", one(17))
+            yield Said(f"{ask}, {how.format(hour)}")
 
 
 #: The ways a booking is asked for that name no scheduling verb of the first ones, or one of another language.
@@ -271,16 +271,15 @@ def an_ordinary_ask(lang: str) -> Iterator[Said]:
 
 
 def an_hour_that_moves(lang: str) -> Iterator[Said]:
-    """ "muda das 15h para as 16h". The first one is the hour it leaves."""
+    """ "muda das 15h para as 16h". Two hours, and nothing runs."""
     forms = {"pt": ["remarca das {} para as {}", "muda a aula das {} pras {}", "passa das {} para as {}", "troca o horário das {} para as {}",
                     "remarca minha aula das {} pra {}", "quero mudar das {} para as {}"],
              "es": ["cambia la clase de las {} para las {}", "cambia la clase de las {} a las {}", "pasa la cita de las {} para las {}", "reprograma la de las {} para las {}"],
              "en": ["move it from {} to {}", "change my {} class to {}", "reschedule from {} to {}", "can you move my {} appointment to {}"]}[lang]
     hours = {"pt": ["15h", "16h", "14:30", "17h"], "es": ["15h", "16h", "14:30", "17h"], "en": ["3pm", "4pm", "2:30pm", "5pm"]}[lang]
-    clock = [(15, 0), (16, 0), (14, 30), (17, 0)]
     for form, (old, new) in itertools.product(forms, itertools.permutations(range(4), 2)):
         for around in ("{}", "{} por favor", "{} amanhã") if lang == "pt" else ("{}",):
-            yield Said(around.format(form.format(hours[old], hours[new])), one(*clock[new]))
+            yield Said(around.format(form.format(hours[old], hours[new])))
 
 
 def an_answer(lang: str) -> Iterator[Said]:

@@ -1224,6 +1224,38 @@ def _is_led(clause: str) -> bool:
     return not _ELSEWHERE_RE.search(clause, hour.end()) and _AFTER_THE_HOUR_RE.match(clause, hour.end()) is not None
 
 
+# ── the plain message ────────────────────────────────────────────────────────────────────────
+#: A number in words that can be an hour. "uma", "um" and "one" are articles more often, and "once" and "dos" are
+#: words of two languages; "mesa para quatro" counts people.
+_A_NUMBER_IN_WORDS_RE = re.compile(
+    rf"(?<![\w-])(?<!para )(?<!pra )(?<!for )(?!(?:uma|una|one|once|dos)\b){_IN_WORDS}(?!(?: [ey] {_IN_WORDS})?{_COUNTED})")
+_NAMED_DAYS_RE = re.compile(
+    rf"\bd[ií]as \d{{1,2}}(?: ?(?:e|y|a|ou|o|,|-) ?\d{{1,2}})*|\d{{1,2}} (?:de|do|del) \d{{1,2}}(?!\d)|\d{{1,2}}(?:st|nd|rd|th)(?: of {_MONTH})?|{_DAY_IN_WORDS}|{_NAMED_DAY}")
+
+
+def _says_one_hour(clauses: "list[str]") -> bool:
+    """Is there exactly one hour in these clauses, however often it is said, and no other number that can be one?"""
+    times: "list[_Time]" = []
+    for clause in clauses:
+        clause = _picked(clause) or clause
+        for m in _HOUR_RE.finditer(clause):
+            found = _time_of(m, clause, denied=True)
+            if found is None:
+                return False
+            times += found
+        rest = _HOUR_RE.sub(lambda m: ";" if m["minute"] or (m["unit"] or "").strip() or _time_of(m, clause) != [] else m[0], clause)
+        rest = _NAMED_DAYS_RE.sub(";", rest)
+        if _numbers_that_can_be_hours(rest) or _A_NUMBER_IN_WORDS_RE.search(rest):
+            return False
+    return bool(times) and bool(frozenset.intersection(*map(meant_times, times)))
+
+
+def _is_plain(text: str) -> bool:
+    """Is the hour of the message one that nothing in it corrects? A message with two hours is asked about, whichever
+    of them it seems to settle on: "corrigindo: era 15h, agora 16h"."""
+    return _says_one_hour(list(_clauses_of(text)))
+
+
 def _ask_clauses(text: str) -> "list[tuple[str, bool]]":
     """The clauses that request a value (:func:`_read_clauses`)."""
     return _read_clauses(text).asks
@@ -1494,6 +1526,8 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     if asked is not None:      # "às 4, só posso depois das 14h" is 16:00; "às 15h", denied elsewhere, is nobody's
         fits = [time for time in meant_times(asked) if time not in reading.denied and not reading.is_out_of_limit(time)]
         asked = _Said(fits[0]) if len(fits) == 1 and len(meant_times(asked)) == 2 else asked if fits else None
+    if asked is not None and not _is_plain(text):
+        asked, unread = None, True
     said = _in_one_writing(text)
     number, choices = None, _times_offered(offered)
     an_option, picked = _the_option(said, choices)

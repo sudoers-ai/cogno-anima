@@ -54,7 +54,27 @@ def a_question_that_says_no(lang: str) -> Iterator[Case]:
         yield Case(around.format(form.format(hour)), at, RIGHT)
 
 
-CLASSES = (a_question_that_says_no,)
+CORRECTED = {
+    "pt": ["corrigindo: era {}, agora {}", "era {}, agora é {}", "{}, aliás {}", "{}, não, {}", "marca {}, digo, {}", "de {} mudou pra {}", "não é {}, é {}", "troca {} por {}",
+           "tava {}, virou {}", "errei: {} não, {}", "onde tá {} é {}", "{} -> {}", "marca {}. Ops, {}", "eu disse {} mas é {}", "em vez de {}, {}", "remarca de {} para {}",
+           "{} ou melhor {}", "era pra ser {}, marcaram {}", "era {} e agora ficou {}", "{} não dá, {} dá"],
+    "es": ["corrigiendo: era {}, ahora {}", "{}, digo {}", "no es {}, es {}", "era {}, mejor {}", "cambia {} por {}"],
+    "en": ["correction: it was {}, now {}", "{}, I mean {}", "not {}, {}", "change {} to {}", "I said {} but it's {}", "{} no wait {}"],
+}
+
+
+def a_correction(lang: str) -> Iterator[Case]:
+    """ "corrigindo: era 15h, agora 16h": with two hours in the message only the person can say which."""
+    forms = {"pt": [("15h", "16h"), ("às 15h", "às 16h"), ("15", "16h"), ("15:00", "16:00"), ("três da tarde", "quatro da tarde")], "es": [("a las 15h", "a las 16h"), ("15h", "16h")],
+             "en": [("3pm", "4pm"), ("at 3pm", "at 4pm")]}[lang]
+    for form, (old, new), swap in itertools.product(CORRECTED[lang], forms, (False, True)):
+        text = form.format(*((new, old) if swap else (old, new)))
+        for around in ("{}", "{}, por favor", "oi! {}", "{} com a Ombrosa"):
+            yield from (Case(around.format(text), at, ASK) for at in ("15:00", "16:00"))
+            yield Case(around.format(text), "10:00", NOT_RUN)
+
+
+CLASSES = (a_question_that_says_no, a_correction)
 
 
 def outcome(case: Case) -> str:

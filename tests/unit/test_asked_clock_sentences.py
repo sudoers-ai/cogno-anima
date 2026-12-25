@@ -36,9 +36,6 @@ ASKED_FOR = [
     ('16:00', 'gostaria de reservar uma mesa para 4 pessoas às 16h'),
     ('16:00', 'mesa pra 2 hoje 16h'),
     ('16:00', 'preciso remarcar minha aula de sexta para as 16h'),
-    ('16:00', 'remarca minha aula das 15h pras 16h de sexta'),
-    ('16:00', 'não consigo às 15h, pode ser às 16h?'),
-    ('16:00', 'às 15h não rola, tem 16h?'),
     ('16:00', 'vou chegar às 16h, pode ser?'),
     ('16:00', 'quero às 16h mesmo'),
     ('16:00', 'então marca às 16h, obrigado!'),
@@ -89,7 +86,6 @@ ASKED_FOR = [
     ('16:00', 'me gustaría una cita a las 4 de la tarde'),
     ('16:00', 'hola, ¿puede ser a las 16?'),
     ('16:00', 'agéndame el viernes a las 16h por favor'),
-    ('16:00', 'a las 15 no puedo, mejor a las 16'),
     ('16:00', 'necesito un turno para el viernes a las 16h'),
     ('16:00', 'para el viernes a las 16h'),
     ('16:00', 'el viernes a las 16h'),
@@ -103,11 +99,9 @@ ASKED_FOR = [
     ('16:00', 'I can do 4pm'),
     ('16:00', "let's go with 4pm"),
     ('16:00', 'I need to reschedule to friday at 4pm'),
-    ('16:00', 'can we make it 4pm instead of 3pm?'),
     ('16:00', 'book a table for 4 at 4pm'),
     ('18:00', 'oii, consegue me encaixar hoje às 18h?'),
     ('18:00', 'bom dia! gostaria de agendar pra minha mãe às 18h'),
-    ('18:00', 'quero trocar meu horário de 17h pra 18h'),
     ('18:00', 'pode deixar às 18h então'),
     ('18:00', '18h fechou'),
     ('18:00', 'ótimo, 18h então'),
@@ -150,11 +144,8 @@ ASKED_FOR = [
     ('10:00', '10h da manhã na quinta, pode?'),
     ('10:00', 'agenda pra mim uma limpeza de pele às 10h'),
     ('10:00', 'preciso de uma consulta urgente amanhã às 10h'),
-    ('10:00', 'esquece às 9h, marca às 10h'),
     ('10:00', 'pensei melhor, às 10h'),
     ('10:00', 'marca às dez'),
-    ('10:00', 'marca às dez da manhã, tenho dentista às 15h'),
-    ('10:00', 'tenho dentista às 15h, então marca às 10h'),
     ('10:00', 'vamos fechar às 10h'),
     ('10:00', 'registra a visita às 10h'),
     ('10:00', 'combina com ele às 10h'),
@@ -441,6 +432,16 @@ NOT_ASKED_FOR = [
 NOT_CERTAIN = [
     ("16:00", "me lembra de pagar o boleto às 16h"), ("16:00", "quero de tarde, umas 16h"), ("10:00", "gostei do horário das 10h"),
     ("09:00", "preciso levar meu cachorro às 9h, tem vaga?"), ("15:00", "marca depois da aula às 15h"),
+    # two hours
+    ("16:00", "remarca minha aula das 15h pras 16h de sexta"),
+    ("16:00", "não consigo às 15h, pode ser às 16h?"),
+    ("16:00", "às 15h não rola, tem 16h?"),
+    ("16:00", "a las 15 no puedo, mejor a las 16"),
+    ("16:00", "can we make it 4pm instead of 3pm?"),
+    ("18:00", "quero trocar meu horário de 17h pra 18h"),
+    ("10:00", "esquece às 9h, marca às 10h"),
+    ("10:00", "marca às dez da manhã, tenho dentista às 15h"),
+    ("10:00", "tenho dentista às 15h, então marca às 10h"),
 ]
 READERS = ClockReaders(mentions=lambda text, today: (), written=lambda text: (), when=lambda value: None)
 
@@ -522,4 +523,4 @@ def test_the_messages_of_one_request_are_read_together():
     earlier, later = "quero uma aula às 16h", "é para a Ombrosa"
     assert _outcome(later, "09:00") == "runs"
     assert (_outcome(f"{earlier}\n{later}", "16:00"), _outcome(f"{earlier}\n{later}", "09:00")) == ("runs", "refused")
-    assert _that_run("quero às 15h\nna verdade às 16h") == {"16:00"}
+    assert (_that_run("quero às 15h\nna verdade às 16h"), _outcome("quero às 15h\nna verdade às 16h", "16:00")) == (set(), "asked")
