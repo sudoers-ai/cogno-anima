@@ -85,6 +85,24 @@
   with the stale columns named. The page used to promise a median of three runs for every number.
   No number moved and no model was run.
 
+### Benchmark (`cognobench/`, not in the wheel)
+
+- **A recorded run says where it came from.** `cognobench/reference.py` lists what a run JSON does
+  not say about its own origin (tree sha, dirty tree, `ruler`, local path, partial run, suite hash,
+  pipeline wiring), and a unit test holds every file of `cognobench/results/` to it. The 39 runs of
+  August 2026, older than the stamp, are enumerated in a list that only shrinks. The stamp no
+  longer records the local directory.
+- **A number without its n and its interval does not come out.** `cognobench/cite.py` is the only
+  way to a table cell and raises under n=3; `report.render_markdown` is built of its cells, and
+  `--json` of one run says `"citable": false`. A unit test holds each result table of
+  `BENCHMARKS.md` to saying how many runs made it, on which suite and when.
+- **`compare.py` refuses a run with no tree stamp** (`--allow-unstamped` reads the old ones), and
+  never joins two wirings of the reference pipeline.
+- **`compare.py --discriminate` says what each dimension can decide**: `floor only`, `can separate`
+  or `sees 3:1`, computed from the test the verdict uses and the noise measured. `--gate
+  <dimension>` exits 1 when it cannot rank two models. This replaces the target of 25
+  discriminators per slot.
+
 ### Fixed
 
 - **A tool that asks by itself runs after a tentative person's yes, through the router as well.**

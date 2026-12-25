@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from cognobench.cite import Uncitable, cite
 from cognobench.types import BenchReport
 
 
@@ -126,6 +127,29 @@ def render(report: BenchReport, show_failures: bool = True) -> str:
 
     lines.append("")
     return "\n".join(lines)
+
+
+def render_markdown(aggregate: dict) -> str:
+    """The repeats of one model as a Markdown table, for a page that publishes numbers.
+
+    `aggregate` is what `types.aggregate_runs` returns, in memory or read back from
+    `--repeat N --json`. Every cell comes from `cite.cite`, so a dimension that is not
+    citable raises `Uncitable` and there is no table: a table with one bare cell in it is
+    read as a table of results."""
+    lines = ["| dimension | model | result |", "|---|---|---|"]
+    for name, slot in aggregate.items():
+        source = slot["source"]
+        if source["partial"]:
+            raise Uncitable(f"{name}: partial run ("
+                            + ", ".join(f"--{option}" for option in source["partial"]) + ")")
+        try:
+            cell = cite(slot["scores"], model=source["model"], suite=source["suite"],
+                        date=source["date"], unstable=slot["unstable_checks"],
+                        local=source["local"])
+        except Uncitable as exc:
+            raise Uncitable(f"{name}: {exc}") from None
+        lines.append(f"| {name} | {source['model']} | {cell} |")
+    return "\n".join(lines) + "\n"
 
 
 def render_aggregate(aggregate: dict) -> str:

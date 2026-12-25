@@ -216,7 +216,8 @@ def test_compare_roundtrip_excludes_calibrate_and_expands_case_errors(tmp_path):
 
     def write(name, model, checks, calibrate=False):
         (tmp_path / name).write_text(_json.dumps({
-            "model": model, "config": {"calibrate": calibrate, "limit": None},
+            "model": model, "config": {"calibrate": calibrate, "limit": None,
+                                       "tree": {"sha": "a" * 40}},
             "suites": {"ner": {"suite_id": "ner-v1", "suite_hash": "abc"}},
             "dimensions": [{"dimension": "ner", "valid": True, "checks": checks}],
         }))

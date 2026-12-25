@@ -53,6 +53,10 @@ ALL_DIMENSIONS = ("noumeno", "ner", "id", "safety", "ego", "superego", "drift",
                   "conversations")
 
 
+# The stages a model can be routed to, one by one (`--<slot>-model`).
+SLOTS = ("noumeno", "ner", "ego", "scope", "judge", "voice")
+
+
 class _FallbackCounter(logging.Handler):
     """Counts the NER's coercion events (plan 0.4a).
 
@@ -300,6 +304,15 @@ def _slug(model: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", model)
 
 
+def _runs_locally(args: argparse.Namespace) -> bool:
+    """Is every model of this run a local one? The factory answers, spec by spec."""
+    if args.stub or args.mutate:
+        return False                             # nothing ran at all
+    specs = [args.model, args.embed_model,
+             *(getattr(args, f"{slot}_model") for slot in SLOTS)]
+    return all(embedder_is_local(spec) for spec in specs if spec)
+
+
 def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index: int,
                     dims: list[str]) -> None:
     """Run metadata (plan 0.1): every persisted run is attributable to an exact
@@ -323,6 +336,9 @@ def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index:
         # pooled under one label and a difference between trees read as a difference
         # between runs. A dirty tree is stamped as dirty rather than refused.
         "tree": bench_tree.identify().as_dict(),
+        # Every backend on this machine, the embedder included: what lets two identical
+        # runs be cited (`cite.py`). A hosted provider never earns that.
+        "local": _runs_locally(args),
     })
     registry = suite_registry.registry()
     for dim, info in registry.items():
@@ -383,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repeat", type=int, default=1, metavar="N",
                         help="Run the whole selection N times and report the stable "
                              "score + noise floor (plan 0.2; N=3 for model screening)")
-    for slot in ("noumeno", "ner", "ego", "scope", "judge", "voice"):
+    for slot in SLOTS:
         parser.add_argument(f"--{slot}-model", metavar="SPEC", default=None,
                             help=f"Model for the {slot} slot only (plan 0.10) — the "
                                  f"other slots stay on --model. A slot sweep varies "
@@ -408,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Hide the per-failure breakdown")
     args = parser.parse_args(argv)
 
-    _user_slots = [s for s in ("noumeno", "ner", "ego", "scope", "judge", "voice")
+    _user_slots = [s for s in SLOTS
                    if getattr(args, f"{s}_model") is not None]
     if _user_slots and (args.stub or args.mutate):
         parser.error("--<slot>-model needs a real run: the stub/mutate base "
@@ -418,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
     dims = [d for d in ALL_DIMENSIONS if d in args.only] if args.only \
         else list(ALL_DIMENSIONS)
 
-    slot_models = {s: v for s in ("noumeno", "ner", "ego", "scope", "judge", "voice")
+    slot_models = {s: v for s in SLOTS
                    if (v := getattr(args, f"{s}_model")) is not None}
 
     from cogno_synapse.errors import SynapseError
@@ -450,7 +466,9 @@ def main(argv: list[str] | None = None) -> int:
                               "aggregate": aggregate},
                              indent=2, ensure_ascii=False))
         else:
-            print(json.dumps(reports[0].to_dict(), indent=2, ensure_ascii=False))
+            # One run is one draw, and a script reading this must not have to know that.
+            print(json.dumps({**reports[0].to_dict(), "citable": False, "why": "n=1"},
+                             indent=2, ensure_ascii=False))
     else:
         for r in reports:
             print(render(r, show_failures=not args.no_failures))

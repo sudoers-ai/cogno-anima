@@ -17,6 +17,15 @@ from __future__ import annotations
 import statistics
 from dataclasses import dataclass, field
 
+# Options that make a run something other than a measurement of the whole suite.
+PARTIAL_OPTIONS = ("stub", "mutate", "calibrate", "limit")
+
+
+def suite_key(dimension: str) -> str:
+    """The key a scored dimension's suite is recorded under: the three `superego_*`
+    dimensions share one case file, and every other dimension has its own."""
+    return "superego" if dimension.startswith("superego_") else dimension
+
 
 @dataclass
 class CheckResult:
@@ -167,16 +176,22 @@ def aggregate_runs(reports: list[BenchReport]) -> dict:
     ``case_error`` key instead of its per-field keys, so its flakiness is
     understated here — compare.py (the decision tool) expands case_error into
     FAIL votes on the sibling runs' keys; this aggregate is the quick look.
+
+    Each dimension also carries what a citation needs (`cite.py`): ``scores``, one
+    ``[correct, total]`` per valid run, and ``source``, the model, suite and date they share.
+    A field the runs do NOT share is ``""``, which `cite` refuses.
     """
     dims: dict[str, dict] = {}
     for report in reports:
         for d in report.dimensions:
             slot = dims.setdefault(d.name, {"correct": [], "invalid_runs": 0,
-                                            "results": {}})
+                                            "results": {}, "scores": [], "reports": []})
             if not d.valid:
                 slot["invalid_runs"] += 1
                 continue
             slot["correct"].append(d.correct_count)
+            slot["scores"].append([d.correct_count, d.total])
+            slot["reports"].append(report)
             for c in d.checks:
                 slot["results"].setdefault(c.key, []).append(c.correct)
 
@@ -207,5 +222,25 @@ def aggregate_runs(reports: list[BenchReport]) -> dict:
             # Conservative floor: never trust a difference smaller than 2 checks
             # even when the repeats happened to agree (n is small).
             "noise_floor": max(len(unstable), 2),
+            "scores": slot["scores"],
+            "source": _source(suite_key(name), slot["reports"]),
         }
     return out
+
+
+def _source(suite: str, reports: "list[BenchReport]") -> dict:
+    """What the valid runs of one dimension agree on, for the cell that cites them."""
+    def agreed(values: list) -> str:
+        return str(values[0]) if values and all(v == values[0] for v in values) else ""
+
+    pins = [r.suites.get(suite) or {} for r in reports]
+    same_cases = agreed([p.get("suite_hash", "") for p in pins])
+    days = sorted({r.timestamp[:10] for r in reports if r.timestamp})
+    return {
+        "model": agreed([r.model for r in reports]),
+        "suite": agreed([p.get("suite_id", "") for p in pins]) if same_cases else "",
+        "date": " to ".join(dict.fromkeys((days[0], days[-1]))) if days else "",
+        "local": bool(reports) and all(r.config.get("local") is True for r in reports),
+        "partial": sorted({name for r in reports for name in PARTIAL_OPTIONS
+                           if r.config.get(name)}),
+    }

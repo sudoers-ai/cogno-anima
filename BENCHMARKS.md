@@ -177,12 +177,20 @@ whole CASES turning over per run. The detector-decided half has not moved:
 ```bash
 python3 cognobench.py --only safety --repeat 3 --out cognobench/results   # median + interval + floor
 python3 -m cognobench.compare cognobench/results --pair A B               # is the gap real?
+python3 -m cognobench.compare cognobench/results --gate ner               # can this dimension rank at all?
 ```
 
 `--repeat` prints `median [min–max]` and the floor; a single run prints a
 `dispersion  n=1 run — NO interval` line in place of an interval it does not
 have. `compare.py` is the instrument for "is A better than B" — never the gap
 between two headline percentages.
+
+**What the tools refuse.** A table cell is written by `cognobench/cite.py`, which raises
+under n=3, on mixed denominators, and with no suite or no date. `compare.py` refuses a run
+that does not say which code tree made it. Every run recorded here so far (August 2026) is
+older than that stamp, so reading them takes `--allow-unstamped`, and the tool then names
+how many there were. They are listed by name in `tests/unit/test_bench_references.py`; a
+new recorded run has to say where it came from.
 
 ## Slot selection — n=3 on the suites of 2026-08-08 (919 checks)
 
@@ -240,8 +248,12 @@ The target was **≥25 discriminators per slot**; no slot meets it, and the best
 arithmetic of `compare.py` says what the thinness costs: with fewer than 6 checks that
 separate two models every verdict is a TIE by construction, and it takes 20 to see a 3-to-1
 split. So of the model slots only `ner` can separate two models at all; the others are a
-qualification floor — they can reject a model, they cannot rank two that pass. Two
-consequences, both load-bearing:
+qualification floor — they can reject a model, they cannot rank two that pass.
+`--discriminate` prints that verdict per dimension (`floor only`, `can separate`,
+`sees 3:1`), and `--gate <dimension>` makes it an exit code. It also asks that the
+discriminators outnumber the largest noise floor among the models: over the runs above,
+`ner` (13 against 4), `conversations` (12 against 7) and `id` (8 against 6) can separate
+two models, and nothing else can. Two consequences, both load-bearing:
 
 - **The voice cannot be chosen here** — 10 checks total, 0 of them discriminating. Its real
   gate is `cogno-host/hostbench/grounding_lang_bench.py` (per-locale: a missed fabrication
