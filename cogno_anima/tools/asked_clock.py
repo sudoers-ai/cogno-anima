@@ -34,8 +34,8 @@ exactly ONE hour, or ONE date; none or two, and there is nothing to compare.
   not at all. "15.30" and "15,30" are hours beside "às", a unit or a word for the half of the day,
   and "p.m." does not end the clause; "marca 15.30" could be a price or a date, and asks for nothing.
   "15h e meia", "às 15 30" and "quinze pras 4" are 15:30 and 3:45; where the minutes can be something
-  else ("às 15 e 30", "às 9 e dez pessoas", "marca 15 pras 4"), nobody could read the hour. A length
-  of time ("uma aula de 1h30min") is not an hour.
+  else ("às 15 e 30", "às 9 e dez pessoas", "marca 15 pras 4"), nobody could read the hour.
+* A length of time is not an hour: "uma aula de 1h", "por 2 horas", "1h30 de duração", "for 2 hours".
 * A date is compared by day and month, and by year only when the message writes one.
 
 The hour is read in Portuguese, Spanish and English. The verbs that mark a booking ask are
@@ -209,13 +209,22 @@ _NUMBER = (rf"(?:{'|'.join(_NUMBERS)})\b(?: (?:[ey] )?(?:cinco|five)\b)?"
            r"(?! [ey] (?:um|dois|tr[êe]s|quatro|seis|sete|oito|nove|un[oa]|dos|cuatro|siete|ocho|nueve)\b)")
 _FRACTION = rf"(?:{'|'.join(_FRACTIONS)})\b(?! (?:hora|d[úu]zia|docena)\b)"
 
+#: What stands before a length of time and never before an hour.
+_SPAN = (r"(?:por|durante|during|dura|dure|(?:dura[cç][ãa]o|duraci[óo]n):?(?: de)?|mais|m[áa]s|cada|every|"
+         r"daqui(?: a)?|dentro de|h[áa]|hace)")
+#: What it is a length OF: "1h de aula", "2h long". An hour is only "of" a day: "15h de amanhã".
+_OF_WHAT_RE = re.compile(
+    r" (?:de (?!hoje\b|amanh|depois\b|prefer|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|"
+    r"hoy\b|ma[ñn]ana|lunes|martes|mi[ée]rcoles|jueves|viernes)[a-zà-ÿ]|long\b)")
+
 #: An hour and all that belongs to it: what stands before it, its minutes, in digits or in words, a
 #: unit, and the half of the day. It is ONE pattern because an hour read without one of them is another hour. "14h 16h" is
 #: two hours and not one with minutes, and "1h 10 da manhã" can be either.
 _HOUR_RE = re.compile(
-    rf"(?:\b(?:(?P<at>{_AT}|hor[áa]rio de)|(?P<of>das|de las)|(?P<length>de)) )?"
+    rf"(?:\b(?:(?P<at>{_AT}|hor[áa]rio de)|(?P<of>das|de las)|(?P<span>{_SPAN})|"
+    r"(?P<length>de|com|con|with|em|en|in|within|for)) )?"
     r"(?<!\w)(?<!\d[:/.,])(?P<hour>\d{1,2})"
-    rf"(?: ?(?::|h(?! (?:[01]\d|2[0-4])(?: ?h| {_PART_OF}))) ?(?P<minute>\d{{2}})(?::\d{{2}})?)?"
+    rf"(?: ?(?P<colon>:|h(?! (?:[01]\d|2[0-4])(?: ?h| {_PART_OF}))) ?(?P<minute>\d{{2}})(?::\d{{2}})?)?"
     r"(?P<unit> ?(?:h(?:oras?|ours?|rs?|s)?|o['’]?clock|m(?:in(?:uto)?s?)?))?"
     r"(?(minute)|(?:"
     rf"(?: [ey])? (?P<number>{_NUMBER})| [ey] (?P<fraction>{_FRACTION})"
@@ -277,7 +286,8 @@ _COUNTED = (
     r"certo|mesmo|beleza|blz|obrigad\w*|valeu|pode|por|para|pra|pro|com|de|da|do|no|na|em|e|ou|"
     r"se|t[áa]|ok|tudo|d[ií]a|sim|à|a|pela|esta|y|o|con|en|el|del|hoy|ma[ñn]ana|gracias|[ap]m|"
     r"o['’]?clock|in|on|for|with|at|and|or|to|this|today|tomorrow|tonight|please|thanks|sharp|"
-    r"segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|menos|"
+    r"segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|menos|uma?|una?|an|the|minha|meu|mi|my|"
+    r"durante|during|porque|que|si|if|because|"
     rf"{'|'.join(_NUMBERS)})\b)[a-zà-ÿ]")
 #: An article before a quantity ("as 2 consultas", "para las 2 personas"), which the hour reader reads
 #: as "às 2". Only without the accent.
@@ -384,14 +394,24 @@ def _minutes_of(m: "re.Match[str]", clause: str) -> Optional[int]:
     return int(minute or 0)
 
 
-def _is_a_length(m: "re.Match[str]") -> bool:
-    """Is this a length of time and not an hour? "1h30min" and "1:30h" are written for both, so one
-    with its unit attached is an hour only when "às" comes before it, a word says its half of the
-    day, or it is too long for a length."""
-    if not (m["minute"] or m["fraction"] or m["number"]) or not m["unit"] or m["unit"][0] == " " or m["half"] or m["part"]:
+def _is_a_length(m: "re.Match[str]", clause: str) -> bool:
+    """Is this a length of time and not an hour? "1h", "1h30min" and "1:30h" are written for both. What
+    stands around it tells: "por 2h", "uma aula de 1h", "1h de aula". So does "às", or a word for the
+    half of the day, that it is an hour. No length here has 13 hours: "de 15h" names the one at 15h."""
+    unit, written = m["unit"] or "", m["minute"] or m["fraction"] or m["number"]
+    if m["half"] or m["part"] or (m["at"] and m["at"] != "as"):
         return False
-    minutes = int(m["hour"]) * 60 + int(m["minute"] or 30)
-    return bool(m["length"]) or (not m["at"] and not m["of"] and 0 < minutes < 6 * 60)
+    if m["span"]:
+        return True
+    minutes = int(m["hour"]) * 60 + (int(m["minute"] or 30) if written else 0)
+    if not (unit or m["colon"] == "h") or minutes >= 13 * 60:
+        return False
+    if _OF_WHAT_RE.match(clause, m.end()):
+        return True
+    if m["length"]:
+        return bool(unit) or m["length"] != "de" or minutes < 6 * 60      # "a aula de 8h30" is an hour's
+    attached = unit and unit[0] != " "
+    return bool(written and attached and not m["at"] and not m["of"] and 0 < minutes < 6 * 60)
 
 
 def _time_of(m: "re.Match[str]", clause: str) -> "Optional[list[_Time]]":
@@ -405,7 +425,7 @@ def _time_of(m: "re.Match[str]", clause: str) -> "Optional[list[_Time]]":
         return []
     if m["minute"] is None and (unit.startswith("m") or (m["of"] and m["half"])):
         return []       # "em 15 min"; and "a aula das 5pm" names a class, not the hour asked for
-    if _is_a_length(m):
+    if _is_a_length(m, clause):
         return []
     hour, minute = int(m["hour"]), _minutes_of(m, clause)
     if beside:

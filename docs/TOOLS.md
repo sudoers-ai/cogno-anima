@@ -80,8 +80,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   without them. Minutes in words or apart are read too (`15h e meia`, `às 15 30`, `quinze pras 4`,
   `a las 4 menos cuarto`, `half past 3`). An hour that contradicts the word beside it or has two
   readings (`3:30 da noite`), or whose minutes can be something else (`às 15 e 30`, `às 9 e dez
-  pessoas`, `marca 15 pras 4`), could not be compared. `1h30min` with no `às` before
-  it is a length of time, and no hour. An hour of 1 to 12 agrees with a call for either half of the
+  pessoas`, `marca 15 pras 4`), could not be compared. A length of time is no hour:
+  `uma aula de 1h`, `por 2 horas`, `1h de duração`, `for 2 hours`, `1h30min` with no `às` before it. An hour of 1 to 12 agrees with a call for either half of the
   day (`às 3:30` with 03:30 and 15:30) unless the message says which (`da tarde`, `de la tarde`, `in
   the afternoon`, `pm`), and then only with that one. The hour is read in Portuguese, Spanish and
   English; the verbs that mark a booking ask are Portuguese, so in the other two a message is compared

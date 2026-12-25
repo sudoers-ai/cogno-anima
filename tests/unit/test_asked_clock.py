@@ -406,6 +406,34 @@ def test_minutes_said_in_words_or_apart_are_never_left_behind(text, meant):
     assert _means(text) == meant
 
 
+@pytest.mark.parametrize("ask,at,sentence", [
+    ("marca", "às", ["uma aula de {}", "por {}", "durante {}", "{} de duração", "uma sessão com {} de duração",
+                     "{} de aula", "daqui a {}", "mais {}", "em {}"]),
+    ("agenda", "a las", ["una clase de {}", "por {}", "durante {}", "{} de duración", "{} de clase", "en {}"]),
+    ("reserve", "at", ["for {}", "a kayak for {}", "a class of {} long", "in {}"]),
+], ids=["pt", "es", "en"])
+@pytest.mark.parametrize("length", ["1h", "2 h", "2 horas", "2 hours", "1h30", "1h30min", "1:30h", "12h", "3h e meia"])
+def test_a_length_of_time_is_not_an_hour(ask, at, sentence, length):
+    for form in sentence:
+        said = form.format(length)
+        assert asked_time(f"{ask} {said}") is None
+        assert _differs("open_gate", _call(at="07:07"), f"{ask} {said}") is None      # nor unreadable
+        assert _means(f"{ask} {at} 15 {said}") == {"15:00"}
+        # Before the hour it can be the first end of a range ("de 1h às 15"): that is not compared.
+        assert asked_time(f"{ask} {said} {at} 15") in (None, (15, 0))
+        assert _means(f"{ask} {said}, {at} 15") == {"15:00"}
+
+
+@pytest.mark.parametrize("text,meant", [
+    ("marca a aula de 15h", {"15:00"}), ("marca a aula de 8h30", {"08:30", "20:30"}), ("marca 15h de amanhã", {"15:00"}),
+    ("marca no horário de 3h", {"03:00", "15:00"}), ("marca 3h de sexta", {"03:00", "15:00"}),
+    ("marca a de 3:30", {"03:30", "15:30"}), ("marca a aula de 3h da tarde", {"15:00"}),
+    ("reserve for 3:30", {"03:30", "15:30"}), ("reserve for 3pm", {"15:00"}), ("marca 3h", {"03:00", "15:00"}),
+])
+def test_what_looks_like_a_length_and_is_an_hour(text, meant):
+    assert _means(text) == meant
+
+
 @pytest.mark.parametrize("ask", ["marca às", "marca as", "marca pras", "às", "agenda a las", "a las",
                                  "reserva para las", "reserve at", "at"])
 @pytest.mark.parametrize("hour,meant", [
