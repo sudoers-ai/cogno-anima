@@ -9,8 +9,8 @@ read in THIS turn") does not beat a seductive memory; this guard makes the disci
 DETERMINISTIC:
 
     a guarded tool call is refused (recoverably) unless its id argument literally
-    appeared in a successful tool result EARLIER IN THE SAME TURN, and was not merely
-    repeated from that call's own arguments.
+    appeared, EARLIER IN THE SAME TURN, in a successful result of the read that tool
+    declares.
 
 The refusal text tells the model to read first, so the recoverable-error contract
 (``ToolResult(ok=False)`` is fed back and the model self-corrects) turns the guard into
@@ -18,12 +18,21 @@ exactly the read→write flow we want, at the cost of one extra cheap read. Deli
 satisfied by ids in the injected context/memories — that is precisely the stale source
 being fenced off.
 
-**An echo is not a read.** A tool that answers with the text it was given ("noted: …", "nothing
-found for …") prints an id because the model wrote it into the call, not because a record has it.
-So a result proves what it printed MINUS what its own call was given (:func:`ids_proven_by`). The
-read a guarded tool declares is the exception: it lists the records themselves, so it counts whole,
-also when it was asked by the id. That puts one duty on a declared read: when it finds nothing it
-fails (``ok=False``) or does not print the id it was asked for.
+**Proof is per tool, never pooled.** Any tool that keeps free text is a way round a pool: the model
+writes a remembered id into a reminder, a note or a draft, lists them, and the listing prints the id
+although its own call never carried it. So a guarded tool that declares its read accepts the ids of
+THAT read's results and no other tool's (:func:`ids_proven_by`). An id CREATED this turn is no
+exception: the answer of the tool that created it is not the read, and the refusal asks for the read.
+
+**A declared read counts whole**, also when it was asked by the id, and that puts two duties on it.
+When it finds nothing it fails (``ok=False``) or does not print the id it was asked for. And it prints
+no text a person or a model wrote: an id inside such text is proven like any other, because nothing
+here can tell the two apart. Do not declare a read that does.
+
+**An echo is not a read.** Where a tool declares no read there is no result to prefer, and one rule is
+left: a tool that answers with the text it was given ("noted: …", "nothing found for …") prints an id
+because the model wrote it into the call, so a result proves what it printed MINUS what its own call
+was given. It does not see the two steps above; only declaring the read does.
 
 **The guarded map is injected, never defaulted here.** Which tools take an id, what that
 argument is called, and which read legitimises it are facts about the CALLER's tool
@@ -44,7 +53,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
 from cogno_anima.types import ToolResult
@@ -83,19 +92,28 @@ def _argument_tokens(value: object) -> "set[str]":
     return tokens
 
 
-def ids_proven_by(tool: str, arguments: object, result: object, *,
+def ids_proven_by(tool: str, arguments: object, result: object, *, for_tool: str,
                   guarded: "Mapping[str, str | tuple[str, str]]") -> "frozenset[str]":
-    """The ids ONE successful result proves: what it printed, minus what its call was given.
+    """The ids ONE successful result of ``tool`` proves for a call to ``for_tool``.
 
-    ``guarded`` is the map :class:`IdProvenanceDispatcher` takes. The read a guarded tool declares
-    there counts whole; any other tool's result proves only the tokens its own arguments did not
-    carry, in any case, since a tool may answer in another case than it was asked in. A bare-string
-    entry declares no read. An id that is new in the result (a record just created, a row a search
-    returned) is proven.
+    ``guarded`` is the map :class:`IdProvenanceDispatcher` takes, and ``for_tool`` the tool that is
+    about to receive the id. When its entry declares a read (the pair), the results of that read
+    prove everything they printed and the results of any other tool prove nothing: not a listing of
+    another family, not the answer of the tool that created the record.
+
+    A bare-string entry, or a tool the map does not have, declares no read. There, any tool's result
+    proves what it printed minus what its own call was given (in any case, since a tool may answer in
+    another case than it was asked in), and a read some OTHER entry declares counts whole. That is
+    the weaker rule: text planted through one tool and listed by another passes it.
+
+    ``for_tool`` has no default on purpose: without it the answer would be the pooled one.
 
     One definition for the two readers of :func:`id_was_read`: call it once per successful result of
     the turn, with the arguments AS THE MODEL WROTE THEM, and pass what it returns as ``reads``.
     """
+    entry = guarded.get(for_tool)
+    if isinstance(entry, tuple) and entry[1] != tool:
+        return frozenset()
     printed = frozenset(_ID_TOKEN.findall(str(result or "")))
     if any(isinstance(entry, tuple) and entry[1] == tool for entry in guarded.values()):
         return printed
@@ -105,7 +123,7 @@ def ids_proven_by(tool: str, arguments: object, result: object, *,
 
 def id_was_read(value: str, reads: "Iterable[str]") -> bool:
     """Did ``value`` appear as a WHOLE TOKEN in any of ``reads`` (what the OK tool results of THIS
-    turn proved, see :func:`ids_proven_by`)? The one predicate the two guards share — :meth:`IdProvenanceDispatcher.execute`
+    turn proved for the tool that takes it, see :func:`ids_proven_by`)? The one predicate the two guards share — :meth:`IdProvenanceDispatcher.execute`
     at call time, and a host-side retention guard when it decides whether to ARM
     a held call — so the two cannot disagree about what counts as "read this turn". One definition
     per rule (this repo's standing lesson; the same reason ``committed_this_turn`` is one
@@ -131,13 +149,21 @@ def id_was_read(value: str, reads: "Iterable[str]") -> bool:
     return False
 
 
-class IdProvenanceDispatcher:
-    """Refuse a guarded write whose id was not returned by a read earlier this turn.
+def _well_formed(entry: object) -> bool:
+    """An id argument's name, alone or paired with the name of the read that legitimises it."""
+    names = entry if isinstance(entry, tuple) and len(entry) == 2 else (entry,)
+    return all(isinstance(name, str) and name.strip() for name in names)
 
-    ``guarded`` maps ``tool name → (id argument, the READ that legitimises it)``. A bare
-    string is accepted for the id argument alone; the read tool then has to be supplied by
-    the caller in tuple form, so a map written as ``{"cancel_x": "x_id"}`` keeps working
-    against a caller that never needed the hint.
+
+class IdProvenanceDispatcher:
+    """Refuse a guarded write whose id was not returned by its read earlier this turn.
+
+    ``guarded`` maps ``tool name → (id argument, the READ that legitimises it)``; the ids that
+    read returned are the only ones the tool accepts. A bare string is accepted for the id
+    argument alone, so a map written as ``{"cancel_x": "x_id"}`` keeps working against a caller
+    that never needed the hint; it declares no read and gets the weaker rule of
+    :func:`ids_proven_by`, whatever the hint says. Any other shape is a ``ValueError`` here,
+    once, instead of an error inside the turn's tool calls.
     """
 
     #: What a bare-string entry means when the caller named no read tool. Deliberately
@@ -147,22 +173,40 @@ class IdProvenanceDispatcher:
 
     def __init__(self, inner: Any, *,
                  guarded: "Mapping[str, str | tuple[str, str]]") -> None:
+        declared = dict(guarded)
+        for tool, entry in declared.items():
+            if not _well_formed(entry):
+                raise ValueError(
+                    f"guarded[{tool!r}] must be the name of the id argument, or the pair "
+                    f"(id argument, read tool); got {entry!r}")
         self._inner = inner
         self._guarded: dict[str, tuple[str, str]] = {
             k: (v if isinstance(v, tuple) else (v, self.DEFAULT_READ_HINT))
-            for k, v in dict(guarded).items()}
-        self._seen: list[str] = []          # ids proven by ok results, THIS turn only
+            for k, v in declared.items()}
+        self._no_read = frozenset(k for k, v in declared.items() if not isinstance(v, tuple))
+        # The ok results of THIS turn, by the tool that gave them: (what it was given, what it said).
+        self._seen: dict[str, list[tuple[set[str], str]]] = {}
         self.refusals = 0                   # observability: refusals absorbed this turn
 
     def tools_schema(self) -> list[dict]:
         return self._inner.tools_schema()
+
+    def _proven_for(self, name: str) -> Iterator[str]:
+        """The ids this turn's results prove for a call to ``name``."""
+        # A bare string became a pair with the HINT, which is wording and not a declaration: it is
+        # asked for as a tool the map does not have.
+        for_tool = "" if name in self._no_read else name
+        for source, answers in self._seen.items():
+            for given, said in answers:
+                yield from ids_proven_by(source, given, said, for_tool=for_tool,
+                                         guarded=self._guarded)
 
     async def execute(self, name: str, arguments: dict) -> ToolResult:
         entry = self._guarded.get(name)
         if entry:
             arg, read_tool = entry
             wanted = str(arguments.get(arg, "") or "").strip()
-            if wanted and not id_was_read(wanted, self._seen):
+            if wanted and not id_was_read(wanted, self._proven_for(name)):
                 self.refusals += 1
                 # The argument's NAME (the caller's catalogue) and the id's LENGTH — the id
                 # itself is a value the model wrote into a call.
@@ -175,7 +219,7 @@ class IdProvenanceDispatcher:
         given = _argument_tokens(arguments)      # before the call: a source may change them
         result = await self._inner.execute(name, arguments)
         if result.ok and result.output:
-            self._seen.extend(ids_proven_by(name, given, result.output, guarded=self._guarded))
+            self._seen.setdefault(name, []).append((given, result.output))
         return result
 
     # ── ToolPolicyDispatcher passthrough (the EGO gates keep working) ─────────────────

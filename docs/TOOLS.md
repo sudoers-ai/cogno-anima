@@ -42,39 +42,55 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   one on record**: when the same call asks again, what its earlier ask named is dropped first, so a
   second ask that names nothing (or more than `MAX_CONFIRM_ARGS`) leaves nothing to replay.
 - **`IdProvenanceDispatcher`** (`tools/id_provenance.py`) — refuses (recoverably) a guarded write
-  whose id did not appear in a successful read EARLIER IN THE SAME TURN, so a stale id recalled from
-  an old session's memories cannot reach a write. `guarded` (`tool → (id argument, the READ that
-  legitimises it)`) is INJECTED with no default: which tools carry ids, and which read names them, is
-  the caller's catalog — and the read tool is part of the REFUSAL, so naming one the persona does not
-  have turns a self-correction into a loop. Build a fresh instance per turn. The match is by WHOLE
-  TOKEN, not substring: a forged `12345` that sits INSIDE a longer printed value (a phone, a date,
-  another id) is not legitimised, while a real id (`ap-7f3a2c`, a 16-hex reminder id, `dr_silva`)
-  matches as itself.
-- **An echo is not a read: `ids_proven_by(tool, arguments, result, *, guarded)`**
-  (`tools/id_provenance.py`) — the ids ONE successful result proves. A result proves what it printed
-  minus what its own call was given (keys and values, at any depth, in any case), so a write or a
-  search that answers with the text it received proves nothing about a record:
+  whose id did not appear in a successful result of its read EARLIER IN THE SAME TURN, so a stale id
+  recalled from an old session's memories cannot reach a write. `guarded` (`tool → (id argument, the
+  READ that legitimises it)`) is INJECTED with no default: which tools carry ids, and which read names
+  them, is the caller's catalog — and the read tool is part of the REFUSAL, so naming one the persona
+  does not have turns a self-correction into a loop. Build a fresh instance per turn. The match is by
+  WHOLE TOKEN, not substring: a forged `12345` that sits INSIDE a longer printed value (a phone, a
+  date, another id) is not legitimised, while a real id (`ap-7f3a2c`, a 16-hex reminder id,
+  `dr_silva`) matches as itself.
+- **Proof of an id is per tool: `ids_proven_by(tool, arguments, result, *, for_tool, guarded)`**
+  (`tools/id_provenance.py`) — the ids ONE successful result of `tool` proves for a call to
+  `for_tool`, the tool about to receive the id. A guarded tool that declares its read accepts the ids
+  of THAT read's results and of no other tool's. The dispatcher keeps the turn's results by the tool
+  that gave them and never pools them: with a pool, a model that writes a remembered id into a
+  reminder, a note or a draft and lists it back has "read" the id for any guarded tool, although no
+  call of its own echoed it.
 
-  | Where the id comes from | Accepted |
-  | --- | --- |
-  | Memory, an old conversation, the injected context, an invention | no |
-  | The person typed it and nothing was read | no: the refusal asks for the read |
-  | The declared read listed it, or was asked by it | yes |
-  | Any other tool printed it and its own call did not carry it (a new record, a row found) | yes |
-  | Any other tool printed it and its own call carried it, nested or not | no |
-  | The declared read listed it, and a later call echoed it | yes |
-  | A failed result, a result of another turn | no |
+  | Where the id comes from | Accepted, read declared | Accepted, bare string |
+  | --- | --- | --- |
+  | Memory, an old conversation, the injected context, an invention | no | no |
+  | The person typed it and nothing was read | no: the refusal asks for the read | no |
+  | The tool's declared read listed it, or was asked by it | yes | — |
+  | Any other tool printed it and its own call carried it, nested or not (an echo) | no | no |
+  | Written as free text through one tool and listed back by another | no | yes |
+  | The read ANOTHER tool declares listed it | no | yes |
+  | Any other tool printed it and its own call did not carry it (a row found) | no | yes |
+  | Created this turn | no: refused, asks for the read | yes |
+  | The declared read listed it, and a later call echoed it | yes | yes |
+  | A failed result, a result of another turn | no | no |
 
-  The declared read counts whole, which puts one duty on it: when it finds nothing it fails
-  (`ok=False`) or does not print the id it was asked for. A bare-string entry declares no read, so
-  under it every result is taken minus its arguments. A new id equal to a token of its own call's
-  arguments costs one read more; the refusal is recoverable.
+  **A bare string declares no read**, also when a subclass names a tool in `DEFAULT_READ_HINT`. It
+  gets the weaker rule: a result proves what it printed minus what its own call was given (keys and
+  values, at any depth, in any case), and a read some other entry declares (or the hint names) counts
+  whole. That stops an echo and nothing more, so declare the read. `for_tool` has no default, because
+  the answer without it is the pooled one.
+
+  **The limit: a declared read counts whole, free text included.** An id inside a text the read
+  prints is proven for the tools that declare that read, like any id it lists. So a host must not
+  declare a read that returns text a person or a model wrote. The other duty of a declared read: when
+  it finds nothing it fails (`ok=False`) or does not print the id it was asked for.
+
+  The declaration is checked when the dispatcher is built: an entry is the argument's name or the pair
+  `(id argument, read)`, each a non-blank string, and anything else raises `ValueError`.
 - **`id_was_read(value, reads)`** (`tools/id_provenance.py`) — the pure predicate the guard above
   uses, exported so a SECOND reader shares the one definition: a host deciding whether to ARM a held
   (gate-B) call on the next turn asks the SAME question — did this id appear as a whole token in a
   read THIS turn? — rather than re-deriving it and drifting. One definition per rule, the reason
   `committed_this_turn` is one function too. `reads` is what `ids_proven_by` returned for each
-  successful call of the turn, with the arguments as the model wrote them.
+  successful call of the turn, with `for_tool` naming the held call's tool and the arguments as the
+  model wrote them.
 - **`IdempotentDispatcher` + `IdempotencyStore`/`InMemoryIdempotencyStore`/`idempotency_key`**
   (`tools/idempotency.py`) — the same effect never goes out twice without saying so. Before a
   DECLARED call runs, the digest of `(scope, tool, normalised arguments)` is CLAIMED atomically in a
