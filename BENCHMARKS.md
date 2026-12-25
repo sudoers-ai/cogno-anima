@@ -12,17 +12,41 @@ model-dependent quality on top of those guarantees.
 > deliver it.** Local Ollama does (measured: qwen3:8b, zero unstable checks over
 > three full sweeps). A hosted provider does not, and cannot be made to — batching,
 > non-deterministic kernels and silent model updates all sit between the request
-> and the sample. So **every number here is a median of n=3 with its interval and
-> its n beside it**, and a single run is reported as a single draw. This is not a
-> caution, it is a measurement: see
+> and the sample. So **a number is citable only with its n, its interval, its suite
+> and its date**: see
 > [Reading a number from this bench](#reading-a-number-from-this-bench).
+> **Not every table on this page meets that rule.** *Noise floor*, *Reading a
+> number* and *Slot selection* carry n=3 and a floor or an interval (one row is
+> n=2 and says so). The *Scoreboard*, the *Cloud column* and the *NER slot* table
+> are SINGLE runs, from June to August 2026, and most of their suites have changed
+> since: read them as history, not as a ranking.
 
-> Reproduce any cell: `python3 cognobench.py --only <dimension> --model <model>`
+> Run the same measurement today:
+> `python3 cognobench.py --only <dimension> --model <model> --repeat 3`. It runs
+> TODAY's suites (pinned in `cognobench/suite_hashes.json`), so it does not
+> reproduce an older cell.
 >
 > Picking a model for ONE stage? See **[Choosing a model per slot](#choosing-a-model-per-slot)** —
 > production routes each stage independently, and the best model differs by slot.
 
-## Scoreboard — quality by cognitive function × local model
+## Scoreboard — quality by cognitive function × local model (single runs, June–July 2026)
+
+**Every cell is ONE run (n=1), with no interval, on the suite of its day.** A gap
+between two cells is not a ranking. No cell was run on the library of today, and
+the cells marked **stale** are on a suite that no longer exists:
+
+| column | runs dated | suite of the cells | suite today |
+|---|---|---|---|
+| EGO | 2026-06-22 (`qwen3.5:8b`, `phi3:mini`: 2026-07-10) | 21 cases, 64 checks | `ego-v3`: 36 cases, 121 checks — **stale** |
+| SUPEREGO ³ | 2026-07-12 | 29 cases, 58 checks | `superego-v1`: the same case data |
+| SUPEREGO ⁴ | 2026-06-22 (`qwen3.5:8b`, `phi3:mini`: 2026-07-10) | 21 cases, 42 checks | `superego-v1`: 29 cases, 58 checks — **stale** |
+| ID | 2026-06-15 (`qwen3.5:4b`: 2026-06-18, `qwen3.5:8b`: 2026-07-10) | 14 cases, 104 checks | `id-v1`: the same case data |
+| Conversations | 2026-06-16 to 2026-06-18 | 13 sessions, 137–151 checks | `conversations-v2`: 20 sessions, 394 checks — **stale** |
+| BOOKKEEPER | 2026-07-10 | 16 cases, no suite version | the same file (`python3 -m cognobench.bookkeeper_cases <model>`) |
+
+The newest recorded runs of `qwen3:8b` on today's case data for these columns
+(2026-08-08, n=2, identical): EGO 118/121 · SUPEREGO 58/58 · ID 103/104 ·
+Conversations 384/394.
 
 | Model (local, free) | EGO — tool selection | SUPEREGO — scope·judge·voice | ID — routing & goal continuity | Conversations — multi-turn e2e | BOOKKEEPER — financial tools |
 |---|---|---|---|---|---|
@@ -44,7 +68,8 @@ checks but **falsely APPROVES 3** of the new fabrication cases — the dangerous
 direction, and exactly the surface the host's deterministic grounding backstops
 cover. Route the JUDGE slot to `qwen3:8b` (per-stage routing) even when mistral
 drives NOUMENO/NER.
-⁴ 42-check suite (predates the clause pairs) — re-run pending.
+⁴ 42-check suite (predates the clause pairs); no run of these four models is
+recorded on the 58-check one.
 
 ## Noise floor (n=3) — the Fase-0 gate baselines
 
@@ -159,12 +184,17 @@ python3 -m cognobench.compare cognobench/results --pair A B               # is t
 have. `compare.py` is the instrument for "is A better than B" — never the gap
 between two headline percentages.
 
-## Slot selection — n=3 on the CURRENT suite (2026-08-08)
+## Slot selection — n=3 on the suites of 2026-08-08 (919 checks)
 
 The Fase-0 gate table above is on the **v1 pins (637 checks)**. Fase 2 took the EGO from 21
-to 36 cases and Fase 3 added five long sessions, so the denominator is now **919** and
-`compare.py` refuses to join the two (that guard is why these runs exist at all: every prior
-cloud sweep describes a suite that no longer exists).
+to 36 cases and Fase 3 added five long sessions, so the denominator of these runs is **919**
+and `compare.py` refuses to join the two (that guard is why these runs exist at all: every
+prior cloud sweep describes a suite that no longer exists).
+
+Since then `ner` moved to `ner-v2` and `safety` to `safety-v3` (2026-09-08; `safety` went from
+44 to 328 checks): a full run of these eight suites is 1,203 checks, and the totals below do
+not compare with it. The case data of the other six suites is unchanged; the library they
+measure is not.
 
 Three models, `--repeat 3 --out cognobench/results`. `gpt-5-*` deliberately excluded: measured
 reasoning tax (gpt-5-nano emits MORE output than input, ~3× wall-clock, and its trailing-text
@@ -206,8 +236,12 @@ separates them, a *guard* is one everybody passes, a *suspect* is one everybody 
 | *(id — not a model slot)* | 8 | 96 | 0 |
 | *(conversations — e2e, moves every slot)* | 12 | 377 | 5 |
 
-The plan's gate asks for **≥25 discriminators per slot**; the best is 13. Two consequences,
-both load-bearing:
+The target was **≥25 discriminators per slot**; no slot meets it, and the best is 13. The
+arithmetic of `compare.py` says what the thinness costs: with fewer than 6 checks that
+separate two models every verdict is a TIE by construction, and it takes 20 to see a 3-to-1
+split. So of the model slots only `ner` can separate two models at all; the others are a
+qualification floor — they can reject a model, they cannot rank two that pass. Two
+consequences, both load-bearing:
 
 - **The voice cannot be chosen here** — 10 checks total, 0 of them discriminating. Its real
   gate is `cogno-host/hostbench/grounding_lang_bench.py` (per-locale: a missed fabrication
@@ -222,7 +256,12 @@ both load-bearing:
 clean — gpt-4o-mini 3/3, gpt-4.1-nano 0/3, qwen3:8b 0/3, zero noise. A whole slot decided by
 one check is exactly what the coverage gate exists to prevent, even when the check is right.
 
-## Cloud column (same suites, `--model provider:model`)
+## Cloud column (`--model provider:model`) — single runs, 2026-07-12
+
+**One run per model (n=1), on the suites of that day** (EGO 64 checks, SUPEREGO 42, ID 104,
+Conversations up to 176), and no interval. EGO, SUPEREGO and Conversations have grown since,
+so those cells are history. The cloud numbers with n=3 are in *Noise floor* and *Slot
+selection*, above.
 
 Same harness, cloud backends via `cogno-synapse` (`python3 cognobench.py --model
 openai:gpt-4o-mini`): the EGO runs **native function calling** here (the
@@ -248,9 +287,10 @@ percentages hold on what ran; a post-fix re-run lifts the denominators.
 **Reasoning tax, measured:** gpt-5-nano emitted MORE output than input (571k out
 vs 515k in — reasoning tokens) and took ~3× gpt-4o-mini's wall-clock for the
 same suites; gpt-5-mini 340k out. The token footer is exactly the meter that
-makes this visible per sweep. Every cloud model keeps the EGO invariants at
-100% on the native-FC path — same story as the local column: the deterministic
-runtime carries tool selection; the judge is where models differ.
+makes this visible per sweep. On the 21-case EGO suite of these runs all three
+scored 100% on the native-FC path; on `ego-v3`, today's suite, `gpt-4o-mini` and
+`gpt-4.1-nano` score 120/121 (2026-08-08, n=3, the same check missed every time).
+The deterministic runtime carries tool selection; the judge is where models differ.
 
 Full per-case analyses: [`cognobench/EGO_BENCH_RESULTS.md`](cognobench/EGO_BENCH_RESULTS.md) ·
 [`SUPEREGO_BENCH_RESULTS.md`](cognobench/SUPEREGO_BENCH_RESULTS.md) ·
@@ -283,7 +323,7 @@ Sweeping the
 FULL suite per model is usually *cheaper* than dimension-by-dimension, because
 cost is dominated by input tokens and each separate invocation re-sends them.
 
-### NER slot — measured 2026-08-04, `--only ner` (127 checks)
+### NER slot — single runs, 2026-08-04, `--only ner` (127 checks; `ner-v2`, today's suite, has 125)
 
 | model | score | PII miss? | $/sweep | ~$/1k turns¹ |
 |---|---|---|---|---|
@@ -319,8 +359,9 @@ question. Effective 96.9%.
 The point of sweeping small local models is mapping their **failure shapes**,
 not crowning a winner:
 
-- **Tool selection is NOT the bottleneck.** Every model from 4B up scores 100%
-  on EGO tool selection — even `phi3:mini` (3.8B) hits 98.4% — because the
+- **Tool selection is NOT the bottleneck.** In the single runs of the 21-case suite
+  every model from 4B up scored 100% on EGO tool selection — even `phi3:mini`
+  (3.8B) hit 98.4% — because the
   deterministic runtime (closed vocabularies, duplicate-call detection,
   capability gates) does the heavy lifting; the model only has to pick the
   right tool. When `phi3:mini` *does* degrade, the shape is instructive: it
@@ -396,5 +437,5 @@ Local models above cost **R$ 0 upstream** — tokens are still counted per stage
 (`StageMetrics`) and folded into `PipelineContext.total_tokens`, so a host can
 meter them against a plan allowance with
 [`cogno-meter`](https://github.com/sudoers-ai/cogno-meter). Cloud-model sweeps
-(same suites via `cogno-synapse` cloud backends) are the natural next column —
-they need API keys and are run per-provider.
+(via `cogno-synapse` cloud backends) need API keys and are run per provider; what
+one cost is in *Slot selection* and *Cloud column*, above.

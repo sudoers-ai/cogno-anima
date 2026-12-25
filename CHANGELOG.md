@@ -33,6 +33,13 @@
 - **The guard's searches for the end of a tag or a call are linear.** The cost grew with the square of
   the length on a text that opens many and closes none. What is escaped does not change.
 
+### Documentation
+
+- **`BENCHMARKS.md` says which numbers are citable.** The Scoreboard, the Cloud column and the
+  NER slot table are labelled as what they are — single runs, dated, on the suite of their day,
+  with the stale columns named. The page used to promise a median of three runs for every number.
+  No number moved and no model was run.
+
 ### Fixed
 
 - **A call that only proposes a write is not counted as a write.** A tool may run, commit nothing and

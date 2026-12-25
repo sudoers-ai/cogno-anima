@@ -24,8 +24,8 @@ is the body that carries it.
 canonical English, the ID routes, the EGO calls real scheduling tools (and
 self-corrects around a weekend), the judge approves, the voice replies in the
 persona. Run it yourself in ~15 minutes — see
-[Try it](#try-it--a-complete-agent-in-15-minutes) · quality numbers in
-[BENCHMARKS.md](BENCHMARKS.md).*
+[Try it](#try-it--a-complete-agent-in-15-minutes) · what was measured, and which
+numbers are history, in [BENCHMARKS.md](BENCHMARKS.md).*
 
 ```
 NOUMENO  →  NER  →  ID  →  EGO  →  SUPEREGO        (+ Drift, woven through)
@@ -187,8 +187,9 @@ Dimensions: `noumeno · ner · id · safety · ego · superego · drift · conve
 invariants are enforced; model-dependent "soft" checks are recalibratable with
 `--calibrate`. The benchmark is **not** shipped in the wheel.
 
-**Consolidated scoreboard — quality per cognitive function × model, and where
-small models break: [BENCHMARKS.md](BENCHMARKS.md).**
+**What was measured per cognitive function × model — on which suite, with how many
+runs, and which tables are history — and where small models break:
+[BENCHMARKS.md](BENCHMARKS.md).**
 
 ## Documentation
 
@@ -224,8 +225,9 @@ Every `.md` of this repository, by what it is for.
   [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) (the integration suites, the bench defaults, the
   version).
 - [`LOGGING.md`](LOGGING.md) — every log event the library emits, the class of every value a line carries, and what is never logged.
-- [`BENCHMARKS.md`](BENCHMARKS.md) — the consolidated scoreboard, and how to read a number from
-  this bench. Per-dimension result notes, each one run and dated, live beside the bench:
+- [`BENCHMARKS.md`](BENCHMARKS.md) — the measured tables (which carry n=3 and which are single
+  runs), and how to read a number from this bench. Per-dimension result notes, each one run and
+  dated, live beside the bench:
   [`NER`](cognobench/NER_BENCH_RESULTS.md), [`ID`](cognobench/ID_BENCH_RESULTS.md),
   [`EGO`](cognobench/EGO_BENCH_RESULTS.md), [`SUPEREGO`](cognobench/SUPEREGO_BENCH_RESULTS.md),
   [`conversations`](cognobench/CONVERSATION_BENCH_RESULTS.md) and
