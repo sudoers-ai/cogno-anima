@@ -108,6 +108,10 @@
   `BENCHMARKS.md` to saying how many runs made it, on which suite and when.
 - **`compare.py` refuses a run with no tree stamp** (`--allow-unstamped` reads the old ones), and
   never joins two wirings of the reference pipeline.
+- **A citation and a comparison need the same clean tree on every side.** Runs of two trees, or of a
+  dirty one, make no table cell; `compare.py` prints them marked NOT CITABLE, and `--gate` exits 2.
+  The runner reads the tree once, before the first run, so that a record written inside it does not
+  make the next `--repeat` dirty.
 - **`compare.py --discriminate` says what each dimension can decide**: `floor only`, `can separate`
   or `sees 3:1`, computed from the test the verdict uses and the noise measured. `--gate
   <dimension>` exits 1 when it cannot rank two models, and 2 when that could not be evaluated: a

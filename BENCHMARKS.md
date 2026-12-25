@@ -178,9 +178,9 @@ whole CASES turning over per run. The detector-decided half has not moved:
 **The commands.**
 
 ```bash
-python3 cognobench.py --only safety --repeat 3 --out cognobench/results   # median + interval + floor
-python3 -m cognobench.compare cognobench/results --pair A B               # is the gap real?
-python3 -m cognobench.compare cognobench/results --gate ner               # can this dimension rank at all?
+python3 cognobench.py --only safety --repeat 3 --out ../bench-runs   # median + interval + floor
+python3 -m cognobench.compare ../bench-runs --pair A B               # is the gap real?
+python3 -m cognobench.compare ../bench-runs --gate ner               # can this dimension rank at all?
 ```
 
 `--repeat` prints `median [min–max]` and the floor; a single run prints a
@@ -210,7 +210,11 @@ score moves has not been measured, and it can go either way. No recorded result 
 
 **What the tools refuse.** A table cell is written by `cognobench/cite.py`, which raises
 under n=3, on mixed denominators, and with no suite or no date. `compare.py` refuses a run
-that does not say which code tree made it. Every run recorded here so far (August 2026) is
+that does not say which code tree made it. **Both sides of a comparison, and every run behind a
+cell, come from one clean tree**: otherwise there is no cell, the comparison is printed with
+NOT CITABLE beside it, and `--gate` exits 2 also with the `--allow-*` options. So commit first,
+and measure every model before committing any result: `--out` goes outside the tree, because a
+new file in it makes the next command's tree dirty. Every run recorded here so far (August 2026) is
 older than that stamp, so reading them takes `--allow-unstamped`, and the tool then names
 how many there were. They are listed by name in `tests/unit/test_bench_references.py`; a
 new recorded run has to say where it came from.

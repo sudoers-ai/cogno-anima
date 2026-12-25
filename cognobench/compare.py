@@ -35,6 +35,9 @@ Join hygiene (each rule earned by a measured incident):
 * A run with NO stamp is refused too. It says nothing about the code that made it, so
   no comparison may claim anything about it. Every artifact older than the stamp has
   none; ``--allow-unstamped`` reads them, and the report names how many there were.
+* Two MODELS are compared on one clean tree (``tree.one_clean_tree``). When they are not, the
+  table is still printed, each dimension it touches is marked NOT CITABLE, and ``--gate`` exits
+  2: the overrides above are for looking, and they never open a gate.
 * The dimensions that run the whole reference pipeline (``reference.WIRED_DIMENSIONS``)
   also carry how it was wired (``config["wiring"]``). Two wirings hand the models different
   prompts over the same cases, so they never join — the suite hash cannot see it.
@@ -56,6 +59,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from cognobench.reference import WIRED_DIMENSIONS, wiring_of
+from cognobench.tree import one_clean_tree
 from cognobench.types import suite_key
 
 
@@ -175,7 +179,7 @@ def _pin(run: dict, dimension: str) -> tuple | None:
 
 def _index(runs: list[dict], allow_tree_drift: bool = False,
            allow_unstamped: bool = False) -> dict[str, dict]:
-    """label → {suites: {dim: pin}, dims: {dim: {key: [votes]}}}.
+    """label → {suites: {dim: pin}, trees: {dim: [stamps]}, dims: {dim: {key: [votes]}}}.
 
     Collected per run first so a case_error can be expanded into FAIL votes for
     every key that case produced in the model's OTHER runs."""
@@ -192,7 +196,8 @@ def _index(runs: list[dict], allow_tree_drift: bool = False,
         label_runs = _filter_tree_drift(label, label_runs, allow_tree_drift)
         if not label_runs:
             continue
-        slot = {"suites": {}, "dims": defaultdict(lambda: defaultdict(list))}
+        slot = {"suites": {}, "trees": defaultdict(list),
+                "dims": defaultdict(lambda: defaultdict(list))}
         parsed: list[tuple[dict, dict, dict]] = []   # (dim→{key: bool}, dim→errored ids, run)
         for run in label_runs:
             checks_by_dim: dict[str, dict] = defaultdict(dict)
@@ -212,6 +217,7 @@ def _index(runs: list[dict], allow_tree_drift: bool = False,
                               f"{pin} — refusing to join (re-baseline instead)",
                               file=sys.stderr)
                         continue
+                slot["trees"][name].append((run.get("config") or {}).get("tree"))
                 for c in dim["checks"]:
                     if c["field"] == "case_error":
                         errors_by_dim[name].add(c["case_id"])
@@ -247,6 +253,16 @@ def _floors(model_slot: dict) -> dict[str, int]:
         unstable = sum(1 for v in checks.values() if len(set(v)) > 1)
         floors[dim] = max(unstable, 2)
     return floors
+
+
+def _not_citable(slots: "list[dict]", dim: str) -> str:
+    """Why `dim` over these models is not a comparison of the MODELS; "" when it is one."""
+    return one_clean_tree(tree for slot in slots
+                          for tree in (slot.get("trees") or {}).get(dim, ()))[1]
+
+
+def _marked(why: str) -> str:
+    return f"  ⚠ NOT CITABLE: {why}" if why else ""
 
 
 def _significant(b: int, c: int) -> bool:
@@ -313,7 +329,8 @@ def pair(by_model: dict, a: str, b: str) -> int:
             verdict = f"{a if diff > 0 else b} WINS"
         else:
             verdict = "TIE (decide by cost / error direction, or escalate BOTH to n=10)"
-        print(f"  {dim:<16} {bwins:>4} {cwins:>4} {fa.get(dim, 2):>7} {fb.get(dim, 2):>7}  {verdict}")
+        print(f"  {dim:<16} {bwins:>4} {cwins:>4} {fa.get(dim, 2):>7} {fb.get(dim, 2):>7}  {verdict}"
+              + _marked(_not_citable([sa, sb], dim)))
     return 0
 
 
@@ -327,7 +344,7 @@ def discriminate(by_model: dict, gate: str | None = None) -> int:
     """Tag every check across the model matrix, and say per dimension what its
     discriminators can decide (`power`). With `gate`, the exit code is 0 when THAT dimension
     can separate two models, 1 when it cannot, and 2 when there is nothing to answer from:
-    fewer than two models measured it, or not on the same cases.
+    fewer than two models measured it, or not on the same cases, or not on one clean tree.
 
     Cross-model suite guard: a dimension only joins when EVERY model measured it
     on the same suite pin — A on ner-v1 vs B on ner-v2 would tag suite drift as
@@ -392,6 +409,7 @@ def discriminate(by_model: dict, gate: str | None = None) -> int:
         verdicts_by_dim[dim] = power(c["d"], floors[dim])
         note = "  ⚠ SATURATED — cannot rank models" if c["d"] == 0 else ""
         note += "  ⚠ has suspects (quarantine: everyone stable-fails)" if c["s"] else ""
+        note += _marked(_not_citable(list(by_model.values()), dim))
         print(f"    {dim:<16} disc={c['d']:<4} guard={c['g']:<4} suspect={c['s']:<3} "
               f"floor={floors[dim]:<3} {verdicts_by_dim[dim]}{note}")
     if gate:
@@ -401,6 +419,9 @@ def discriminate(by_model: dict, gate: str | None = None) -> int:
         if measured < 2:
             return _no_gate(gate, f"measured by {measured} model{'s' * (measured != 1)}, "
                                   f"and it takes two")
+        why = _not_citable(list(by_model.values()), gate)
+        if why:
+            return _no_gate(gate, why)
         found = verdicts_by_dim[gate]
         if found in (CAN_SEPARATE, SEES_3_TO_1):
             print(f"\n  gate {gate}: {found}")
@@ -421,7 +442,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gate", metavar="DIMENSION",
                     help="--discriminate, with exit 1 when DIMENSION cannot separate two "
                          "models and 2 when that could not be evaluated (a path that was not "
-                         "read, fewer than two models); evaluated before --pair")
+                         "read, fewer than two models, not one clean tree); evaluated before "
+                         "--pair")
     ap.add_argument("--include-stub", action="store_true",
                     help="index stub runs too (self-tests of the tool only)")
     ap.add_argument("--allow-tree-drift", action="store_true",

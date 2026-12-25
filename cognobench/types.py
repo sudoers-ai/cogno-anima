@@ -17,6 +17,8 @@ from __future__ import annotations
 import statistics
 from dataclasses import dataclass, field
 
+from cognobench.tree import one_clean_tree
+
 #: The stages a model can be routed to, one by one (`--<slot>-model`, a contract's `slots`).
 SLOTS = ("noumeno", "ner", "ego", "scope", "judge", "voice")
 
@@ -181,8 +183,9 @@ def aggregate_runs(reports: list[BenchReport]) -> dict:
     FAIL votes on the sibling runs' keys; this aggregate is the quick look.
 
     Each dimension also carries what a citation needs (`cite.py`): ``scores``, one
-    ``[correct, total]`` per valid run, and ``source``, the model, suite and date they share.
-    A field the runs do NOT share is ``""``, which `cite` refuses.
+    ``[correct, total]`` per valid run, and ``source``, the model, suite, date and clean tree
+    they share. A field the runs do NOT share is ``""``, which `cite` refuses (the tree is
+    refused by `report.render_markdown`, and ``tree_problem`` says why there is none).
     """
     dims: dict[str, dict] = {}
     for report in reports:
@@ -239,10 +242,13 @@ def _source(suite: str, reports: "list[BenchReport]") -> dict:
     pins = [r.suites.get(suite) or {} for r in reports]
     same_cases = agreed([p.get("suite_hash", "") for p in pins])
     days = sorted({r.timestamp[:10] for r in reports if r.timestamp})
+    tree, tree_problem = one_clean_tree(r.config.get("tree") for r in reports)
     return {
         "model": agreed([r.model for r in reports]),
         "suite": agreed([p.get("suite_id", "") for p in pins]) if same_cases else "",
         "date": " to ".join(dict.fromkeys((days[0], days[-1]))) if days else "",
+        "tree": tree,
+        "tree_problem": tree_problem,
         "local": bool(reports) and all(r.config.get("local") is True for r in reports),
         "partial": sorted({name for r in reports for name in PARTIAL_OPTIONS
                            if r.config.get(name)}),

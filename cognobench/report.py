@@ -152,6 +152,9 @@ def render_markdown(aggregate: dict) -> str:
         if source["partial"]:
             raise Uncitable(f"{name}: partial run ("
                             + ", ".join(f"--{option}" for option in source["partial"]) + ")")
+        if not source.get("tree"):
+            raise Uncitable(f"{name}: " + (source.get("tree_problem")
+                                           or "nothing says which tree made every run"))
         try:
             cell = cite(slot["scores"], model=source["model"], suite=source["suite"],
                         date=source["date"], unstable=slot["unstable_checks"],
@@ -186,6 +189,10 @@ def render_aggregate(aggregate: dict) -> str:
     lines.append("  smaller than the floor as a model difference.")
     lines.append("  Cite the MEDIAN with the interval and the n, always: `temperature=0`")
     lines.append("  asks a hosted provider for greedy decoding, it does not oblige it.")
+    for problem in dict.fromkeys(s["source"].get("tree_problem") for s in aggregate.values()
+                                 if s["runs"]):
+        if problem:
+            lines.append(f"  ⚠ NOT CITABLE — {problem}")
     unstable = [f"{name}: {', '.join(s['unstable_detail'][:4])}"
                 + (" …" if len(s["unstable_detail"]) > 4 else "")
                 for name, s in aggregate.items() if s["unstable_detail"]]

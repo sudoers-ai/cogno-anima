@@ -7,11 +7,14 @@ import json
 import pytest
 
 from cognobench.cite import Uncitable, cite, single_draw
-from cognobench.report import render_markdown
+from cognobench import runner
+from cognobench.report import render_aggregate, render_markdown
 from cognobench.runner import main
+from cognobench.tree import TreeId
 from cognobench.types import BenchReport, CheckResult, DimensionResult, aggregate_runs
 
 LABELS = dict(model="m", suite="ner-v2", date="2026-01-02")
+CLEAN = TreeId(sha="a" * 40, subject="s", ruler="r" * 40)
 
 
 def test_a_citation_carries_median_interval_n_suite_and_date():
@@ -51,11 +54,12 @@ def test_one_run_can_only_be_written_as_one_run():
 
 # ── the table ────────────────────────────────────────────────────────────────────────────
 
-def _report(correct: int, *, model: str = "m", suite: str = "ner-v2", **config) -> BenchReport:
+def _report(correct: int, *, model: str = "m", suite: str = "ner-v2", tree=CLEAN.as_dict(),
+            **config) -> BenchReport:
     dim = DimensionResult(name="ner", checks=[
         CheckResult("c", f"f{i}", "X", "X", i < correct) for i in range(10)])
     return BenchReport(dimensions=[dim], model=model, timestamp="2026-01-02T03:04:05+00:00",
-                       config=config, suites={"ner": {"suite_id": suite, "suite_hash": suite}})
+                       config={"tree": tree, **config}, suites={"ner": {"suite_id": suite, "suite_hash": suite}})
 
 
 def test_the_table_is_made_of_citations():
@@ -74,6 +78,51 @@ def test_the_table_is_made_of_citations():
 def test_a_table_with_one_uncitable_number_is_no_table(reports, says):
     with pytest.raises(Uncitable, match=says):
         render_markdown(aggregate_runs(reports))
+
+
+@pytest.mark.parametrize("last,says", [
+    ({**CLEAN.as_dict(), "sha": "b" * 40}, r"different trees \(aaaaaaa, bbbbbbb\)"),
+    ({**CLEAN.as_dict(), "dirty": True}, "dirty tree"),
+    ({"sha": "a" * 40}, "dirty tree"),                    # nothing says it was clean
+    (TreeId().as_dict(), "which tree"), (None, "which tree"),
+], ids=["another_tree", "dirty", "unsaid", "no_sha", "no_stamp"])
+def test_a_number_is_cited_from_one_clean_tree(last, says):
+    """The median of runs of two programs is the result of neither, and the sha of a dirty tree
+    does not say which program ran."""
+    aggregate = aggregate_runs([_report(9), _report(9), _report(9, tree=last)])
+    with pytest.raises(Uncitable, match=f"ner: .*{says}"):
+        render_markdown(aggregate)
+    assert "NOT CITABLE" in render_aggregate(aggregate)
+
+
+def test_three_runs_of_the_same_dirty_tree_are_still_not_citable():
+    dirty = {**CLEAN.as_dict(), "dirty": True}
+    with pytest.raises(Uncitable, match="dirty tree"):
+        render_markdown(aggregate_runs([_report(9, tree=dirty)] * 3))
+
+
+def test_an_aggregate_that_names_no_tree_is_refused():
+    """The `--json` of a version that did not record it."""
+    aggregate = aggregate_runs([_report(9)] * 3)
+    assert "NOT CITABLE" not in render_aggregate(aggregate)
+    for key in ("tree", "tree_problem"):
+        del aggregate["ner"]["source"][key]
+    with pytest.raises(Uncitable, match="which tree"):
+        render_markdown(aggregate)
+
+
+def test_a_record_written_inside_the_tree_does_not_dirty_the_next_repeat(tmp_path, monkeypatch):
+    """`--repeat 3 --out cognobench/results` is how a reference is made, and the first record is
+    a new file in the tree. The code that runs is the one that was there before it."""
+    def identify():
+        dirty = any(tmp_path.glob("*.json"))
+        return TreeId(sha="a" * 40, dirty=dirty, ruler=None if dirty else "r" * 40)
+
+    monkeypatch.setattr(runner.bench_tree, "identify", identify)
+    assert main(["--stub", "--only", "drift", "--limit", "1", "--repeat", "3", "--no-failures",
+                 "--out", str(tmp_path)]) == 0
+    trees = [json.loads(p.read_text())["config"]["tree"] for p in tmp_path.glob("*.json")]
+    assert [(t["dirty"], t["ruler"]) for t in trees] == [(False, "r" * 40)] * 3
 
 
 def test_an_invalid_run_does_not_count_towards_the_n():
@@ -97,9 +146,10 @@ def test_the_json_of_one_run_says_it_is_not_citable(capsys):
     assert (out["citable"], out["why"]) == (False, "n=1")
 
 
-def test_a_repeated_run_survives_json_and_a_stub_is_still_refused(capsys):
+def test_a_repeated_run_survives_json_and_a_stub_is_still_refused(capsys, monkeypatch):
     """The aggregate read back from `--json` feeds the table, and the scores of a stub are
     not a measurement however often they are repeated."""
+    monkeypatch.setattr(runner.bench_tree, "identify", lambda: CLEAN)
     assert main(["--stub", "--only", "drift", "--repeat", "3", "--json"]) == 0
     aggregate = json.loads(capsys.readouterr().out)["aggregate"]
     with pytest.raises(Uncitable, match="--stub"):
@@ -118,8 +168,6 @@ def test_a_repeated_run_survives_json_and_a_stub_is_still_refused(capsys):
 ])
 def test_local_means_every_backend_of_the_run(argv, local, monkeypatch):
     """`local` earns the n=2 exception, so one hosted backend anywhere loses it."""
-    from cognobench import runner
-
     stamped = {}
 
     async def fake(**_kw):

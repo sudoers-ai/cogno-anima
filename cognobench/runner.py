@@ -451,10 +451,12 @@ def _runs_locally(args: argparse.Namespace) -> bool:
 
 
 def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index: int,
-                    dims: list[str]) -> None:
+                    dims: list[str], tree: dict) -> None:
     """Run metadata (plan 0.1): every persisted run is attributable to an exact
     config + case universe. ``--limit`` slices positionally, so the EFFECTIVE
-    case ids go in, not just the suite hash."""
+    case ids go in, not just the suite hash. ``tree`` is what the code was imported from,
+    read once before the first run: a record written inside the tree is a new file in it, and
+    every repeat after the first would call the same code dirty."""
     now = _dt.datetime.now(_dt.timezone.utc)
     report.timestamp = now.isoformat(timespec="seconds")
     # Slug from the run's LABEL (model_label), not args.model — a --stub run must
@@ -477,7 +479,7 @@ def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index:
         # and suite pin were all here; the code was not, so two numbers from two trees
         # pooled under one label and a difference between trees read as a difference
         # between runs. A dirty tree is stamped as dirty rather than refused.
-        "tree": bench_tree.identify().as_dict(),
+        "tree": tree,
         # Every backend on this machine, the embedder included: what lets two identical
         # runs be cited (`cite.py`). A hosted provider never earns that.
         "local": _runs_locally(args),
@@ -588,6 +590,7 @@ def main(argv: list[str] | None = None) -> int:
                    if (v := getattr(args, f"{s}_model")) is not None}
 
     from cogno_synapse.errors import SynapseError
+    tree = bench_tree.identify().as_dict()
     reports: list[BenchReport] = []
     for i in range(1, max(1, args.repeat) + 1):
         try:
@@ -603,7 +606,7 @@ def main(argv: list[str] | None = None) -> int:
             # Missing key / provider config = environment, not a scored run.
             print(f"✗ {exc}", file=sys.stderr)
             return 2
-        _stamp_metadata(report, args, i, dims)
+        _stamp_metadata(report, args, i, dims, tree)
         if args.out:
             path = _write_out(report, args.out)
             print(f"  → {path}", file=sys.stderr)

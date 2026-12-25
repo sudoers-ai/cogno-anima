@@ -9,8 +9,9 @@ the suite pin — everything except the code.
 Three facts travel with the sha, and each exists because its absence reads as a pass:
 
 * **dirty** — a sha over a dirty tree is a stamp that lies. It is recorded and PRINTED,
-  never used to refuse: refusing would push every working-tree measurement out of the
-  instrument, and a labelled measurement beats an unmade one.
+  never used to refuse the RUN: that would push every working-tree measurement out of the
+  instrument, and a labelled measurement beats an unmade one. What it costs is the citation
+  and the comparison, which `one_clean_tree` decides.
 * **ruler** — the git tree object of `cognobench/` itself. Two trees only produce
   comparable scores when the BENCH is the same code; `git` already hashes a directory
   into one id, so the check is exact and free. It is None when `cognobench/` has
@@ -40,6 +41,7 @@ above a bench module.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -101,6 +103,23 @@ class TreeId:
     def as_dict(self) -> dict:
         """What a persisted run carries: every fact except the local directory."""
         return {k: v for k, v in asdict(self).items() if k != "path"}
+
+
+def one_clean_tree(stamps: "Iterable[dict | None]") -> tuple[str, str]:
+    """`(sha, "")` when every stamp names the SAME CLEAN tree, `("", why not)` otherwise.
+
+    What a citation and a comparison both rest on: runs of two programs are not repeats of one
+    measurement, and the sha of a dirty tree does not say which program ran. A stamp that does
+    not say its tree was clean is read as dirty."""
+    trees = [stamp or {} for stamp in stamps]
+    if not trees or not all(tree.get("sha") for tree in trees):
+        return "", "nothing says which tree made every run"
+    if any(tree.get("dirty") is not False for tree in trees):
+        return "", "measured on a dirty tree"
+    shas = sorted({tree["sha"] for tree in trees})
+    if len(shas) > 1:
+        return "", f"measured on different trees ({', '.join(sha[:7] for sha in shas)})"
+    return shas[0], ""
 
 
 def bench_ruler(path: str | Path = REPO_ROOT) -> str | None:

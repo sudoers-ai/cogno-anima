@@ -9,9 +9,12 @@ import pytest
 from cognobench import compare
 
 
-def _write(tmp_path, name, model, votes, *, dim="ner", wiring=None):
+CLEAN = {"sha": "a" * 40, "dirty": False}
+
+
+def _write(tmp_path, name, model, votes, *, dim="ner", wiring=None, tree=CLEAN):
     """One stamped run: `votes` is one bool per check of `dim`."""
-    config = {"tree": {"sha": "a" * 40}}
+    config = {"tree": tree}
     if wiring:
         config["wiring"] = wiring
     (tmp_path / name).write_text(json.dumps({
@@ -49,6 +52,47 @@ def test_the_wiring_is_nobodys_business_outside_the_pipeline(tmp_path):
     _write(tmp_path, "b.json", "m", [False], wiring="ref-2")
     votes = compare._index(compare.load_runs([tmp_path]))["m"]["dims"]["ner"][("c0", "f")]
     assert sorted(votes) == [False, True]
+
+
+# ── the same clean tree on both sides ───────────────────────────────────────────────────
+
+@pytest.mark.parametrize("tree,options,why", [
+    ({"sha": "b" * 40, "dirty": False}, (), "different trees (aaaaaaa, bbbbbbb)"),
+    ({"sha": "a" * 40, "dirty": True}, (), "dirty tree"),
+    ({"sha": "a" * 40}, (), "dirty tree"),
+    ({}, ("--allow-unstamped",), "which tree"),
+], ids=["another_tree", "dirty", "unsaid", "no_stamp"])
+def test_two_models_are_compared_on_one_clean_tree(tmp_path, capsys, tree, options, why):
+    """Each model was held to one tree, and nothing asked whether it was the SAME one: a change
+    in the code between the two came out as "a WINS", with nothing beside it."""
+    _write(tmp_path, "a.json", "a", [True] * 30)
+    _write(tmp_path, "b.json", "b", [False] * 10 + [True] * 20, tree=tree)
+    assert compare.main([str(tmp_path), "--pair", "a", "b", *options]) == 0
+    row = next(line for line in capsys.readouterr().out.splitlines() if line.startswith("  ner"))
+    assert "a WINS" in row and "NOT CITABLE" in row and why in row
+    assert compare.main([str(tmp_path), "--discriminate", *options]) == 0
+    assert "NOT CITABLE" in capsys.readouterr().out
+    assert compare.main([str(tmp_path), "--gate", "ner", *options]) == 2
+    assert why in capsys.readouterr().err
+
+
+def test_pooling_two_trees_on_purpose_does_not_pass_a_gate(tmp_path, capsys):
+    """`--allow-tree-drift` is for looking at the drift: what it pools is not one measurement."""
+    _write(tmp_path, "a1.json", "a", [True] * 30)
+    _write(tmp_path, "a2.json", "a", [True] * 30, tree={"sha": "b" * 40, "dirty": False})
+    _write(tmp_path, "b.json", "b", [False] * 10 + [True] * 20)
+    assert compare.main([str(tmp_path), "--gate", "ner"]) == 0     # the second tree is dropped
+    assert compare.main([str(tmp_path), "--gate", "ner", "--allow-tree-drift"]) == 2
+
+
+def test_the_same_clean_tree_is_not_marked(tmp_path, capsys):
+    _write(tmp_path, "a.json", "a", [True] * 30)
+    _write(tmp_path, "b.json", "b", [False] * 10 + [True] * 20)
+    # What another dimension was measured on is not the business of this one.
+    _write(tmp_path, "c.json", "c", [True] * 9, dim="ego", tree={"sha": "b" * 40, "dirty": True})
+    assert compare.main([str(tmp_path), "--pair", "a", "b", "--gate", "ner"]) == 0
+    assert "NOT CITABLE" not in "".join(
+        line for line in capsys.readouterr().out.splitlines() if line.lstrip().startswith("ner"))
 
 
 # ── how many checks it takes ─────────────────────────────────────────────────────────────

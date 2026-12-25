@@ -28,8 +28,13 @@ the code. `compare.py` REFUSES to pool runs from different trees
 carrying NO stamp is refused as well (nothing says which code made it;
 `--allow-unstamped` reads the artifacts older than the stamp and NAMES them), and a DIRTY
 tree gets its own join key plus a printed warning — the sha is recorded, never
-used to refuse, because pushing every working-tree measurement out of the
-instrument buys nothing and a labelled measurement beats an unmade one. The tree
+used to refuse the run, because pushing every working-tree measurement out of the
+instrument buys nothing and a labelled measurement beats an unmade one. **What a
+dirty tree costs is the citation**: `tree.one_clean_tree` is the one answer to "the
+same clean tree on every side?", and without it `render_markdown` raises,
+`compare.py` marks the dimension NOT CITABLE and `--gate` exits 2, whatever was
+allowed with `--allow-*`. The runner reads the tree once, before the first run, so a
+record written inside it does not dirty the next `--repeat`. The tree
 is located from the imported module's own path, not the cwd: `python3
 /abs/path/script.py` puts the SCRIPT's directory on `sys.path[0]` and the cwd
 nowhere, so a run can import one tree while standing in another. Same rule as
