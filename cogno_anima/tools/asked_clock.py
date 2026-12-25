@@ -393,8 +393,9 @@ _UNREAD_MINUTES_RE = re.compile(
     r"pouco|tanto|pico|algo)\b")
 #: "às 9 e 5", "às oito e sete": minutes too, unless they count what follows them ("às 9 e 2 pessoas").
 _UNREAD_UNITS_RE = re.compile(rf" (?:[ey]|and) (?:\d|{_IN_WORDS})(?![\d:/]| ?h)")
-#: The same, where the hour cannot be told from what follows it: "às 15h30min30".
-_CUT_RE = re.compile(rf"\b{_AT} \d{{1,2}} ?[:h]\d")
+#: The same, where the hour cannot be told from what follows it ("às 15h30min30") or from its minutes
+#: ("às 1530").
+_CUT_RE = re.compile(rf"\b{_AT} (?:\d{{1,2}} ?[:h]\d|\d{{3,4}} ?(?:h(?:oras?|rs?|s)?\b|[ap]m\b)?(?![\w:/%ªº]|[.,]\d))")
 
 _WRITTEN_IN_24H = {hour: hour for hour in range(13, 24)}
 _BEFORE_NOON = {hour: hour for hour in range(12)}
@@ -835,7 +836,8 @@ def _clause_times(clause: str) -> "Optional[list[_Time]]":
         if found is None:
             return None
         out += found
-    return None if _CUT_RE.search(_HOUR_RE.sub(";", clause)) else out
+    left = _HOUR_RE.sub(";", clause)
+    return None if any(not _COUNTED_RE.match(left, cut.end()) for cut in _CUT_RE.finditer(left)) else out
 
 
 def _the_one(times: "list[_Time]") -> Optional[_Time]:
@@ -882,7 +884,7 @@ def _hours_written(text: str) -> "set[int]":
     text = " ".join(text.lower().split())
     numbers = {int(part) for digits in re.findall(r"\d+", text) if len(digits) <= 4
                for part in (digits, digits[:-2], digits[-2:]) if part}
-    numbers |= {_HOURS[words] for words in re.findall(_IN_WORDS, text) + text.split(" ") if words in _HOURS}
+    numbers |= {_HOURS[words] for words in re.findall(_IN_WORDS, text)}
     twelve = ({12} if _NOON_WORDS_RE.search(text) else set()) | ({0} if _MIDNIGHT_WORDS_RE.search(text) else set())
     numbers |= twelve
     hours = {number % 24 for number in numbers if number <= 24}

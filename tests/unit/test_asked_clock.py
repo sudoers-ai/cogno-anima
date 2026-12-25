@@ -273,6 +273,10 @@ _NOT_CERTAIN = [
     ("marca às vinte e três ou não às vinte e um e 5, marca às vinte e duas e 7", "22:07", "10:00"),
     # es
     ("agenda a las 15 y 30", "15:30", "10:00"), ("agenda a las 2 de la noche", "02:00", "20:00"), ("agenda diez para las ocho", "07:50", "15:00"),
+    ("agenda a las 4 menos algo", "03:50", "10:00"),
+    # four digits, and the hour before midnight
+    ("marca às 1530", "15:30", "10:00"), ("marca às 930", "21:30", "10:00"), ("marca 15 pra meia-noite", "23:45", "10:00"),
+    ("agenda a las 1530h", "15:30", "10:00"), ("reserve at 1530", "15:30", "10:00"), ("reserve at 330 pm", "15:30", "10:00"),
     # en
     ("reserve at half seven", "18:30", "10:00"), ("reserve five to eight", "19:55", "10:00"), ("reserve at 3 and 20", "15:20", "10:00"),
     ("reserve quarter to 12pm", "11:45", "15:00"), ("reserve at 15 30 may I come", "15:30", "10:00"),
@@ -590,6 +594,23 @@ def test_what_looks_like_a_length_and_is_an_hour(text, meant):
 ])
 def test_a_dot_or_a_comma_inside_an_hour_does_not_end_it(ask, hour, meant):
     assert _means(f"{ask} {hour}") == _means(f"{ask} {hour} com a Ombrosa") == meant
+
+
+@pytest.mark.parametrize("ask", ["marca às {}", "às {}", "marca amanhã às {} com a Ombrosa", "agenda a las {}", "a las {}",
+                                 "reserve at {}", "at {} please"])
+@pytest.mark.parametrize("hour", ["15:30h", "15h30", "15.30", "15:30 hs", "15:30 h", "15:30hrs", "15h30min", "15,30h", "3:30pm",
+                                  "3:30 pm", "3.30 p.m.", "3h30 p.m."])
+def test_the_minutes_before_a_unit_are_the_hours_whatever_the_writing(ask, hour):
+    text = ask.format(hour)
+    assert _means(text) == {"15:30"}
+    source = _Source()
+    assert not _run(_gate(source, text), "open_gate", _call("15:00")).ok and source.calls == []
+    assert _run(_gate(source, text), "open_gate", _call("15:30")).ok
+
+
+def test_a_long_number_that_counts_is_no_hour():
+    for text in ("marca as 1500 pessoas às 9", "marca as 300 pessoas às 9"):
+        assert _means(text) != {"15:00"} and not isinstance(_run(_gate(_Source(), text), "open_gate", _call("09:00")), HourToAsk)
 
 
 @pytest.mark.parametrize("text,meant", [
