@@ -35,6 +35,7 @@ o próximo invólucro que aqui entrar.
 from __future__ import annotations
 
 import inspect
+import sys
 
 import pytest
 
@@ -93,7 +94,9 @@ def test_the_static_check_actually_DISTINGUISHES_the_broken_pattern():
             f"a verificação não distingue o padrão partido")
     # E o que torna isto traiçoeiro: em 3.10 a chamada FUNCIONA e o isinstance passa.
     assert quebrado.is_mutating("x") is True
-    assert isinstance(quebrado, ToolPolicyDispatcher) is (inspect.getattr_static is None) or True
+    # The probe itself, in whichever interpreter runs this: up to 3.11 it walks `__getattr__` and
+    # answers True; from 3.12 on it reads statically and the gate is gone.
+    assert isinstance(quebrado, ToolPolicyDispatcher) is (sys.version_info < (3, 12))
 
 
 def test_the_shape_the_docs_now_teach_works_and_stays_honest():

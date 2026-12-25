@@ -24,7 +24,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   failing the other way first. A member the wrapper's own class defines is never overwritten, so a
   wrapper that TIGHTENS `requires_confirmation` cannot be disarmed by forwarding the inner's.
 - **`CommitRecordingDispatcher` + `new_sink()`/`committed()`** (`tools/commit_sink.py`) — records a
-  turn's commit (`ok` AND `side_effect`, the same pair `committed_this_turn` requires) into a
+  turn's commit (`types.call_committed`, the per-call rule `committed_this_turn` applies: `ok`,
+  `side_effect`, and not a proposal that only asked) into a
   container the CALLER pre-placed. Two facts make the shape: a turn's metadata is copied shallowly on
   the way in, so a pre-placed object is the same object all the way down while a key stamped from
   inside never comes back **and fails silently**; and the record has to land in `execute`, not in a
@@ -60,7 +61,7 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   and its family read it as what it is — this turn wrote nothing — and the contact is always told,
   never blocked in silence). The key is EXACT: normalisation drops only what carries no meaning
   (key order, whitespace runs, NFC, `None`, `150.0`), case and every word stay, so one word changed
-  is another message. Claim before, **complete** on `ok ∧ side_effect`, **release** when nothing was
+  is another message. Claim before, **complete** on `types.call_committed`, **release** when nothing was
   committed (`ok=False`, no write, a gate-C proposal), and **keep PENDING when the call raised** —
   the outcome is unknown, so an identical call inside the window is told it *may* have gone out and
   is not run (at most once; the pending claim expires with the window). A dead store fails OPEN by
@@ -69,7 +70,9 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   (2026-11-12): then a store it cannot reach makes the call REFUSE instead
   (`ok=False, side_effect=False`, `event=idempotency_refused_unavailable`, the contact told to
   retry via `closed_notice`/`default_closed_notice`), because a silently repeated financial entry
-  or appointment is worse than a retryable refusal. `rules` (which tools, which window, optionally
+  or appointment is worse than a retryable refusal. **An answer outside `CLAIMED`/`DONE`/`PENDING`
+  is a store that did not answer** and takes the same path in the same direction: executed by
+  default, refused under `fail_closed`. `rules` (which tools, which window, optionally
   which arguments, optionally `fail_closed`), `scope` (an empty one DISABLES the guard rather than
   merging contacts) and `notice`/`closed_notice` (the sentences in the tenant's language) are all
   injected — the caller's catalog. **What the guard does not offer is a way to repeat inside the
@@ -92,7 +95,7 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   included. The verdict lands in a caller-placed sink from a closed alphabet
   (`PRE_VERDICTS = approved|critique|error|timeout`) with **no text** — a critique quotes the
   arguments, and the arguments are contact data — plus the tool, the wall ms and `committed`
-  (`ok ∧ side_effect` of the call's own result, `None` when it raised): the facts the activation
+  (`types.call_committed` over the call's own result, so a call that only asked is `False`; `None` when it raised): the facts the activation
   decision needs (agreement with the post-execution judge; writes the pre-judge would have stopped
   that went out anyway). The cost is a `StageMetrics` whose stage the WRAPPER forces to
   `JUDGE_PRE_STAGE = "judge_pre"` whatever the callback labelled it, so a ledger grouping by stage

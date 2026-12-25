@@ -410,8 +410,8 @@ class ToolResult(BaseModel):
     # data instead of a generic "are you sure?".
     #
     # A ``True`` here is a promise that NOTHING was committed. The EGO records the call with
-    # ``ok=False`` for that reason: `committed_this_turn` requires ``ok`` AND ``side_effect``,
-    # so a proposal can never be counted as a write however the skill fills the other fields.
+    # ``ok=False`` for that reason, and `call_committed` reads the promise off the raw result, so
+    # a proposal can never be counted as a write however the skill fills the other fields.
     # The host confirms through the channel it already owns (the skill's own context/metadata
     # — see ``cogno_cortex.ToolContext``); the core never invents an argument name, because
     # what a skill needs in order to commit is the skill's business, not the pipeline's.
@@ -451,6 +451,28 @@ class ToolExecution(BaseModel):
     # tool" direction the duplicate-in-step guard takes. Deliberately tri-state: coerced to a
     # bool, an offline reader could not tell a silence from a declaration.
     tool_mutating: Optional[bool] = None
+
+
+def call_committed(call: Any) -> bool:
+    """Did THIS call write? It succeeded, it wrote, and it did not merely ask to.
+
+    The per-call half of :func:`committed_this_turn`, and its ONE definition: the predicate, the
+    executor's own ``EgoResult.has_side_effects`` and everyone who reads a RAW
+    :class:`ToolResult` before the EGO records it (the commit sink, the pre-judge, the
+    idempotency guard) call this instead of repeating it.
+
+    ``call`` is a :class:`ToolResult` or an execution record; both are read by name, so a leaner
+    carrier answers too, and one that has none of the three fields answers ``False``.
+
+    * ``ok`` and ``side_effect``: a write that failed changed nothing, and a read is not a write.
+    * not ``needs_confirmation``: a skill that ran and asked first PROMISES that nothing was
+      committed, whatever its dispatcher stamped on the other two. In the turn's record the EGO
+      has resolved that already (a held call is stored ``ok=False``, and
+      :class:`ToolExecution` has no such field); a raw result has not been through there. It is
+      read by truth value, as the EGO reads it, so that both say the same of one call.
+    """
+    return bool(getattr(call, "ok", False) and getattr(call, "side_effect", False)
+                and not getattr(call, "needs_confirmation", False))
 
 
 #: The ``result`` of a call held by NAME (gate B, ``stages/ego.py``): it was never executed, so it
@@ -608,13 +630,14 @@ class EgoResult(BaseModel):
     def has_side_effects(self) -> bool:
         """Did any tool call in this result actually change something?
 
-        ``ok`` is conjoined for the same reason `committed_this_turn` conjoins it: a call that
-        FAILED changed nothing, whatever ``side_effect`` says. That is not a hypothetical — a
-        dispatcher stamps ``side_effect`` from the tool's NATURE, decided per NAME *before* the
-        call, so the field describes the TOOL and this property has to describe the RESULT.
+        Asked of each call through `call_committed`, the definition `committed_this_turn` uses: a
+        call that FAILED changed nothing, whatever ``side_effect`` says. That is not a
+        hypothetical — a dispatcher stamps ``side_effect`` from the tool's NATURE, decided per
+        NAME *before* the call, so the field describes the TOOL and this property has to describe
+        the RESULT.
         Read alone it answered True for a booking that was rejected because the slot was taken.
         """
-        return any(t.side_effect and t.ok for t in self.tools_executed)
+        return any(call_committed(t) for t in self.tools_executed)
 
 
 class ScopeCheckResult(BaseModel):
@@ -970,11 +993,14 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
     ``EgoStage._warn_if_effect_without_success``), because rewriting a host's declaration in
     silence decides for the host and hides the next source that repeats the defect.
 
-    ``EgoResult.has_side_effects`` conjoins ``ok`` for this same reason and is now the ONLY
-    other place that does — it used to read ``side_effect`` alone, which answered True over a
-    turn that wrote nothing. Both readings live here and there deliberately: this repo's
+    What makes ONE call a commit is `call_committed`: ``ok``, ``side_effect``, and not a proposal
+    that only asked. This predicate asks it of every execution record of the turn;
+    ``EgoResult.has_side_effects`` asks it of one attempt; the wrappers that record a commit as it
+    happens (`tools/commit_sink.py`, `tools/pre_judge.py`, `tools/idempotency.py`) ask it of the raw
+    result. It has one definition because the copies disagreed: the property once read
+    ``side_effect`` alone, and two of the wrappers counted a proposal as a write. This repo's
     standing lesson is that a rule each consumer re-derives is a rule each consumer gets wrong
-    alone, and that property was the consumer that had.
+    alone.
 
     Falls back to `ego_result` for a turn whose orchestrator does not accumulate (a single-shot
     pipeline, or a host that reconstructs a context).
@@ -1418,8 +1444,7 @@ def _committed_over(ctx: "PipelineContext", keep: "Callable[[str], bool]") -> bo
     predicates and to `write_attempted_this_turn`, in one edit. The host's DECLARATION is here
     instead because only a commit can be declared after the fact.
     """
-    if _any_execution(ctx, lambda t: getattr(t, "side_effect", False)
-                      and getattr(t, "ok", False)
+    if _any_execution(ctx, lambda t: call_committed(t)
                       and keep(str(getattr(t, "tool", "") or ""))):
         return True
     try:

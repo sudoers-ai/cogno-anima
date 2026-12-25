@@ -16,8 +16,8 @@ window, the call is **not executed** and the executor receives ``ok=True, side_e
 with a note saying when it was done — so nothing is blocked in silence: the contact is always
 told it was already done. ``side_effect=False`` is the truth about THIS call (it wrote nothing),
 which is exactly what :func:`~cogno_anima.types.committed_this_turn` and the rest of that family
-need to read: they conjoin ``ok`` and ``side_effect`` per call, and this module records a
-success under the same pair.
+need to read: they ask :func:`~cogno_anima.types.call_committed` of each call, and this module
+records a success under the same rule.
 
 **An exact key, never a similarity.** Two messages that differ by one word are two messages; the
 normalisation only removes what carries no meaning (key order, surrounding and repeated
@@ -32,7 +32,8 @@ is impossible here in general: a message leaves through a channel API and a vert
 through its own connection. So the order is chosen for the rule instead, **at most
 once**:
 
-  * ``ok`` AND ``side_effect`` → the claim becomes a SUCCESS, and the window runs from now;
+  * the call committed (``call_committed``) → the claim becomes a SUCCESS, and the window runs
+    from now;
   * ``ok=False``, or nothing written, or a proposal (``needs_confirmation``) → the claim is
     RELEASED: nothing was committed, so an identical call may run again;
   * the call RAISED → the claim is KEPT, as PENDING: the outcome is unknown (a timeout on a send
@@ -52,6 +53,11 @@ rule with ``fail_closed=True`` therefore does NOT execute when the store is unre
 call is refused (``ok=False, side_effect=False``), ``event=idempotency_refused_unavailable`` is
 logged, and the contact is told to try again shortly (``closed_notice``). The host declares it
 per tool from its catalog; nothing is fail-closed unless its own rule says so.
+
+**An answer this module cannot read is a store that did not answer.** Only ``CLAIMED``, ``DONE``
+and ``PENDING`` mean something; any other state, or no :class:`Claim` at all, claimed nothing. It
+takes the same path as an exception, in the direction the rule declares: the call executes by
+default and is refused under ``fail_closed=True``.
 
 **What this module does NOT decide** — every one of them is the caller's catalog:
 
@@ -88,7 +94,7 @@ from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any, Callable, Mapping, Optional, Protocol, Union, runtime_checkable
 
 from cogno_anima.tools.binding import bind_delegated
-from cogno_anima.types import ToolResult
+from cogno_anima.types import ToolResult, call_committed
 
 logger = logging.getLogger(__name__)
 
@@ -138,8 +144,8 @@ class IdempotencyRule:
     so that choice is a declaration and not a rewrite, not because any tool needs it today.
 
     ``fail_closed`` flips the store-unavailable direction for THIS tool only (see the module
-    docstring): the default ``False`` executes when the store cannot be reached (fail-OPEN); a
-    ``True`` refuses the call instead, for a write where a silent repeat is worse than a
+    docstring): the default ``False`` executes when the store cannot be reached, or answers
+    outside its alphabet (fail-OPEN); a ``True`` refuses the call instead, for a write where a silent repeat is worse than a
     retryable refusal. The caller declares it; a rule that does not set it keeps the default.
     """
 
@@ -331,27 +337,18 @@ class IdempotentDispatcher:
         key = idempotency_key(self._scope, name, arguments, key_arguments=rule.key_arguments)
         try:
             claim = await self._store.claim(key, now=_aware(self._clock()), window_s=rule.window_s)
-        except Exception as exc:        # noqa: BLE001 — fail-OPEN by default; see the docstring
-            if rule.fail_closed:
-                self._record_store_down(name, "claim")
-                logger.warning("event=idempotency_refused_unavailable tool=%s error=%s — the "
-                               "repeat check could not run and this write is fail-closed", name,
-                               type(exc).__name__)
-                return self._refused(name)
-            self._unavailable(name, "claim", exc)
-            return await self._inner.execute(name, arguments)
+        except Exception as exc:        # noqa: BLE001 — the rule's direction; see the docstring
+            return await self._unchecked(name, arguments, rule, exc)
         state = getattr(claim, "state", None)
         if state in (DONE, PENDING):
             return self._withheld(name, claim)
         if state != CLAIMED:            # a store answering outside its alphabet claimed nothing
-            self._unavailable(name, "claim", ValueError(f"claim state {state!r}"))
-            return await self._inner.execute(name, arguments)
+            return await self._unchecked(name, arguments, rule, ValueError("claim state"))
 
         # No ``try`` here, deliberately: a call that RAISES leaves its claim PENDING, because the
         # outcome is unknown (a send that timed out may have gone out). It expires with the window.
         result = await self._inner.execute(name, arguments)
-        if (getattr(result, "ok", False) and getattr(result, "side_effect", False)
-                and not getattr(result, "needs_confirmation", False)):
+        if call_committed(result):
             try:
                 await self._store.complete(key, now=_aware(self._clock()),
                                            window_s=rule.window_s)
@@ -363,6 +360,20 @@ class IdempotentDispatcher:
             except Exception as exc:    # noqa: BLE001 — a stuck claim only errs towards "not again"
                 self._unavailable(name, "release", exc)
         return result
+
+    async def _unchecked(self, name: str, arguments: dict, rule: IdempotencyRule,
+                         exc: Exception) -> Any:
+        """The repeat check could not run, because the store failed or because it answered
+        something that is not a claim: one path for both, so the rule's direction holds for both.
+        ``fail_closed`` refuses the call; otherwise it executes unchecked."""
+        if rule.fail_closed:
+            self._record_store_down(name, "claim")
+            logger.warning("event=idempotency_refused_unavailable tool=%s error=%s — the "
+                           "repeat check could not run and this write is fail-closed", name,
+                           type(exc).__name__)
+            return self._refused(name)
+        self._unavailable(name, "claim", exc)
+        return await self._inner.execute(name, arguments)
 
     def _withheld(self, name: str, claim: Claim) -> ToolResult:
         self.repeats_withheld += 1
@@ -392,14 +403,14 @@ class IdempotentDispatcher:
                 logger.warning("event=idempotency_unavailable_hook_failed tool=%s", name)
 
     def _unavailable(self, name: str, step: str, exc: BaseException) -> None:
-        """A store failure AFTER the claim (``complete``/``release``): the effect already ran, so
-        this is always fail-OPEN — the result is returned and the warning is recorded."""
+        """A store failure the call rides over: at ``claim`` under a rule that is not
+        ``fail_closed``, and at ``complete``/``release`` always, because the effect already ran."""
         self._record_store_down(name, step)
         logger.warning("event=idempotency_store_unavailable tool=%s step=%s error=%s — "
                        "proceeding without the repeat check", name, step, type(exc).__name__)
 
     def _refused(self, name: str) -> ToolResult:
-        """Fail-CLOSED: the store was unreachable and this tool's rule says a silent repeat is
+        """Fail-CLOSED: the store gave no usable answer and this tool's rule says a silent repeat is
         worse than a refusal, so the call did NOT run. ``ok=False`` (a recoverable refusal, like
         the other write gates), ``side_effect=False`` (nothing was written)."""
         sentence = self._closed_notice(name)
