@@ -119,7 +119,7 @@ ASKED_FOR = [
     ('18:00', 'agenda reunião com o Quillan amanhã 18h'),
     ('18:00', 'adiciona aí: dentista às 18h'),
     ('18:00', 'bloqueia minha agenda às 18h'),
-    ('18:00', 'cria um evento às 18h chamado ensaio'),
+    ('18:00', 'cria um evento às 18h chamado festa'),
     ('18:00', 'me chama às 18h'),
     ('18:00', 'vou às 18h'),
     ('18:00', 'a gente pode se ver às 18h?'),
