@@ -324,6 +324,17 @@ def test_the_hour_somebody_leaves_at_is_asked_about():
     assert [text for text in plain if outcome(Case(text, "15:00", RUN)) != "runs"] == []
 
 
+def test_a_day_that_answers_the_assistant_refuses_no_hour():
+    """ "sexta", to "que dia?": the hour they gave before can be the call's, and this message does not say it."""
+    days = {"Que dia?": ["sexta", "na sexta", "pode ser sexta", "dia 20", "20", "20/11", "amanhã", "dia vinte", "sexta de manhã"], "¿Qué día?": ["el viernes", "mañana", "20"],
+            "What day?": ["friday", "on friday", "tomorrow", "20"], "Certo! E pra quando?": ["sexta", "20"], "É a primeira vez?": ["sim, quero na sexta"]}
+    rows = [(said, at, question) for question, answers in days.items() for said in answers for at in ("15:00", "09:00", "20:00")]
+    assert [row for row in rows if outcome(Case(row[0], row[1], ASK, row[2])) != "asked"] == []
+    assert outcome(Case("sexta às 16h", "16:00", RUN, "Que dia?")) == "runs"
+    assert outcome(Case("sexta às 16h", "15:00", REFUSE, "Que dia?")) == "refused"
+    assert outcome(Case("marca na sexta", "15:00", REFUSE, "")) == "refused"      # nothing came before it
+
+
 if __name__ == "__main__":
     total: "Counter[str]" = Counter()
     for one in CLASSES:

@@ -1673,6 +1673,8 @@ class _Reading:
     unclear: bool = False
     #: Did it say that one is taken, or ask about another? A yes is then to no hour of it.
     taken: bool = False
+    #: Does it answer the assistant with a day, and with no hour?
+    a_day_alone: bool = False
 
     @property
     def says_nothing(self) -> bool:
@@ -1685,6 +1687,8 @@ class _Reading:
         among = any(time in meant_times(said) for said in self.offered)
         if self.declines:
             return HourNotWritten("offer_declined")
+        if self.a_day_alone:      # "sexta", to "que dia?": the hour can be one they gave before
+            return HourNotRead(called, "not_an_answer")
         if not self.says_when and not self.offered:
             return HourNotRead(called, "denied" if self.doubt else "not_an_answer") if self.doubt or self.unclear else None
         if self.an_option or not self.says_when:
@@ -1770,6 +1774,11 @@ def _in_the_half(asked: _Time, parts: "set[str]") -> "tuple[Optional[_Time], boo
     return (None, True) if hour is None else (_Said((hour, asked[1])), False)
 
 
+#: "20", to it, is a day.
+_ASKS_THE_DAY_RE = re.compile(
+    r"\b(?:(?:que|qual|quais|qu[ée]|cu[áa]l|what|which)(?: (?:é|es|is|seria|o|a|el|la|the|melhor|mejor|best)){0,3} (?:dias?|d[ií]as?|datas?|fechas?|days?|dates?)|(?:pra|para) (?:quando|cu[áa]ndo)|when)\b", re.IGNORECASE)
+
+
 def _read(text: str, offered: Optional[str] = None) -> _Reading:
     """What the message says about the hour. An hour nobody could read is never nothing. ``offered`` is the
     assistant's message that this one answers."""
@@ -1805,7 +1814,10 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     declines = answers and not says_when and all(_is_made_of(clause, _NO_RE) for clause in clauses_said) and any(map(_SAYS_NO_RE.search, clauses_said))
     unclear = not choices and any(_first_hour(clause) or _numbers_that_can_be_hours(clause) for clause in _clauses_of(offered or ""))
     taken = unclear and any(rx.search(clause) for clause in _clauses_of(offered or "") for rx in (_TAKEN_RE, _ASKS_ABOUT_ANOTHER_RE))
-    return replace(reading, doubt=doubt, unclear=unclear, taken=taken, accepts=accepts, declines=declines, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
+    no_hour = asked is None and not unread and not _AN_HOUR_FOR_CERTAIN_RE.search(said)
+    a_day_alone = no_hour and not choices and (offered is None or bool(offered.strip())) and (
+        _ASKS_THE_DAY_RE.search(offered or "") is not None or (days > 0 and not _numbers_that_can_be_hours(_NAMED_DAYS_RE.sub(";", said))))
+    return replace(reading, doubt=doubt, unclear=unclear, a_day_alone=a_day_alone and says_when, taken=taken, accepts=accepts, declines=declines, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
                    offered=choices, an_option=an_option)
 
 
