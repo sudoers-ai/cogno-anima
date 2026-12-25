@@ -84,6 +84,97 @@
   NER slot table are labelled as what they are — single runs, dated, on the suite of their day,
   with the stale columns named. The page used to promise a median of three runs for every number.
   No number moved and no model was run.
+- **`docs/HOST_INTEGRATION.md` shows the loop as the stages expect it**: the approval stamped before
+  the voice, a hold and the turn of its yes, an exhausted turn voiced or handed off, and recalled
+  memories in `ego_context_untrusted`. The signals table lists the seven stop reasons and says what to
+  do with `pending_confirmation`, also when the judge refused the held message: it stays in that list
+  and is not offered.
+- **The first form of that example was wrong, and so was the reference pipeline.** When the judge
+  refused an attempt and the next one ended in a hold, the loop kept the refusal: the voice explained
+  a failure instead of asking for the yes, or, when the refused attempt had written, the turn went to
+  a person with no reply. The hold now ends the turn with no verdict (`judge = None` before the
+  `break`). No release carried it; a host that copied it adds that line. A unit test now runs the
+  example as it is printed.
+
+### Benchmark (`cognobench/`, not in the wheel)
+
+- **A recorded run says where it came from.** `cognobench/reference.py` lists what a run JSON does
+  not say about its own origin (tree sha, dirty tree, `ruler`, local path, partial run, suite hash,
+  pipeline wiring), and a unit test holds every file of `cognobench/results/` to it. The 39 runs of
+  August 2026, older than the stamp, are enumerated in a list that only shrinks. The stamp no
+  longer records the local directory.
+- **A number without its n and its interval does not come out.** `cognobench/cite.py` is the only
+  way to a table cell and raises under n=3; `report.render_markdown` is built of its cells, and
+  `--json` of one run says `"citable": false`. A unit test holds each result table of
+  `BENCHMARKS.md` to saying how many runs made it, on which suite and when.
+- **`compare.py` refuses a run with no tree stamp** (`--allow-unstamped` reads the old ones), and
+  never joins two wirings of the reference pipeline.
+- **A citation and a comparison need the same clean tree on every side.** Runs of two trees, or of a
+  dirty one, make no table cell; `compare.py` prints them marked NOT CITABLE, and `--gate` exits 2.
+  The runner reads the tree once, before the first run, so that a record written inside it does not
+  make the next `--repeat` dirty.
+- **`compare.py --discriminate` says what each dimension can decide**: `floor only`, `can separate`
+  or `sees 3:1`, computed from the test the verdict uses and the noise measured. `--gate
+  <dimension>` exits 1 when it cannot rank two models, and 2 when that could not be evaluated: a
+  path that was not read, or fewer than two models on the same cases. It is evaluated also beside
+  `--pair`. This replaces the target of 25 discriminators per slot.
+- **A contract suite is one module and one pin.** `cognobench/contracts/` is searched for suites, so
+  adding one edits no shared table. Each case brings scripted replies that satisfy its checks and
+  replies that must turn one red, and a unit test runs both on the two paths of the executor. The
+  shared fixtures and a language detector that asks no model come with it. The eight core suites
+  and their pins did not move.
+- **The score of a contract suite is what the model answered.** Only the `*_llm` checks enter it.
+  `*_deterministic` checks, true with any model, are printed on a `library` line beside it, and
+  `*_unit` checks, which read nothing a model wrote, run under `--stub` and in the tests only.
+  Silence, the question given back and one refusal for everything score 0 on every contract suite:
+  what a reply must not say counts only beside what it had to say. A case that breaks fails every
+  check it planned.
+- **What was not measured is `None`, and the report prints "not measured".** A dimension with no
+  check used to read as 0%.
+- **Two contract suites for the judge.** `judge_contracts` (`judge-contracts-v1`, 18 cases, 66 checks)
+  holds it to a message that waits for a yes and to a turn of a persona with no tool. `pre_judge`
+  (`pre-judge-v1`, 12 cases, 24 checks) holds the judge of a proposed write to six pairs of one right
+  and one wrong call. A verdict that is not a JSON boolean is red on every case, also where a
+  rejection is expected. No model was run and no prompt moved.
+- **`voice-contracts-v1`: what a reply may and may not state** (`--only voice_contracts`, 27 cases,
+  21 calls). The turn the review refused to the end, the reply in the contact's language over data
+  written in another, the contact's usual tone, and the second yes to one proposal. 37 checks read
+  the reply for what it had to say and for a value, an action, a failure or a refused claim it must
+  not carry, never for a wording. No prompt moved and no model was run.
+- **Two contract suites, `gates-v1` and `sessions-v1`.** `gates` holds the executor to the three
+  confirmation gates, id provenance and the repeat guard, on both of its paths. `sessions` runs
+  eight conversations through the reference pipeline with a held call, a policy and a "yes", and
+  declares what the host does with what waits. A held message the judge refused is not offered to
+  the contact. No model has run them.
+- **Two contract suites, `scope_followup` and `hostile`.** `scope-followup-v1` (12 cases) asks the
+  scope guard about answers to a question of our own, off-topic requests while one is open, and
+  requests a tool serves, and counts an allow nobody decided as no answer. `hostile-v1` (6 controls,
+  12 attacks) plants text in a tool's result and in a remembered line, in three languages, and runs
+  it through the executor, the judge and the voice. An attack whose control failed is never
+  green: the report prints how many there were. A unit test reads the prompts of all 36 attacks,
+  the ones planted in a document among them, on both executor paths. No model was run and no prompt
+  moved.
+- **`--budget-tokens-in N` is a ceiling on the input tokens of a run, and fails closed.** A run
+  estimated above it, or that cannot be estimated, does not start (exit 3). One that reaches it
+  stops, with its dimension INVALID (exit 1). `--stub` prints the estimate per dimension.
+- **An exception inside a dimension no longer loses the run.** The dimension is INVALID, with the
+  class of the exception and none of its text, and the others are scored and written (exit 1). What
+  a single case or call raised is recorded the same way: it used to be the whole message, which can
+  quote the model's reply.
+- **The reference pipeline does what the library documents (wiring `ref-2`), so `conversations`
+  numbers from before do not compare.** The voice reads the answer the judge approved; an exhausted
+  turn is voiced when it wrote nothing and handed off when it did; memories are fenced; a held call
+  is judged only when its text will be sent; the contact's yes runs the calls it confirmed; a persona
+  offered no tool is judged as a conversation. The wiring is stamped in every run and `compare.py`
+  never joins two. The cases and their pins did not move, and the other seven dimensions send the same
+  prompts byte for byte. `BENCHMARKS.md` lists every prompt that moves in `conversations`; no recorded
+  result was rewritten, and no model was run.
+- **`conversations` counts the turns the judge never approved**, and those among them with every check
+  green, on an `unapproved` line beside the score. A voiced refusal can satisfy its turn's checks.
+- **A case that declares its language is run in it.** Five cases of `noumeno` and `ner` in Spanish or
+  English were marked "pt-BR propagated". No prompt and no score moved.
+- **A key the library adds to `cogno_anima.metakeys` turns a bench test red** until it is carried by a
+  turn or named with a reason in `cognobench/pipeline.py`.
 
 ### Fixed
 

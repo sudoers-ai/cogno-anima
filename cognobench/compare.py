@@ -31,33 +31,61 @@ Join hygiene (each rule earned by a measured incident):
   The suite pin answers "same cases?"; the tree sha answers "same bench and same
   library?", and until it was recorded the second question had no answer at all:
   two runs from two trees pooled under one model label and the difference between
-  the TREES was read as run-to-run noise. Absence is not drift — a run with no
-  stamp (every artifact predating it) is counted and NAMED, never silently paired.
+  the TREES was read as run-to-run noise.
+* A run with NO stamp is refused too. It says nothing about the code that made it, so
+  no comparison may claim anything about it. Every artifact older than the stamp has
+  none; ``--allow-unstamped`` reads them, and the report names how many there were.
+* Two MODELS are compared on one clean tree (``tree.one_clean_tree``). When they are not, the
+  table is still printed, each dimension it touches is marked NOT CITABLE, and ``--gate`` exits
+  2: the overrides above are for looking, and they never open a gate.
+* The dimensions that run the whole reference pipeline (``reference.WIRED_DIMENSIONS``)
+  also carry how it was wired (``config["wiring"]``). Two wirings hand the models different
+  prompts over the same cases, so they never join — the suite hash cannot see it.
 
 Usage:
     python -m cognobench.compare results/ --pair modelA modelB
     python -m cognobench.compare results/ --discriminate
+    python -m cognobench.compare results/ --gate ner        # exit 1: it cannot rank models
+                                                            # exit 2: nobody could tell
 """
 
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+from cognobench.reference import WIRED_DIMENSIONS, wiring_of
+from cognobench.tree import one_clean_tree
+from cognobench.types import suite_key
 
-def load_runs(paths: list[Path]) -> list[dict]:
-    runs = []
+
+def _read_runs(paths: list[Path]) -> tuple[list[dict], list[Path]]:
+    """The runs of these paths, and what gave none: a file that is missing, cut short or not a
+    run, and a folder with no JSON in it."""
+    runs, unread = [], []
     for p in paths:
         files = sorted(p.glob("*.json")) if p.is_dir() else [p]
+        if not files:
+            print(f"  ! no run in {p}", file=sys.stderr)
+            unread.append(p)
         for f in files:
             try:
-                runs.append(json.loads(f.read_text(encoding="utf-8")))
-            except (json.JSONDecodeError, OSError) as exc:
+                run = json.loads(f.read_text(encoding="utf-8"))
+                if not isinstance(run, dict):
+                    raise ValueError("not a run")
+                runs.append(run)
+            except (ValueError, OSError) as exc:       # a bad JSON and bad UTF-8 are ValueErrors
                 print(f"  ! skipping {f}: {exc}", file=sys.stderr)
-    return runs
+                unread.append(f)
+    return runs, unread
+
+
+def load_runs(paths: list[Path]) -> list[dict]:
+    return _read_runs(paths)[0]
 
 
 def _stable(results: list[bool]) -> bool | None:
@@ -96,17 +124,29 @@ def _tree_key(run: dict) -> str | None:
     return f"{sha}+dirty" if tree.get("dirty") else sha
 
 
-def _filter_tree_drift(label: str, runs: list[dict], allow: bool) -> list[dict]:
-    """Keep only the runs from the FIRST stamped tree seen — the same shape the suite
-    guard uses, for the same reason: pooling two trees turns a code difference into
-    noise. Unstamped runs are KEPT and named; absence of a stamp is not evidence of
-    drift, and every artifact written before the stamp existed has none."""
-    keys = {k for k in (_tree_key(r) for r in runs) if k}
+def _refuse_unstamped(label: str, runs: list[dict], allow: bool) -> list[dict]:
+    """Drop the runs that do not say which code made them, or keep and NAME them when the
+    caller asked for the old artifacts."""
     unstamped = sum(1 for r in runs if _tree_key(r) is None)
-    if unstamped:
+    if not unstamped:
+        return runs
+    if allow:
         print(f"  ! {label}: {unstamped}/{len(runs)} run(s) carry NO tree stamp — "
               f"pooled, but this comparison does not claim they ran the same code",
               file=sys.stderr)
+        return runs
+    print(f"  ! {label}: refusing {unstamped}/{len(runs)} run(s) with NO tree stamp — "
+          f"nothing says which code made them. --allow-unstamped reads artifacts older "
+          f"than the stamp.", file=sys.stderr)
+    return [r for r in runs if _tree_key(r) is not None]
+
+
+def _filter_tree_drift(label: str, runs: list[dict], allow: bool) -> list[dict]:
+    """Keep only the runs from the FIRST stamped tree seen — the same shape the suite
+    guard uses, for the same reason: pooling two trees turns a code difference into
+    noise. An unstamped run that got this far was let in on purpose, and is KEPT:
+    absence of a stamp is not evidence of drift."""
+    keys = {k for k in (_tree_key(r) for r in runs) if k}
     dirty = sorted(k for k in keys if k.endswith("+dirty"))
     if dirty:
         print(f"  ! {label}: measured on a DIRTY tree ({', '.join(k[:7] for k in dirty)})"
@@ -127,8 +167,19 @@ def _filter_tree_drift(label: str, runs: list[dict], allow: bool) -> list[dict]:
     return [r for r in runs if _tree_key(r) in (keep, None)]
 
 
-def _index(runs: list[dict], allow_tree_drift: bool = False) -> dict[str, dict]:
-    """label → {suites: {dim: (id, hash)}, dims: {dim: {key: [votes]}}}.
+def _pin(run: dict, dimension: str) -> tuple | None:
+    """What two runs of a dimension must share to be joined: the suite, and for a dimension
+    that runs the whole pipeline, the wiring. None when the run recorded neither."""
+    suite = (run.get("suites") or {}).get(suite_key(dimension)) or {}
+    pin = (suite["suite_id"], suite["suite_hash"]) if suite else ()
+    if dimension in WIRED_DIMENSIONS:
+        pin += (f"wiring={wiring_of(run)}",)
+    return pin or None
+
+
+def _index(runs: list[dict], allow_tree_drift: bool = False,
+           allow_unstamped: bool = False) -> dict[str, dict]:
+    """label → {suites: {dim: pin}, trees: {dim: [stamps]}, dims: {dim: {key: [votes]}}}.
 
     Collected per run first so a case_error can be expanded into FAIL votes for
     every key that case produced in the model's OTHER runs."""
@@ -141,8 +192,12 @@ def _index(runs: list[dict], allow_tree_drift: bool = False) -> dict[str, dict]:
 
     out: dict[str, dict] = {}
     for label, label_runs in per_label.items():
+        label_runs = _refuse_unstamped(label, label_runs, allow_unstamped)
         label_runs = _filter_tree_drift(label, label_runs, allow_tree_drift)
-        slot = {"suites": {}, "dims": defaultdict(lambda: defaultdict(list))}
+        if not label_runs:
+            continue
+        slot = {"suites": {}, "trees": defaultdict(list),
+                "dims": defaultdict(lambda: defaultdict(list))}
         parsed: list[tuple[dict, dict, dict]] = []   # (dim→{key: bool}, dim→errored ids, run)
         for run in label_runs:
             checks_by_dim: dict[str, dict] = defaultdict(dict)
@@ -151,16 +206,18 @@ def _index(runs: list[dict], allow_tree_drift: bool = False) -> dict[str, dict]:
                 if not dim.get("valid", True) or "checks" not in dim:
                     continue
                 name = dim["dimension"]
-                suite = run.get("suites", {}).get(
-                    name.split("_")[0] if name.startswith("superego") else name)
-                if suite:
-                    pin = (suite["suite_id"], suite["suite_hash"])
+                pin = _pin(run, name)
+                if pin:
                     prev = slot["suites"].setdefault(name, pin)
                     if prev != pin:
-                        print(f"  ! {label}/{name}: mixed suite versions {prev} vs "
+                        what = ("pipeline wirings"
+                                if name in WIRED_DIMENSIONS and prev[:-1] == pin[:-1]
+                                else "suite versions")
+                        print(f"  ! {label}/{name}: mixed {what} {prev} vs "
                               f"{pin} — refusing to join (re-baseline instead)",
                               file=sys.stderr)
                         continue
+                slot["trees"][name].append((run.get("config") or {}).get("tree"))
                 for c in dim["checks"]:
                     if c["field"] == "case_error":
                         errors_by_dim[name].add(c["case_id"])
@@ -198,6 +255,16 @@ def _floors(model_slot: dict) -> dict[str, int]:
     return floors
 
 
+def _not_citable(slots: "list[dict]", dim: str) -> str:
+    """Why `dim` over these models is not a comparison of the MODELS; "" when it is one."""
+    return one_clean_tree(tree for slot in slots
+                          for tree in (slot.get("trees") or {}).get(dim, ()))[1]
+
+
+def _marked(why: str) -> str:
+    return f"  ⚠ NOT CITABLE: {why}" if why else ""
+
+
 def _significant(b: int, c: int) -> bool:
     """Continuity-corrected McNemar: (|b−c|−1)²/(b+c) > 3.84 (χ², p≈0.05).
     The uncorrected 2·√(b+c) rule is anti-conservative exactly at this bench's
@@ -205,6 +272,32 @@ def _significant(b: int, c: int) -> bool:
     if b + c == 0:
         return False
     return (abs(b - c) - 1) ** 2 / (b + c) > 3.84
+
+
+def _thresholds() -> tuple[int, int]:
+    """(fewest discordant checks any verdict needs, fewest that show a 3-to-1 split).
+
+    Read off `_significant`, never written down: below the first number every comparison
+    is a tie by construction, however good the better model is."""
+    one_sided = next(n for n in itertools.count(1) if _significant(n, 0))
+    three_to_one = next(4 * k for k in itertools.count(1) if _significant(3 * k, k))
+    return one_sided, three_to_one
+
+
+FLOOR_ONLY, CAN_SEPARATE, SEES_3_TO_1 = "floor only", "can separate", "sees 3:1"
+
+
+def power(discriminators: int, floor: int) -> str:
+    """What a dimension can say about two models, from the checks that tell models apart and
+    the largest noise floor among the models measured. A verdict has to clear BOTH
+    (`pair`), so a dimension that cannot is a qualification floor: it can reject a model
+    and it cannot rank two that pass."""
+    one_sided, three_to_one = _thresholds()
+    if discriminators < one_sided or discriminators <= floor:
+        return FLOOR_ONLY
+    if discriminators >= three_to_one and discriminators // 2 > floor:
+        return SEES_3_TO_1
+    return CAN_SEPARATE
 
 
 def pair(by_model: dict, a: str, b: str) -> int:
@@ -219,7 +312,7 @@ def pair(by_model: dict, a: str, b: str) -> int:
     for dim in sorted(set(sa["dims"]) & set(sb["dims"])):
         if sa["suites"].get(dim) and sb["suites"].get(dim) \
                 and sa["suites"][dim] != sb["suites"][dim]:
-            print(f"  {dim:<16} suite versions differ — not comparable")
+            print(f"  {dim:<16} suite versions or pipeline wirings differ — not comparable")
             continue
         ca, cb = sa["dims"][dim], sb["dims"][dim]
         common = set(ca) & set(cb)
@@ -236,12 +329,22 @@ def pair(by_model: dict, a: str, b: str) -> int:
             verdict = f"{a if diff > 0 else b} WINS"
         else:
             verdict = "TIE (decide by cost / error direction, or escalate BOTH to n=10)"
-        print(f"  {dim:<16} {bwins:>4} {cwins:>4} {fa.get(dim, 2):>7} {fb.get(dim, 2):>7}  {verdict}")
+        print(f"  {dim:<16} {bwins:>4} {cwins:>4} {fa.get(dim, 2):>7} {fb.get(dim, 2):>7}  {verdict}"
+              + _marked(_not_citable([sa, sb], dim)))
     return 0
 
 
-def discriminate(by_model: dict) -> int:
-    """Tag every check across the model matrix; flag saturated dimensions.
+def _no_gate(gate: str, why: str) -> int:
+    """The gate fails CLOSED, and not with the exit code of a dimension that was looked at."""
+    print(f"\n  gate {gate}: cannot be evaluated — {why}", file=sys.stderr)
+    return 2
+
+
+def discriminate(by_model: dict, gate: str | None = None) -> int:
+    """Tag every check across the model matrix, and say per dimension what its
+    discriminators can decide (`power`). With `gate`, the exit code is 0 when THAT dimension
+    can separate two models, 1 when it cannot, and 2 when there is nothing to answer from:
+    fewer than two models measured it, or not on the same cases, or not on one clean tree.
 
     Cross-model suite guard: a dimension only joins when EVERY model measured it
     on the same suite pin — A on ner-v1 vs B on ner-v2 would tag suite drift as
@@ -252,8 +355,8 @@ def discriminate(by_model: dict) -> int:
             pins[dim].add(pin)
     skipped = {dim for dim, ps in pins.items() if len(ps) > 1}
     for dim in sorted(skipped):
-        print(f"  ! {dim}: models measured on different suite versions "
-              f"{sorted(pins[dim])} — excluded from tagging", file=sys.stderr)
+        print(f"  ! {dim}: models measured on different suite versions or pipeline "
+              f"wirings {sorted(pins[dim])} — excluded from tagging", file=sys.stderr)
 
     checks: dict[tuple[str, str, str], dict[str, bool]] = defaultdict(dict)
     for model, slot in by_model.items():
@@ -294,11 +397,37 @@ def discriminate(by_model: dict) -> int:
         by_dim[dim]["g"] += 1
     for (dim, _, _f) in tags["suspect"]:
         by_dim[dim]["s"] += 1
-    print("\n  ▼ per-dimension summary (saturated = 0 discriminators)")
+    floors: dict[str, int] = defaultdict(int)
+    for slot in by_model.values():
+        for dim, floor in _floors(slot).items():
+            floors[dim] = max(floors[dim], floor)
+    one_sided, three_to_one = _thresholds()
+    print(f"\n  ▼ per-dimension summary (saturated = 0 discriminators; under {one_sided} "
+          f"every pair is a TIE by construction, {three_to_one} show a 3-to-1 split)")
+    verdicts_by_dim: dict[str, str] = {}
     for dim, c in sorted(by_dim.items()):
+        verdicts_by_dim[dim] = power(c["d"], floors[dim])
         note = "  ⚠ SATURATED — cannot rank models" if c["d"] == 0 else ""
         note += "  ⚠ has suspects (quarantine: everyone stable-fails)" if c["s"] else ""
-        print(f"    {dim:<16} disc={c['d']:<4} guard={c['g']:<4} suspect={c['s']}{note}")
+        note += _marked(_not_citable(list(by_model.values()), dim))
+        print(f"    {dim:<16} disc={c['d']:<4} guard={c['g']:<4} suspect={c['s']:<3} "
+              f"floor={floors[dim]:<3} {verdicts_by_dim[dim]}{note}")
+    if gate:
+        measured = sum(1 for slot in by_model.values() if slot["dims"].get(gate))
+        if gate in skipped:
+            return _no_gate(gate, "its models do not share a suite version and a wiring")
+        if measured < 2:
+            return _no_gate(gate, f"measured by {measured} model{'s' * (measured != 1)}, "
+                                  f"and it takes two")
+        why = _not_citable(list(by_model.values()), gate)
+        if why:
+            return _no_gate(gate, why)
+        found = verdicts_by_dim[gate]
+        if found in (CAN_SEPARATE, SEES_3_TO_1):
+            print(f"\n  gate {gate}: {found}")
+            return 0
+        print(f"\n  gate {gate}: {found} — it cannot rank two models", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -310,28 +439,42 @@ def main(argv: list[str] | None = None) -> int:
                     help="paired per-check comparison between two model labels")
     ap.add_argument("--discriminate", action="store_true",
                     help="tag guard/discriminator/suspect across all models found")
+    ap.add_argument("--gate", metavar="DIMENSION",
+                    help="--discriminate, with exit 1 when DIMENSION cannot separate two "
+                         "models and 2 when that could not be evaluated (a path that was not "
+                         "read, fewer than two models, not one clean tree); evaluated before "
+                         "--pair")
     ap.add_argument("--include-stub", action="store_true",
                     help="index stub runs too (self-tests of the tool only)")
     ap.add_argument("--allow-tree-drift", action="store_true",
                     help="pool runs measured on DIFFERENT code trees (refused by "
                          "default — a tree difference is not run-to-run noise)")
+    ap.add_argument("--allow-unstamped", action="store_true",
+                    help="read runs that carry NO tree stamp (refused by default: nothing "
+                         "says which code made them) — for artifacts older than the stamp")
     args = ap.parse_args(argv)
 
-    runs = load_runs(args.paths)
+    runs, unread = _read_runs(args.paths)
     if args.include_stub:
         for r in runs:
             r.setdefault("config", {})["stub"] = False
-    by_model = _index(runs, allow_tree_drift=args.allow_tree_drift)
+    by_model = _index(runs, allow_tree_drift=args.allow_tree_drift,
+                      allow_unstamped=args.allow_unstamped)
     if not by_model:
-        print("no valid runs found (calibrate/mutate/stub runs are excluded)",
-              file=sys.stderr)
+        print("no valid runs found (calibrate/mutate/stub runs are excluded, and so are "
+              "runs with no tree stamp)", file=sys.stderr)
         return 2
+    code = 0
+    if args.gate and unread:
+        code = _no_gate(args.gate, f"could not read {', '.join(map(str, unread))}")
+    elif args.discriminate or args.gate:
+        code = discriminate(by_model, gate=args.gate)
     if args.pair:
-        return pair(by_model, *args.pair)
-    if args.discriminate:
-        return discriminate(by_model)
-    ap.print_help()
-    return 0
+        paired = pair(by_model, *args.pair)
+        return code or paired
+    if not (args.discriminate or args.gate):
+        ap.print_help()
+    return code
 
 
 if __name__ == "__main__":

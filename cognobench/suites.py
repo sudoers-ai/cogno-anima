@@ -17,7 +17,11 @@ Deliberately NOT hashed: prompts and models (they are the object under
 measurement, not the instrument) and check *predicates* (a scorer change is a
 code review concern; hashing code churns on refactors).
 
-Regenerate the pin file after a deliberate suite change + SUITE_ID bump:
+A contract suite (`cognobench/contracts/`) is pinned in a file of its own,
+``contracts/pins/<dimension>.json``, by the same rule: `registry` and `recorded` read both,
+so adding a suite touches no table that another suite is in.
+
+Regenerate the pins after a deliberate suite change + SUITE_ID bump:
 
     python -m cognobench.suites --update
 """
@@ -27,12 +31,15 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+from collections.abc import Iterable
 from pathlib import Path
+
+from cognobench import contracts
 
 _PIN_FILE = Path(__file__).resolve().parent / "suite_hashes.json"
 
 
-def canonical_suite_hash(cases: list) -> str:
+def canonical_suite_hash(cases: Iterable) -> str:
     """sha256 (16 hex chars) of the canonical JSON of a case list.
 
     ``dataclasses.asdict`` walks nested case dataclasses (multi-turn cases);
@@ -68,6 +75,8 @@ def registry() -> dict[str, dict]:
         "superego": (SUPEREGO_SUITE, SUPEREGO_CASES),
         "drift": (DRIFT_SUITE, DRIFT_CASES),
         "conversations": (CONV_SUITE, CONVERSATION_CASES),
+        **{dim: (contract.suite_id, contract.cases)
+           for dim, contract in contracts.discover().items()},
     }
     return {
         dim: {
@@ -83,22 +92,32 @@ def registry() -> dict[str, dict]:
 def _published_ids() -> set[str]:
     """Suite ids already on origin/main — the ones whose baselines are public."""
     import subprocess
+
+    def on_main(path: str) -> dict | None:
+        blob = subprocess.run(["git", "show", f"origin/main:cognobench/{path}"],
+                              capture_output=True, text=True, cwd=str(_PIN_FILE.parent),
+                              timeout=10)
+        return json.loads(blob.stdout) if blob.returncode == 0 else None
+
     try:
-        blob = subprocess.run(
-            ["git", "show", "origin/main:cognobench/suite_hashes.json"],
-            capture_output=True, text=True, cwd=str(_PIN_FILE.parent), timeout=10)
-        if blob.returncode != 0:
+        core = on_main("suite_hashes.json")
+        if core is None:
             return {info["suite_id"] for info in recorded().values()}  # conservative
-        return {info["suite_id"] for info in json.loads(blob.stdout).values()}
+        pins = [on_main(f"contracts/pins/{dim}.json") for dim in contracts.discover()]
+        return {info["suite_id"] for info in [*core.values(), *pins] if info}
     except Exception:  # noqa: BLE001 — no git/no remote: be conservative
         return {info["suite_id"] for info in recorded().values()}
 
 
 def recorded() -> dict[str, dict]:
-    """The pinned {dimension: {suite_id, suite_hash}} from suite_hashes.json."""
-    if not _PIN_FILE.exists():
-        return {}
-    return json.loads(_PIN_FILE.read_text(encoding="utf-8"))
+    """The pinned {dimension: {suite_id, suite_hash, cases}}: suite_hashes.json, plus one
+    file per contract suite."""
+    pins = json.loads(_PIN_FILE.read_text(encoding="utf-8")) if _PIN_FILE.exists() else {}
+    for dim in contracts.discover():
+        path = contracts.pin_file(dim)
+        if path.exists():
+            pins[dim] = json.loads(path.read_text(encoding="utf-8"))
+    return pins
 
 
 def update_pins() -> dict[str, dict]:
@@ -128,8 +147,16 @@ def update_pins() -> dict[str, dict]:
             f"did not. Bump the SUITE_ID in the cases file first — a version "
             f"bump is what tells every published table its numbers went stale."
         )
-    _PIN_FILE.write_text(json.dumps(live, indent=2, ensure_ascii=False) + "\n",
-                         encoding="utf-8")
+    own_file = contracts.discover()
+    _PIN_FILE.write_text(json.dumps({dim: info for dim, info in live.items()
+                                     if dim not in own_file},
+                                    indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    for dim in own_file:
+        if pinned.get(dim) != live[dim]:
+            path = contracts.pin_file(dim)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(live[dim], indent=2, ensure_ascii=False) + "\n",
+                            encoding="utf-8")
     return live
 
 
@@ -140,7 +167,7 @@ if __name__ == "__main__":
         for dim, info in pins.items():
             print(f"  {dim:<14} {info['suite_id']:<16} {info['suite_hash']}  "
                   f"({info['cases']} cases)")
-        print(f"\nrecorded → {_PIN_FILE}")
+        print(f"\nrecorded → {_PIN_FILE} (a contract suite: contracts/pins/)")
     else:
         live, pinned = registry(), recorded()
         drift = [d for d in live

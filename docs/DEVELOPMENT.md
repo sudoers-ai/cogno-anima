@@ -15,7 +15,7 @@ Integration tests use real models and are written to be deterministic (`temperat
 
 **The version is written once**, in `cogno_anima/_version.py` (0.1.14). `cogno_anima.__version__` is that constant and `pyproject.toml` reads the same line (`dynamic = ["version"]`); it declares no number. It used to come from `importlib.metadata`, which answers for the INSTALLED distribution: from a source tree the code said 0.1.0 while the tree declared 0.1.5. A release bumps that file and adds the `CHANGELOG.md` entry; `tests/unit/test_version_has_one_source.py` compares the package, the build configuration and the changelog's first heading, and the wheel test checks the wheel it builds.
 
-The **CognoBench** cognitive benchmark lives in `cognobench/` — see `cognobench/CLAUDE.md` for its design (loaded when working there).
+The **CognoBench** cognitive benchmark lives in `cognobench/` — see `cognobench/CLAUDE.md` for its design (loaded when working there). A run on a paid provider takes `--budget-tokens-in N`, a ceiling on its LLM input tokens (embeddings are not counted) that fails closed: read the estimate with `--stub` over the same `--only`/`--limit`, then pass the ceiling. A new contract suite is a module in `cognobench/contracts/` plus its pin (`python -m cognobench.suites --update`); no shared table is edited.
 
 **`docs/NETWORK_PERSONA_CHANNEL.md`** is the contract for the three things this library does NOT
 own — the **persona** (four prompt strings and an opaque label), the **channel** (nothing at all:

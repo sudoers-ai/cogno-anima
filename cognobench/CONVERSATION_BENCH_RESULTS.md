@@ -1,5 +1,9 @@
 # conversations dimension — CognoBench results
 
+> **Every number on this page is on wiring `ref-1`** of the reference pipeline. A run of today
+> is on `ref-2` (`cognobench/pipeline.py: WIRING`) and does not compare with them, although the
+> cases are the same: `BENCHMARKS.md`, *Two wirings of `conversations`*, says what changed.
+
 The broad **end-to-end** simulation: whole multi-turn **sessions** modelling the
 host's `sessions` / `turns` / `memories` tables (persona + `mcp_module`
 metadata, conversation history, and injected memories) driven through the FULL

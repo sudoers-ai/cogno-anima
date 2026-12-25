@@ -55,3 +55,30 @@ def test_a_repeated_run_does_not_claim_to_be_a_single_draw():
 def test_an_empty_dimension_does_not_get_a_dispersion_note():
     """Nothing was measured, so there is nothing to say an interval about."""
     assert "NO interval" not in render(BenchReport(model="m"), show_failures=False)
+
+
+def test_what_was_not_measured_is_none_and_never_zero():
+    """`0.0` and a median of 0 read as a model that got everything wrong."""
+    nothing = DimensionResult(name="d")
+    dead = _report([True, False]).dimensions[0]
+    dead.invalid_reason = "transport: c: ConnectError"
+    for dim in (nothing, dead):
+        report = BenchReport(dimensions=[dim], model="m")
+        assert dim.accuracy is None and report.accuracy is None
+        said = report.to_dict()
+        assert said["overall_accuracy"] is None and said["dimensions"][0]["accuracy"] is None
+        assert "not measured" in render(report, show_failures=False)
+        assert "0.0%" not in render(report, show_failures=False)
+        slot = aggregate_runs([report, report])["d"]
+        assert [slot[k] for k in ("correct_median", "correct_min", "correct_max", "stable_correct",
+                                  "noise_floor")] == [None] * 5
+        out = render_aggregate({"d": slot})
+        assert "not measured" in out and "0.0%" not in out
+
+
+def test_a_model_that_got_everything_wrong_is_still_a_zero():
+    report = _report([False, False])
+    assert report.accuracy == report.dimensions[0].accuracy == 0.0
+    slot = aggregate_runs([report, report])["d"]
+    assert (slot["correct_median"], slot["stable_correct"], slot["noise_floor"]) == (0, 0, 2)
+    assert "0/2 [0–0]" in render_aggregate({"d": slot})

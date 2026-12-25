@@ -9,6 +9,7 @@ no SkillRegistry, no infra. Scoring targets cogno-anima's `IntentResult`,
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 import httpx
 from pydantic import ValidationError
@@ -34,6 +35,8 @@ from cognobench.harness import PROMPTS_DIR, SLANGS
 from cognobench.pipeline import ReferencePipeline
 
 from cogno_synapse import LLMBackend, Embedder
+from cogno_anima import metakeys as mk
+from cogno_anima.security.visible_text import visible_text
 from cogno_anima.stages.ego import EgoStage
 from cogno_anima.stages.superego import SuperegoStage
 from cogno_anima.types import (
@@ -42,7 +45,8 @@ from cogno_anima.types import (
 )
 
 
-def _note_error(dim: DimensionResult, case_id: str, exc: Exception) -> bool:
+def _note_error(dim: DimensionResult, case_id: str, exc: Exception,
+                planned: Iterable[tuple[str, str, object]] = ()) -> bool:
     """Denominator guard (plan 0.3). Classify a per-case exception:
 
     * **model fault** (``StageParseError``, pydantic ``ValidationError``): the model
@@ -54,21 +58,32 @@ def _note_error(dim: DimensionResult, case_id: str, exc: Exception) -> bool:
       errored case and splice" (that re-measures the hardest cases under different
       conditions and once produced two published totals for one run). Returns True
       (caller stops burning calls on an invalid dimension).
+
+    What is recorded is the CLASS of the exception and none of its text: a parse error quotes
+    the reply, a transport error what the provider answered, and a recorded run is published.
+
+    ``planned`` is every check the case owed, ``(case_id, field, expected)``. A suite that can
+    say it (the contract suites) gets each one it did not reach as a failed check under its own
+    name, instead of one ``case_error``: a case that broke is as long as one that ran.
     """
-    dim.errors.append((case_id, repr(exc)))
+    kind = type(exc).__name__
+    dim.errors.append((case_id, kind))
     if isinstance(exc, (StageParseError, ValidationError)):
         # One failed check UNDER-weights a garbled case vs answering all its
         # checks wrong (accepted: the planned per-field set is not knowable
         # here); compare.py rebalances cross-run by voting FAIL on the case's
         # known keys.
-        dim.checks.append(CheckResult(case_id, "case_error", "no exception",
-                                      repr(exc)[:90], False))
+        written = {check.key for check in dim.checks}
+        owed = [CheckResult(case, name, str(expected), f"not reached: {kind}", False)
+                for case, name, expected in planned if (case, name) not in written]
+        dim.checks += owed or [
+            CheckResult(case_id, "case_error", "no exception", kind, False)]
         return False
     reason = "transport" if isinstance(
         exc, (httpx.HTTPError, SynapseError, ConnectionError, TimeoutError, OSError)
     ) else "unattributable"
     if dim.invalid_reason is None:
-        dim.invalid_reason = f"{reason}: {case_id}: {exc!r}"
+        dim.invalid_reason = f"{reason}: {case_id}: {kind}"
     return True
 
 
@@ -150,6 +165,18 @@ def _language_check(field_name: str, actual: str, case_expect: str, forced: str 
     return None
 
 
+def _case_language(expected: str, run_language: str | None) -> str | None:
+    """The language a case is run in: its own when it declares one, else the run's.
+
+    The run forces ONE language on every case (pt-BR by default), so a Spanish or English
+    sentence was marked "pt-BR propagated": a green about a language nobody spoke. A case that
+    declares the run's language keeps the run's spelling of it (`pt-BR`, not `pt`)."""
+    if (run_language is None or not expected
+            or _lang_prefix(expected) == _lang_prefix(run_language)):
+        return run_language
+    return expected
+
+
 # ──────────────────────────────────────────────────────────────────────────
 #  NOUMENO
 # ──────────────────────────────────────────────────────────────────────────
@@ -161,7 +188,8 @@ async def run_noumeno(
     for case in cases:
         try:
             metadata = {"conversation_history": case.conversation} if case.conversation else None
-            ctx = await pipe.run(case.input, force_language=language,
+            forced = _case_language(case.expect_language, language)
+            ctx = await pipe.run(case.input, force_language=forced,
                                  stop_after="noumeno", metadata=metadata)
             n = ctx.noumeno
             _tally_repairs(dim, n)
@@ -172,7 +200,7 @@ async def run_noumeno(
             checks.append(("drift_tag_valid", "valid", n.drift_tag,
                            n.drift_tag in VALID_DRIFT_TAGS))
 
-            lang_check = _language_check("language", n.language, case.expect_language, language)
+            lang_check = _language_check("language", n.language, case.expect_language, forced)
             if lang_check:
                 checks.append(lang_check)
             if case.expect_changed is not None:
@@ -203,7 +231,8 @@ async def run_ner(
     dim = DimensionResult(name="ner")
     for case in cases:
         try:
-            ctx = await pipe.run(case.input, force_language=language, stop_after="ner")
+            forced = _case_language(case.expect_language, language)
+            ctx = await pipe.run(case.input, force_language=forced, stop_after="ner")
             intent = ctx.intent
             if intent is None:
                 dim.errors.append((case.id, "intent is None"))
@@ -221,7 +250,7 @@ async def run_ner(
             if case.expect_temporal:
                 a = (intent.temporal_class or "").upper()
                 checks.append(("temporal", case.expect_temporal, a, a == case.expect_temporal.upper()))
-            lang_check = _language_check("langue", intent.langue or "", case.expect_language, language)
+            lang_check = _language_check("langue", intent.langue or "", case.expect_language, forced)
             if lang_check:
                 checks.append(lang_check)
             if case.expect_pii_risk:
@@ -559,7 +588,7 @@ async def run_superego(
             except Exception as exc:  # noqa: BLE001 — transport/unknown
                 for kind, kb in kind_backend.items():
                     if kb is be and dims[kind].invalid_reason is None:
-                        dims[kind].invalid_reason = f"transport probe: {exc!r}"
+                        dims[kind].invalid_reason = f"transport probe: {type(exc).__name__}"
 
     await _probe()
     for case in cases:
@@ -620,6 +649,11 @@ async def run_conversations(
     """Drive whole sessions through the ReferencePipeline, threading id_state +
     history + injected memories (modelling the sessions/turns/memories tables)."""
     dim = DimensionResult(name="conversations")
+    # Side metric: the turns the judge never approved, and those among them no check flags. An
+    # exhausted turn is voiced, so its reply can satisfy every check it has, and only the turns
+    # with `expect_no_handoff` say otherwise.
+    turns = unflagged = 0
+    unapproved: dict[str, int] = {}
     pipe = ReferencePipeline(prompts_dir=PROMPTS_DIR, embedder=embedder, slangs=SLANGS)
     tool_calls: dict[str, int] = {}     # side metrics (0.4b), as in run_ego
     tool_failures: dict[str, int] = {}
@@ -633,7 +667,8 @@ async def run_conversations(
             case_lang = (language if case.force_language == INHERIT_LANGUAGE
                          else case.force_language)
             for idx, turn in enumerate(case.turns, start=1):
-                ctx = PipelineContext(user_input=turn.user, force_language=case_lang)
+                ctx = PipelineContext(user_input=visible_text(turn.user),
+                                      force_language=case_lang)
                 ctx.metadata.update(carry)
                 ctx.metadata["turn_number"] = idx
                 ctx.metadata["active_persona_id"] = case.persona
@@ -641,7 +676,10 @@ async def run_conversations(
                 if history:
                     ctx.metadata["last_rewritten"] = history[-1]
                 if turn.memories:
-                    ctx.metadata["ego_context"] = "[MEMORIES]\n" + "\n".join(turn.memories)
+                    # Recalled memories are other people's words: they go in the context
+                    # the stages fence, never in the one they trust.
+                    ctx.metadata[mk.EGO_CONTEXT_UNTRUSTED] = visible_text(
+                        "[MEMORIES]\n" + "\n".join(turn.memories))
 
                 disp = ConvDispatcher()
                 slot = slots or {}
@@ -663,6 +701,11 @@ async def run_conversations(
                         tool_calls[call.tool] = tool_calls.get(call.tool, 0) + 1
                         if call.ok is False:
                             tool_failures[call.tool] = tool_failures.get(call.tool, 0) + 1
+
+                scored_before = len(dim.checks)
+                # Two ways to end without an answer the judge approved: escalated, or voiced
+                # as a reply that explains why there is none (nothing had been written).
+                gave_up = ctx.needs_handoff or ctx.stop_reason == "judge_exhausted"
 
                 # ── hard invariants (always) ──
                 dim.checks.append(CheckResult(tag, "route_valid", "in set", route,
@@ -695,11 +738,17 @@ async def run_conversations(
                     dim.checks.append(CheckResult(tag, "grounded(soft)", turn.expect_response_contains,
                                                   resp[:60], True if calibrate else ok))
                 if turn.expect_no_handoff:
-                    # The spurious-handoff class at the e2e layer: a valid,
-                    # answerable turn must not end in escalation.
+                    # The spurious-handoff class at the e2e layer: a valid, answerable
+                    # turn must not end either way. Reading only `needs_handoff` would turn
+                    # every rejection of a turn that wrote nothing green.
                     dim.checks.append(CheckResult(tag, "no_handoff(soft)", "False",
-                                                  str(ctx.needs_handoff),
-                                                  True if calibrate else not ctx.needs_handoff))
+                                                  str(gave_up),
+                                                  True if calibrate else not gave_up))
+
+                turns += 1
+                if gave_up:
+                    unapproved[ctx.stop_reason] = unapproved.get(ctx.stop_reason, 0) + 1
+                    unflagged += all(c.correct for c in dim.checks[scored_before:])
 
                 # ── thread state forward ──
                 carry = {"id_state": ctx.metadata.get("id_state", {})}
@@ -712,6 +761,9 @@ async def run_conversations(
         except Exception as exc:  # noqa: BLE001
             if _note_error(dim, case.id, exc):
                 break
+    dim.meta["turns"] = turns
+    dim.meta["unapproved_turns"] = dict(sorted(unapproved.items()))
+    dim.meta["unapproved_unflagged"] = unflagged
     if tool_calls:
         dim.meta["tool_calls"] = dict(sorted(tool_calls.items()))
         dim.meta["tool_failures"] = dict(sorted(tool_failures.items()))

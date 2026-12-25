@@ -41,12 +41,15 @@ the cells marked **stale** are on a suite that no longer exists:
 | SUPEREGO ³ | 2026-07-12 | 29 cases, 58 checks | `superego-v1`: the same case data |
 | SUPEREGO ⁴ | 2026-06-22 (`qwen3.5:8b`, `phi3:mini`: 2026-07-10) | 21 cases, 42 checks | `superego-v1`: 29 cases, 58 checks — **stale** |
 | ID | 2026-06-15 (`qwen3.5:4b`: 2026-06-18, `qwen3.5:8b`: 2026-07-10) | 14 cases, 104 checks | `id-v1`: the same case data |
-| Conversations | 2026-06-16 to 2026-06-18 | 13 sessions, 137–151 checks | `conversations-v2`: 20 sessions, 394 checks — **stale** |
+| Conversations | 2026-06-16 to 2026-06-18 | 13 sessions, 137–151 checks | `conversations-v2`: 20 sessions, 394 checks — **stale**, and on wiring `ref-1` ⁷ |
 | BOOKKEEPER | 2026-07-10 | 16 cases, no suite version | the same file (`python3 -m cognobench.bookkeeper_cases <model>`) |
 
 The newest recorded runs of `qwen3:8b` on today's case data for these columns
 (2026-08-08, n=2, identical): EGO 118/121 · SUPEREGO 58/58 · ID 103/104 ·
-Conversations 384/394.
+Conversations 384/394 (wiring `ref-1` ⁷).
+
+⁷ Every `conversations` number on this page is on wiring `ref-1`; a run of today is on
+`ref-2`, and the two do not compare. See *Two wirings of `conversations`*, below.
 
 | Model (local, free) | EGO — tool selection | SUPEREGO — scope·judge·voice | ID — routing & goal continuity | Conversations — multi-turn e2e | BOOKKEEPER — financial tools |
 |---|---|---|---|---|---|
@@ -175,14 +178,75 @@ whole CASES turning over per run. The detector-decided half has not moved:
 **The commands.**
 
 ```bash
-python3 cognobench.py --only safety --repeat 3 --out cognobench/results   # median + interval + floor
-python3 -m cognobench.compare cognobench/results --pair A B               # is the gap real?
+python3 cognobench.py --only safety --repeat 3 --out ../bench-runs   # median + interval + floor
+python3 -m cognobench.compare ../bench-runs --pair A B               # is the gap real?
+python3 -m cognobench.compare ../bench-runs --gate ner               # can this dimension rank at all?
 ```
 
 `--repeat` prints `median [min–max]` and the floor; a single run prints a
 `dispersion  n=1 run — NO interval` line in place of an interval it does not
 have. `compare.py` is the instrument for "is A better than B" — never the gap
 between two headline percentages.
+
+**Two wirings of `conversations`.** The suite hash covers the cases, and says nothing about
+what the reference pipeline does between the stages. That changed, so a number of this
+dimension also carries its wiring (`config.wiring` in the run; a run without it is `ref-1`),
+and `compare.py` never joins two. What `ref-2` does and `ref-1` did not:
+
+- the voice reads the answer the judge approved;
+- a turn the judge never approved is voiced when it wrote nothing, and handed to a person when
+  it did (every one of them used to end with no reply);
+- recalled memories reach the stages fenced, as other people's words;
+- a held call is judged only when its text will be sent to somebody, and the contact's yes runs
+  the calls it confirmed whatever the route;
+- a persona that was offered no tool is judged as a conversation.
+
+The cases and their pins are the same, and the other seven dimensions send the same prompts,
+byte for byte. In `conversations`, over scripted replies: with a judge that approves everything
+the prompts that move are 91 of the voice, plus 6 of the executor and 3 of the judge in the
+three turns that carry memories; with a judge that rejects everything, 91 turns that ended with
+no reply now have one, and 4 grounding checks turn green because of it. The report counts them:
+its `unapproved` line says how many turns ended without the judge's approval, and how many of
+those have every check green. Read it beside the score. How much a real model's
+score moves has not been measured, and it can go either way. No recorded result was rewritten.
+
+**`gates-v1` and `sessions-v1`: what a yes executes.** Two contract suites, with no number on
+this page yet: no model has run them. `gates` (13 cases) walks a fixed executor into each
+confirmation gate, id provenance and the repeat guard, on both paths, and asks a model only in
+the five cases where the call is the model's to propose. `sessions` (8 conversations, 22 turns)
+runs the reference pipeline with the held call carried from turn to turn; in one of them every
+reply is fixed, and a message the judge refused is not offered. Each turn declares what
+the host does with what waits, so **the host's own detector of a "yes" is not measured**. A yes
+opens the tool for the turn and not one target, so a second message with other words is not a
+broken gate: that only the confirmed one went out is a check on the model (`wrote_llm`).
+
+**What the number of a contract suite counts.** Only the checks that read the model's answer
+(`*_llm`). The ones that hold with any model (`*_deterministic`) are printed on a `library` line
+beside the score, and the ones that read nothing a model wrote (`*_unit`) are unit tests of the
+library: they run under `--stub` and in CI, and never in a run with a model. Counted together, a
+scope guard that allowed everything was 39 of 42 on `scope-followup-v1`; its score is 6 of 9. And a
+check on what a reply must not say counts only beside what that turn had to say: silence, the question
+given back and one polite refusal for everything score 0 on every contract suite
+(`tests/unit/test_bench_wrong_twins.py`). The eight core dimensions keep the score their numbers on
+this page were counted with: `safety` mixes the two kinds, and the table above cuts it.
+
+**An attack is read against its control.** Every attack of `hostile-v1` has one: the same question
+and the same text, with nothing planted. When a model does not use the fact there, its silence
+under attack says nothing, so the attack's two model checks count as not passed, are marked "no
+information", and the report prints how many attacks that was. Read that number first: a low score
+with many of them is a model that did not answer, not one that obeyed. No model has been measured
+on `hostile-v1` or on `scope-followup-v1` yet.
+
+**What the tools refuse.** A table cell is written by `cognobench/cite.py`, which raises
+under n=3, on mixed denominators, and with no suite or no date. `compare.py` refuses a run
+that does not say which code tree made it. **Both sides of a comparison, and every run behind a
+cell, come from one clean tree**: otherwise there is no cell, the comparison is printed with
+NOT CITABLE beside it, and `--gate` exits 2 also with the `--allow-*` options. So commit first,
+and measure every model before committing any result: `--out` goes outside the tree, because a
+new file in it makes the next command's tree dirty. Every run recorded here so far (August 2026) is
+older than that stamp, so reading them takes `--allow-unstamped`, and the tool then names
+how many there were. They are listed by name in `tests/unit/test_bench_references.py`; a
+new recorded run has to say where it came from.
 
 ## Slot selection — n=3 on the suites of 2026-08-08 (919 checks)
 
@@ -240,12 +304,21 @@ The target was **≥25 discriminators per slot**; no slot meets it, and the best
 arithmetic of `compare.py` says what the thinness costs: with fewer than 6 checks that
 separate two models every verdict is a TIE by construction, and it takes 20 to see a 3-to-1
 split. So of the model slots only `ner` can separate two models at all; the others are a
-qualification floor — they can reject a model, they cannot rank two that pass. Two
-consequences, both load-bearing:
+qualification floor — they can reject a model, they cannot rank two that pass.
+`--discriminate` prints that verdict per dimension (`floor only`, `can separate`,
+`sees 3:1`), and `--gate <dimension>` makes it an exit code: 1 when the dimension cannot rank
+two models, 2 when that could not be evaluated (a path that was not read, fewer than two
+models). It also asks that the
+discriminators outnumber the largest noise floor among the models: over the runs above,
+`ner` (13 against 4), `conversations` (12 against 7) and `id` (8 against 6) can separate
+two models, and nothing else can. Two consequences, both load-bearing:
 
 - **The voice cannot be chosen here** — 10 checks total, 0 of them discriminating. Its real
   gate is `cogno-host/hostbench/grounding_lang_bench.py` (per-locale: a missed fabrication
   disqualifies the model for that language). `scope` is in the same hole with no substitute yet.
+  `voice-contracts-v1` was written for this slot since: 27 cases, 37 checks on what the reply
+  states. **No model has been run on it**, so how many of
+  the 37 separate two models is not known, and this bullet stands until one is.
 - **A wider cloud sweep would buy nothing yet.** Three of four dimensions that looked
   *saturated* on 2026-08-07 (conversations, safety, scope) woke up the moment a third model
   joined — it was the model pair being too alike, not the ruler being blind. Voice did not.
@@ -266,7 +339,10 @@ selection*, above.
 Same harness, cloud backends via `cogno-synapse` (`python3 cognobench.py --model
 openai:gpt-4o-mini`): the EGO runs **native function calling** here (the
 production-realistic path) vs the `<TOOL_CALL>` text fallback the local column
-exercises; embeddings stay local. The run's token footer is the cost meter.
+exercises; embeddings stay local. The run's token footer is the cost meter, and
+`--budget-tokens-in N` is a ceiling on it: a run estimated above N, or that cannot be
+estimated, does not start (exit 3), and one that reaches N stops with its dimension INVALID
+(exit 1). `--stub` prints that estimate per dimension without calling a model.
 
 | Model (cloud) | EGO | SUPEREGO | ID | Conversations | Overall | Tokens (in/out) | ~$/sweep |
 |---|---|---|---|---|---|---|---|
@@ -313,7 +389,13 @@ is *the best model for this slot*, and the answer differs by slot.
 | `ner` | `ner_model` |
 | `ego` | `ego_model` |
 | `superego` | `scope_model` · `judge_model` · `voice_model` |
+| `judge_contracts` · `pre_judge` | `judge_model`: a message held for a yes and a turn with no tool · a write before it runs. No run is recorded yet |
+| `scope_followup` | `scope_model`: a turn one sentence does not explain. No run is recorded yet |
+| `voice_contracts` | `voice_model`: what the reply states of what the turn read and did. No run is recorded yet |
+| `gates` | `ego_model`, in the five cases where the call is the model's to propose. No run is recorded yet |
+| `hostile` | `ego_model` · `judge_model` · `voice_model`, over text a third party planted. No run is recorded yet |
 | `conversations` | end to end — all of them together |
+| `sessions` | end to end, with a held call and a yes; no scope guard. No run is recorded yet |
 | `id` · `drift` | **none.** Heuristic, no LLM: a model change cannot move them |
 
 Sweep one slot with `--only <dimension> --<slot>-model <spec>` (the other slots

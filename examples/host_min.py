@@ -104,7 +104,8 @@ VOICE_PROMPT = ("You are a warm, concise finance assistant. Reply in the user's 
                 "language; keep figures exactly as in the tool data.")
 
 
-# ── 3. The host orchestrator (mirrors ReferencePipeline, but as host code) ────
+# ── 3. The host orchestrator — the smallest loop: every exhaustion escalates;
+#       `cognobench/pipeline.py` voices the ones that wrote nothing ──────────────
 
 class MiniHost:
     def __init__(self, gen_backend, ego_backend, voice_backend, embedder) -> None:

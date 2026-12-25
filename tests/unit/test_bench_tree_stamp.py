@@ -126,7 +126,8 @@ def test_a_stub_run_records_the_tree_in_its_config():
     written = list(out_dir.glob("*.json"))
     assert len(written) == 1, written
     tree = json.loads(written[0].read_text())["config"]["tree"]
-    assert set(tree) >= {"sha", "dirty", "ruler", "path", "subject", "committed"}
+    assert set(tree) >= {"sha", "dirty", "ruler", "subject", "committed"}
+    assert "path" not in tree, "a persisted run is published; the directory names one machine"
     # Round-trips out of the artifact and back into the renderer, unchanged.
     assert TreeId(**tree).stamp()
 
@@ -177,12 +178,28 @@ def test_allow_tree_drift_pools_them_and_says_so(tmp_path, capsys):
     assert "--allow-tree-drift" in capsys.readouterr().err
 
 
-def test_an_unstamped_run_is_named_when_nothing_is_being_filtered(tmp_path, capsys):
-    """One tree plus an unstamped run: nothing to filter, but the reader is still told
-    that this comparison does not CLAIM the two ran the same code."""
+def test_an_unstamped_run_is_refused(tmp_path, capsys):
+    """Nothing says which code made it, so no comparison may claim anything about it."""
     _run(tmp_path, "a.json", sha="a" * 40, correct=True)
     _run(tmp_path, "b.json", sha=None, correct=False)
     by_model = compare._index(compare.load_runs([tmp_path]))
+    assert by_model["m +e"]["dims"]["ner"][("c1", "f")] == [True]
+    err = capsys.readouterr().err
+    assert "refusing 1/2 run(s) with NO tree stamp" in err and "--allow-unstamped" in err
+
+
+def test_only_unstamped_runs_leave_nothing_to_compare(tmp_path, capsys):
+    _run(tmp_path, "a.json", sha=None)
+    assert compare.main([str(tmp_path), "--discriminate"]) == 2
+    assert compare.main([str(tmp_path), "--discriminate", "--allow-unstamped"]) == 0
+
+
+def test_an_unstamped_run_is_named_when_nothing_is_being_filtered(tmp_path, capsys):
+    """Asked for by name (`--allow-unstamped`) and one tree: nothing to filter, but the
+    reader is still told that this comparison does not CLAIM the two ran the same code."""
+    _run(tmp_path, "a.json", sha="a" * 40, correct=True)
+    _run(tmp_path, "b.json", sha=None, correct=False)
+    by_model = compare._index(compare.load_runs([tmp_path]), allow_unstamped=True)
     assert sorted(by_model["m +e"]["dims"]["ner"][("c1", "f")]) == [False, True]
     err = capsys.readouterr().err
     assert "NO tree stamp" in err
@@ -196,11 +213,12 @@ def test_an_unstamped_run_survives_a_REAL_tree_split(tmp_path):
     returns early, so a mutation making absence count as drift left it GREEN (measured —
     M3 survived the first cut of this file). The property only becomes reachable when two
     stamped trees force a filter AND an unstamped run has to survive it. Every artifact
-    written before the stamp existed carries none; dropping them deletes the history."""
+    written before the stamp existed carries none; whoever asked for them gets them all."""
     _run(tmp_path, "a.json", sha="a" * 40, correct=True)     # kept: first tree seen
     _run(tmp_path, "b.json", sha="b" * 40, correct=True)     # dropped: the other tree
     _run(tmp_path, "c.json", sha=None, correct=False)        # unstamped: must SURVIVE
-    votes = compare._index(compare.load_runs([tmp_path]))["m +e"]["dims"]["ner"][("c1", "f")]
+    votes = compare._index(compare.load_runs([tmp_path]), allow_unstamped=True)[
+        "m +e"]["dims"]["ner"][("c1", "f")]
     assert sorted(votes) == [False, True], (
         f"the unstamped run must survive the tree filter and the second tree must not; "
         f"got {votes}"

@@ -1,17 +1,13 @@
 """
-cognobench — Cognitive benchmark for cogno-anima.
+cognobench — cognitive benchmark for cogno-anima.
 
-A self-contained, dependency-light benchmark for the cognitive layer
-(NOUMENO → NER → Drift) of cogno-anima. Unlike the parent Cogno SaaS
-benchmark, this one has NO business/infra coupling: it drives the stages
-directly through dependency injection (any LLMBackend + Embedder).
+Self-contained and not shipped in the wheel: it drives the stages directly, with any
+`LLMBackend` and `Embedder`, and has no business or infrastructure coupling.
 
-Dimensions available today (the implemented stages):
-  - noumeno : rewrite non-empty, language detection, drift_tag validity
-  - ner     : intent/sentiment/temporal/entities/langue/pii/speech_act/...
-  - drift   : cumulative drift + action band (embedding-based, pure)
-
-ID / EGO / SUPEREGO dimensions will be added as those stages land.
+Eight original dimensions (`runner.CORE_DIMENSIONS`): noumeno, ner, id, safety, ego, superego
+(scored as scope, judge and voice), drift, and conversations, which runs whole sessions through
+the reference pipeline. The contract suites are found in `cognobench/contracts/`, one module
+each. `cognobench/CLAUDE.md` is the design; `BENCHMARKS.md` says how to read a number.
 """
 
 from cognobench.types import CheckResult, DimensionResult, BenchReport
