@@ -48,7 +48,7 @@ from typing import Any, Iterable, Mapping, Optional, Sequence, Union
 from cogno_synapse import cached_tokens_of, served_model_of, system_fingerprint_of
 
 from cogno_anima.prompts import prompt_digest
-from cogno_anima.security.prompt_guard import break_fence_tags
+from cogno_anima.security.prompt_guard import break_fence_tags, defang_headings
 from cogno_anima.stages.superego import SuperegoStage
 from cogno_anima.tools.pre_judge import (
     JUDGE_PRE_STAGE,
@@ -197,6 +197,14 @@ def _fenced(tag: str, text: str) -> str:
     return f"<{tag}>\n{body}\n</{tag}>"
 
 
+def _unfenced(text: str) -> str:
+    """``text``, which this prompt renders outside its fences, with every tag of them broken.
+
+    It is read as if a ``>`` came right after it: a tag it opens and does not end would end at the
+    next one of the prompt. The added character is taken off again."""
+    return break_fence_tags(text + ">", tuple(_FENCE_CHARS))[:-1]
+
+
 def _description(schemas: Iterable[Any], tool: str) -> str:
     """The tool's own description, as the dispatcher advertised it — ``""`` when unknown.
 
@@ -208,7 +216,7 @@ def _description(schemas: Iterable[Any], tool: str) -> str:
         inner = schema.get("function")
         fn: "dict[str, Any]" = inner if isinstance(inner, dict) else schema
         if fn.get("name") == tool:
-            return str(fn.get("description") or "")[:_DESCRIPTION_CHARS]
+            return str(fn.get("description") or "")
     return ""
 
 
@@ -295,10 +303,16 @@ class ProposalJudge:
             args = json.dumps(proposal.arguments, ensure_ascii=False, sort_keys=True, default=str)
         except Exception:                        # noqa: BLE001 — a render must never raise
             args = str(proposal.arguments)
-        call = [f"# The call about to be executed\nTool: `{proposal.tool}`"]
-        what = _description(self._schemas, proposal.tool)
+        # The name and the description come from whoever offers the tool, which may be a server
+        # somebody else runs, and neither is fenced. No tag of this prompt survives in them (broken
+        # before the cut, which could take away the end a tag is found by), the name is one line, and
+        # a line of the description that opens with `#` is no section of ours. Its lines stay lines:
+        # an ordinary description is the bytes of before.
+        name = _unfenced(" ".join(str(proposal.tool).split()))
+        call = [f"# The call about to be executed\nTool: `{name}`"]
+        what = _unfenced(_description(self._schemas, proposal.tool))[:_DESCRIPTION_CHARS]
         if what:
-            call.append(f"What the tool does: {what}")
+            call.append(defang_headings(f"What the tool does: {what}"))
         call.append("Arguments:\n" + _fenced("proposed_arguments", args))
         parts.append("\n".join(call))
         parts.append(self._decide())

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
+## Unreleased — the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
 
@@ -56,6 +56,36 @@
   staff names read as they did, in any case and with surrounding blanks. `sanitize_reader_role` returns
   the member, upper-cased, or `""`. A host whose roles have other names maps them when it stamps the
   key. No prompt moved by a byte.
+- **What the executor and the judge wrote goes through the prompt guard before the next prompt.** The
+  executor's draft was rendered raw into the judge's prompt and the voice's, and the judge's critique into
+  the voice's. Both are written by a model that has just read untrusted text, so a draft repeating a
+  reserved header, a fence tag or a marker opened a section there. The name of a call to a tool that was
+  never offered, which is also the model's, had the same way in through the judge's call lines and the
+  voice's data block. The draft has one reader now, `SuperegoStage._executor_draft`.
+- **The preserved terms go through the prompt guard in the judge's prompt.** They are figures, addresses
+  and links copied out of the contact's message, and they open a line under `# Preserved terms`.
+- **A tag the contact leaves open no longer ends in another text of the prompt.** A message such as
+  `>90% <tool_output name="x"` with the preserved term `>90%` opened a fence in the judge's prompt. The
+  message, in the judge's prompt and the voice's, and the terms are read as if a `>` came right after them.
+- **A tool's name and description open nothing in the prompt of `ProposalJudge`.** Both come from the source
+  that offers the tool. The tags of that prompt are broken in them before the description is cut, the name
+  is one line, and a line of the description that opens with `#` gains a backslash
+  (`prompt_guard.defang_headings`, new). The description keeps its lines.
+- **The catalogue of the executor's text path goes through the prompt guard**: each tool's name, its
+  arguments' names and its description, under `# Available tools`. Native function calling is not touched.
+- **A turn that ended on a tool call gives the judge the same draft on both executor paths.** Without native
+  function calling the draft of a held turn was the call's own markup; it is now what the model said beside
+  the call, usually nothing, as on native function calling. `prompt_guard.beside_the_calls` is new.
+- An ordinary text of any of these renders the same bytes and no prompt digest of the suite moved: over 420
+  generated texts in 27 places of the prompts, 0 of 11,340 prompts differ from the parent's. A heading that
+  reads as one of ours (`# Examples`) is escaped there, and in the prompt of `ProposalJudge` so is any
+  heading of a tool's description.
+  `EgoResult.draft` and `SuperegoResult.critique` are not modified. No model was run.
+  → `docs/PROMPT_GUARD.md`
+- **Not guarded yet**: the name of a registered tool in the executor's notes about a confirmed, committed or
+  finished call and beside a held message in the judge's prompt, and the contact's message and history in
+  the prompts of the NOUMENO and the NER. `docs/PROMPT_GUARD.md` lists each place and who can choose the
+  text. A host that takes tools from a remote server must validate their names.
 - **The structural half of the prompt guard compares what a reader sees.** A reserved header, a tag of
   `FENCE_TAGS` and a marker of `reserved_markers()` in untrusted text were compared character by
   character; they are now compared over a normalised reading of it. The edit is the one it was (a

@@ -4,13 +4,15 @@ Moved verbatim from `CLAUDE.md` on 2026-11-08: the contract did not change. `CLA
 
 ### Untrusted text in prompts (`cogno_anima/security/prompt_guard.py`)
 
-Third-party text reaches three prompts: the executor's, the judge's and the voice's. That text is
-a tool result, a held message, the persona's rules, the contact's note, or the host's
-`mk.EGO_CONTEXT`. **`sanitize_untrusted` makes it inert in four ways:**
+Third-party text reaches three prompts in many shapes: the executor's, the judge's and the voice's. (The
+others, and the places that still carry it raw, are in *What is not guarded yet*, below.) That text is
+a tool result, a held message, the persona's rules, the contact's note, the host's
+`mk.EGO_CONTEXT`, or what a model wrote after reading one of those (*A model's text is untrusted text
+for the next prompt*, below). **`sanitize_untrusted` makes it inert in four ways:**
 - no tool-call trigger survives, checked by the real parser;
 - no fence of `FENCE_TAGS` (`tool_output`, `held_message`, `held_ask`, `business_rules`,
   `contact_memo`, `contact_affinity`, `context_data`, `glossary`) can be opened or closed from
-  inside — `glossary` (0.1.22) wraps the business glossary the NOUMENO renders
+  inside (one opening tag with no end is left: *What is not guarded yet*) — `glossary` (0.1.22) wraps the business glossary the NOUMENO renders
   (`mk.NOUMENO_GLOSSARY`), so a glossary carrying `</glossary>` cannot close its own fence, and
   `contact_affinity` (0.1.23) wraps the contact's affinity topics the SUPEREGO renders into the
   voice and the judge (`mk.CONTACT_AFFINITY`), the sibling of the `contact_memo` fence;
@@ -35,6 +37,10 @@ rendered it raw under `# User request`. Measured on `ee9344d`: a message with a 
   message, at the start of a line), and the voice's `# User request`.
 - **The structural half only.** The tool-call pass would rewrite the contact's own words (a
   `[tool]` in brackets, a JSON object), and nothing parses a tool call out of these two prompts.
+- **It is read to an end of its own** (`SuperegoStage._unfenced`, unreleased), as if a `>` came right
+  after it. A message that opens a tag and does not end it (`>90% <tool_output name="x"`) had its tag
+  ended by the next `>` of the prompt, and the contact could bring that one too: a figure like `>90%` is
+  a preserved term, rendered below. The terms are read the same way.
 - **It stays unfenced**, quoted as before. Every word stays: a tag loses its angle brackets, a
   reserved header at a line start gains a backslash.
 - **A clean message is the same bytes.** `tests/unit/test_the_contacts_request_is_defanged.py`
@@ -106,6 +112,80 @@ message that carries structure. That needs a model, and none was run.
   API's `role=user` message and did not move. The same file pins `EGO_MARKERS` to what the text
   path renders outside a fence, both ways, and enumerates by AST every read of the four fields
   in the three stage modules and every value the two builders interpolate.
+
+**A model's text is untrusted text for the next prompt.** The executor writes after it read the
+contact's message and what the tools returned, and the judge writes after it read the executor. A text
+that repeats an attack carries it one prompt further, and three of them went on raw: a draft with a
+line reading `# Persona limits` or `# Execution verdict (HARD RULE)` opened that section in the judge's
+prompt and in the voice's.
+
+| what a model wrote | where it is rendered | the guard |
+| --- | --- | --- |
+| the executor's draft | the judge's `# EGO draft`; the voice's `# Executor's answer` (approved, conversational), its data block when no tool ran, its keep-list | `SuperegoStage._executor_draft` (`sanitize_untrusted`), the ONE reader of the draft |
+| the judge's critique | the voice's `# Execution verdict`, `# Review verdict` (two branches), `# Already said` | `defang_structure`, after the contact's note is masked |
+| the judge's critique | the executor's `# Correction requested` | `defang_structure`, since 0.1.6 |
+| the name of a call | the judge's call line and its fence's `name`, the voice's data block, the note about unread times. The other places are raw: *What is not guarded yet* | `SuperegoStage._tool_name` (one line, `defang_structure`) |
+| the terms the rewriter kept (`preserved_terms`: the contact's figures, addresses and links) | the judge's `# Preserved terms` | `defang_structure` over the terms joined, so that a tag with its two ends in two terms is one, and read to an end of its own (`_unfenced`) |
+| a call's arguments | the judge, the executor's retry block, the pre-judge | already guarded: one line of JSON |
+| a held message and its ask | the judge | already guarded: `sanitize_untrusted`, fenced. The tool's name beside them is raw |
+
+- **The name of a call is a model's text too.** On native function calling a call to a tool that was
+  never offered is recorded under the name the model wrote. The text path's parser reads no such call.
+- **The draft takes the tool-call pass as well**, unlike the contact's message: `<TOOL_CALL>` markup is
+  the executor's own way of writing, and no later prompt is to read it. The names are the tools the
+  executor was offered and the ones it called, the set its parser validated against.
+- **The keep-list guards each statement, not the draft's headings.** It takes the draft apart and strips
+  the marks of each statement, and the backslash of the guard is no mark: a draft guarded whole left it in
+  the list (`- \# Examples: …`). It reads the draft before that last step (`sanitize_before_headers`), and
+  every statement it renders goes through `sanitize_untrusted`, as it always did. A backslash the model
+  wrote itself is its own and stays.
+- **A turn that ended on a call left no draft.** The host holds the call, or the budget of steps cut the
+  loop. Native function calling hands over the words and the call apart, so the draft is the words, most
+  often none; on the text path the call is among them, and the judge read its markup under
+  `# EGO draft`. `beside_the_calls` takes the calls out, so both paths give the judge the same prompt.
+  When a call has no tag to say where it ends (a tag nothing closes, a bare JSON object, a bracketed
+  name), the words around it go too. `EgoResult.draft` keeps what the model wrote.
+- **None of these texts is fenced**, as before, and an ordinary one is the same bytes, so no prompt
+  moved. Over 178 drafts and critiques of this repository's own tests and benches and 1,872 texts of the
+  guard's corpora, every one that imitates nothing gave the judge's and the voice's prompt byte for byte
+  (18,980 prompts). No model was run.
+- `tests/unit/test_the_executors_draft_is_defanged.py` drives the real stages on both executor paths and
+  plants 7,958 strings, derived from the tables and the disguises above, in every place where the draft
+  or the critique is rendered (a dozen in the keep-list, which takes no more) and in the call line and the
+  data block a name goes to. It also pins that the draft has one reader, and counts every string of
+  `ego.py` and `superego.py` that a tool's name is built into, by function: the raw ones are the ones
+  *What is not guarded yet* names.
+- **A heading of ours that a document holds is escaped too**: `# Examples`, `# Task` or `# Signals`, alone
+  or as the first words of a longer heading. The guard cannot tell it from an imitation, and in a tool's
+  result it has always been escaped. It is in a draft when the executor writes its answer in Markdown or
+  quotes a document in English, in a critique that quotes such a draft, and in a tool described in
+  Markdown. The keep-list strips it, as before. `EgoResult.draft` and the critique keep it as written.
+- What a later prompt does with a sentence that says «approved» and imitates nothing is the model's half,
+  as for every other text here.
+
+**A tool is described by whoever offers it, which may be a server somebody else runs.** Its name, the
+names of its arguments and its description are read by the prompts below. This is where they are OFFERED;
+where the name of a call is repeated afterwards is in the table above and in *What is not guarded yet*:
+
+| the prompt | what it carries | the guard |
+| --- | --- | --- |
+| the scope guard's tool table | the name and one line of the description | visible text, one line, `defang_structure` (below) |
+| the executor's `# Available tools` (text path) | the whole description, over its own lines | `defang_structure` over the rows as one text |
+| the executor on native function calling | no catalogue: the API carries the tools. The name of a call that was confirmed or committed is written there raw (*What is not guarded yet*) | — |
+| `ProposalJudge` | the name on one line, the first 600 characters of the description | the tags of its own fences, and every line opened by `#` (below) |
+
+**An ordinary text is the same prompt, in every stage.** `tests/unit/test_ordinary_text_is_the_same_prompt.py`
+renders 600 generated texts in Portuguese, Spanish and English (`tests/unit/_ordinary.py`) in the 27
+places above and around them, the native executor and the scope guard included, and compares them with
+digests taken on the parent tree:
+
+| the texts | prompts | differ | where |
+| --- | --- | --- | --- |
+| 420 with no line that opens with `#`: descriptions over several lines, lists, tables, quotations, code, JSON, markup, emoji | 11,340 | 0 | |
+| 120 with headings of their own (`# House rules`, a comment in a code block) | 3,240 | 172 | the pre-judge, by one backslash a line |
+| 60 with a line that reads as a header of ours (`# Examples`) | 1,620 | 888 | the places guarded now, and no other |
+
+With those guards off the digests of the parent come back. No model was run.
 
 **The scope guard's slot has two entries of its own (`cogno_anima/scope_table.py`).** The slot is the
 host's text, and what these two functions append to it is a third party's:
@@ -219,6 +299,13 @@ whether a write is what the contact asked for, so no value may open or close any
 - **The tags are read off the table the prompt is rendered from** (`_FENCE_CHARS`: each fence and the
   most characters it holds). A fence that is not listed cannot be rendered.
 - **The guard runs before the value is cut** to that bound.
+- **The name and the description of the tool are outside every fence.** They come from the source that
+  offers the tool, which may be a server somebody else runs. The same tags are broken in them, one that
+  nothing ends included. The name is one line. Every line of the description that opens with `#` gains the
+  backslash (`defang_headings`): the headers of this prompt are sentences and in no table, so none can be
+  reserved by name. The lines stay lines, so an ordinary description is the same bytes, and one with a
+  markdown heading of its own differs by that backslash. The generated family that proves it is
+  `tests/unit/test_no_third_party_text_opens_a_prompt.py`.
 - A tag keeps its words and loses its brackets, as in every other prompt. A value that holds none gives
   the same bytes: the digests of `tests/unit/test_pre_judge_context.py` did not move, and
   `tests/unit/test_pre_judge_shadow.py` compares 4,300 texts in each fence with a frozen copy of the
@@ -318,3 +405,36 @@ Two are left as they were, because neither can lose its mention without being RE
   was settled against a model twice;
 - the voice's review verdict: «Say ONLY what the Context above supports; when it supports
   nothing, say plainly that you do not have that information».
+
+### What is not guarded yet
+
+These places put a text into a prompt as it came. A header, a tag or a marker written there is one.
+
+| the text | where | who can choose it |
+| --- | --- | --- |
+| the name of a call the person confirmed | `cogno_anima/stages/ego.py`, `process`: after `[ALREADY EXECUTED]` or `[EXECUTION FAILED]` and in the `name` of the `<tool_output>` fence, on both executor paths | whoever registers the tool |
+| the name of a committed call | `cogno_anima/stages/ego.py`, `_correction_parts`: a line of `# ACTIONS ALREADY EXECUTED`, on both executor paths | the same |
+| the name of a call of the loop | `cogno_anima/stages/ego.py`, `_extend_prompt`: the `name` of the `<tool_output>` fence, on the text path | the same |
+| the name of a held call | `cogno_anima/stages/superego.py`, `_format_held_messages` (the line, and the `name` of `<held_message>` and `<held_ask>`) and `_proposal_reads_clause` (inside a rule of the judge) | the same |
+| the name of a write | `cogno_anima/stages/superego.py`, `_write_value_paragraph`: one line of at most 64 characters with no `#` before it, so it opens no section; a tag or a marker stays | the same |
+| the names in the list of what is not available | `cogno_anima/stages/superego.py`, `_format_unavailable`: one line each with no `#` before it; a tag or a marker stays | the host, from its own table |
+| the contact's message, the transcript, the last rewrite and its summary | `cogno_anima/stages/noumeno.py`, `process`: the rewriter's prompt | the contact, and whoever the transcript quotes |
+| the message, its rewrite, its summary and the last goal | `cogno_anima/stages/ner.py`, `analyze`: the prompt of the NER | the contact, and the model that rewrote it |
+| what the assistant asked for and is waiting on | `cogno_anima/stages/superego.py`, `_pending_requests`: the scope guard, one line each behind a `- ` | the host; it may hand over an ask a model wrote |
+| the persona's instructions, the limits, the scope definition, the declared values, the persona's name on a consult, the options of the selector | the prompt each one belongs to | the host, which writes them |
+
+- **Who registers a tool chooses its name.** The library reads the names the host's dispatcher offers, and
+  these places render only names it offered. The host chooses them, unless it takes its tools from a remote
+  server: then that server does. **A host must validate a name it takes from one** before it offers it: one
+  short word of letters, digits, `_`, `-` and `.`. Such a name is the same bytes in every place.
+- **A tag that nothing ends.** The contact's message and the preserved terms in the judge's prompt and the
+  message in the voice's, the scope guard's table and note, and the name and the description in the prompt
+  of `ProposalJudge` are read to an end of their own. In every other text of this document
+  the guard leaves an OPENING tag with no closing bracket as it is: the goal, the restrictions, the draft,
+  the critique, a tool's result, the message in the scope guard and in the selector, and the rest. Alone it
+  is no tag and forges nothing; the next `>` of the prompt would be its end. A closing tag needs no end and
+  is broken everywhere the guard runs.
+- **What none of this can write is a verdict.** The judge's and the scope guard's are read from the JSON
+  the model replies with, and only a boolean counts (`cogno_anima/verdict.py`); no text of a prompt is
+  parsed for one. What a model decides after it read a planted section is the model's half
+  (*What stays OPEN is outside the fence*, above).

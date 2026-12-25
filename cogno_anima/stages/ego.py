@@ -810,15 +810,19 @@ class EgoStage:
     def _render_tools(tools: list[dict]) -> str:
         if not tools:
             return ""
-        lines = [_H_AVAILABLE_TOOLS]
+        rows = []
         for t in tools:
             fn = t.get("function", {})
             name = fn.get("name", "")
             desc = fn.get("description", "") or ""
             props = fn.get("parameters", {}).get("properties", {})
             sig = ", ".join(props.keys())
-            lines.append(f"- {name}({sig}): {desc}")
-        return "\n".join(lines)
+            rows.append(f"- {name}({sig}): {desc}")
+        # A row is the words of whoever offers the tool, which may be a server somebody else runs.
+        # The structural half only, so an example of a call stays as it was written; over the rows as
+        # ONE text, because two of them may hold the two ends of one tag. An ordinary catalogue is
+        # the same bytes. On native function calling the API carries the tools and none is written here.
+        return f"{_H_AVAILABLE_TOOLS}\n" + defang_structure("\n".join(rows))
 
     def _task_context(self, ctx: PipelineContext) -> str:
         intent = ctx.intent

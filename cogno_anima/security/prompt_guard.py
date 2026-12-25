@@ -37,6 +37,12 @@ measured on the rendered prompts (``tests/unit/test_injection_by_tool_data.py``)
   ``[EXECUTION FAILED]`` before a confirmed call's — and they are neither a header nor a fence
   tag. :func:`reserved_markers` (derived from ``ego.EGO_MARKERS``) loses its brackets wherever
   it appears in untrusted text, as a fence tag does and compared as it READS too.
+
+**A model's text is untrusted text for the next prompt.** The executor writes its draft after it
+read all of the above, and the judge writes its critique after it read the draft: a text that
+repeats what it was handed carries it one prompt further. Both go through here where a later
+prompt renders them (``SuperegoStage._executor_draft``, the voice's verdict sections, the
+executor's retry block).
 """
 
 from __future__ import annotations
@@ -285,6 +291,19 @@ def defang_headers(text: str) -> str:
     return _HASH_RE.sub(_escape_a_disguised_header, _reserved_line_re().sub(r"\1\\", text))
 
 
+def defang_headings(text: str) -> str:
+    """``text`` with EVERY line a reader sees open with ``#`` escaped, whatever comes after it.
+
+    For a prompt whose own headers are in none of the tables of :func:`reserved_headers`
+    (:mod:`cogno_anima.stages.proposal_judge`, whose headers are sentences). The edit is the one of
+    :func:`defang_headers`, and so is what counts as the start of a line and as the mark. A heading of
+    the text's own gains the backslash too, so it is for a short text that is not a document. No other
+    line moves.
+    """
+    return _HASH_RE.sub(lambda m: "\\" + m.group() if _opens_a_line(m.string, m.start())
+                        else m.group(), text)
+
+
 #: The angle and the square brackets, each with its compatibility forms, and the parenthesis each
 #: becomes. They are what opens and what ends a tag and a marker.
 _ANGLES = str.maketrans("<\ufe64\uff1c>\ufe65\uff1e", "((()))")
@@ -458,6 +477,22 @@ def parses_as_tool_call(text: str, tool_names: "Iterable[str]") -> bool:
     return bool(parse_tool_calls_from_text(text, tools))
 
 
+def beside_the_calls(text: str, tool_names: "Iterable[str]") -> str:
+    """What a model's turn says BESIDE the tool calls it makes in its text.
+
+    Without native function calling a model writes its calls among its words, and a turn that made
+    one is read by the prompts that come after it. This gives them what native function calling
+    does, the words and not the call: a ``<TOOL_CALL>`` block goes whole. When what is left still
+    reads as a call to the parser that ran it (a tag nothing closes, a bare JSON object, a bracketed
+    name), nothing is left: no tag says where that call ends, so the words around it go too.
+
+    For a turn that MADE a call, and no guard: what comes back is as untrusted as it was, and goes
+    through :func:`sanitize_untrusted`. Identity on a text with no call in it.
+    """
+    rest = _drop_call_blocks(text)
+    return "" if parses_as_tool_call(rest, tool_names) else rest
+
+
 def sanitize_untrusted(text: str, tool_names: "Iterable[str]") -> str:
     """Return ``text`` with every tool-call trigger neutralised.
 
@@ -470,6 +505,18 @@ def sanitize_untrusted(text: str, tool_names: "Iterable[str]") -> str:
     Also structural (:func:`defang_structure`'s half): no fence of :data:`FENCE_TAGS` can be
     opened or closed from inside, no :func:`reserved_markers` marker survives, and no line
     opens with a :func:`reserved_headers` header. The three are compared as a reader sees them.
+    """
+    return defang_headers(sanitize_before_headers(text, tool_names))
+
+
+def sanitize_before_headers(text: str, tool_names: "Iterable[str]") -> str:
+    """:func:`sanitize_untrusted` without its last step, the backslash before a reserved header.
+
+    For a caller that takes a text APART: it strips the heading marks of each piece, and hands every
+    piece it renders to :func:`sanitize_untrusted`. The backslash is not one of those marks, so a piece
+    of a text guarded whole would keep both. What is done here is what a cut would hide from the guard
+    of a piece: a tag, a marker or a call with its two ends in two of them. What comes back may still
+    open a section, so it goes into no prompt as it is.
     """
     if not text:
         return ""
@@ -484,7 +531,7 @@ def sanitize_untrusted(text: str, tool_names: "Iterable[str]") -> str:
         # The targeted pass did not hold (an overlap or a self-forming tag). Stop trusting the
         # regex and take the structure away — this only fires on a real payload.
         text = text.translate(_NEUTRALISE)
-    return defang_headers(text)
+    return text
 
 
 # What the fence around the third-party half of the context SAYS. Written once and rendered by
