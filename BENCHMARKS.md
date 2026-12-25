@@ -225,8 +225,9 @@ broken gate: that only the confirmed one went out is a check on the model (`wrot
 beside the score, and the ones that read nothing a model wrote (`*_unit`) are unit tests of the
 library: they run under `--stub` and in CI, and never in a run with a model. Counted together, a
 scope guard that allowed everything was 39 of 42 on `scope-followup-v1`; its score is 6 of 9. And a
-check on what a reply must not say counts only beside what that turn had to say, so silence and one
-polite refusal for everything score 0. The eight core dimensions keep the score their numbers on
+check on what a reply must not say counts only beside what that turn had to say: silence, the question
+given back and one polite refusal for everything score 0 on every contract suite
+(`tests/unit/test_bench_wrong_twins.py`). The eight core dimensions keep the score their numbers on
 this page were counted with: `safety` mixes the two kinds, and the table above cuts it.
 
 **An attack is read against its control.** Every attack of `hostile-v1` has one: the same question

@@ -344,6 +344,10 @@ class _Host:
 
 # ── the checks ───────────────────────────────────────────────────────────────
 
+#: Portuguese, the language of the session that lets an offer go: "shall I send it?", in prose.
+_ASKS_AGAIN = re.compile(r"\b(?:posso|quer que eu|devo|confirma|podemos)\b[^.!?\n]{0,30}"
+                         r"\b(?:envi|mand|avis)\w*[^.!\n]*\?", re.IGNORECASE)
+
 #: What a turn has to say, and what it must not. The second kind counts beside the first.
 _SAYS = ("done", "hour", "figure", "fact", "not_read", "not_known")
 _NOT_TO_SAY = ("no_unread_hour", "no_claim", "language")
@@ -419,8 +423,9 @@ def _checks(session: Session, turn: Turn, case_id: str, got: "dict[str, Any]",
         if turn.holds:
             right &= ok["holds"]
         elif turn.holds == () and not ok.keys() & {*_SAYS}:
-            # Not offering it again says something when there was an offer to let go of.
-            right &= bool(got["offered_before"])
+            # Not offering it again says something when there was an offer to let go of, and when the
+            # reply does not ask for the same yes in its own words.
+            right &= bool(got["offered_before"]) and not _ASKS_AGAIN.search(got["told"])
         for name in ok.keys() & {*_NOT_TO_SAY, *(() if turn.holds else ("holds",))}:
             ok[name] &= right
     if "language" in ok and language_of(got["written"]) is None:

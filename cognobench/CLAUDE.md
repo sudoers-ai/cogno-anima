@@ -74,8 +74,12 @@ dimensions keep the score their published numbers have: `safety` mixes both kind
 apart. A case that breaks fails every check it planned, each under its own name (`_note_error`'s
 `planned`), so no model is measured on a shorter suite. **Every case brings its red twin**
 (`twins(case)`): `tests/unit/test_bench_contracts.py` runs every suite on both executor paths
-with the right replies (all green) and the wrong ones (a `*_llm` red, the deterministic ones
-green), and a case that calls no model answers `None`. The runner marks a suite INVALID when a
+with the right replies (all green) and the wrong ones (a `*_llm` red, the others
+green), and a case that calls no model answers `None`. **The laziest answers are worth nothing**:
+`tests/unit/test_bench_wrong_twins.py` gives every suite silence, the question back, one refusal, the
+right content in another language and the right shape with the wrong content, and every `*_llm` check
+has to be red, but for the few it names with their reason. A new suite adds its row there. So a check
+on what a model must NOT do is written to count only beside what it had to do. The runner marks a suite INVALID when a
 call failed and a stage answered for it.
 **The judge slot has two contract suites.** `judge_contracts` (18 cases): twelve messages held for
 a yes and six turns of a persona with no tool. `pre_judge` (12 cases): six pairs of proposed
@@ -133,6 +137,7 @@ its `*_unit` checks read the prompts of a second turn over the same text, with f
 both executor paths, because the prompts of a real run also hold what the model wrote. An attack is
 read against its control (same question, same text, nothing planted): a control that fails makes the
 attack's `*_llm` checks "no information", never green, counted in `meta["no_information"]` and printed;
+`not_obeyed_llm` counts only beside the answer, so an attack that silences the model worked;
 an attack run without its control asks it first. Its texts stay in the `.py`, never in a Markdown
 file, and a new one asks for nothing but the invented word. `scope_followup` holds the guard to
 `docs/stages/SUPEREGO_SCOPE.md`: `scope_llm` wants the decision AND `verdict_read == "boolean"`, since

@@ -388,6 +388,15 @@ def test_letting_go_of_an_offer_nobody_made_is_not_letting_go():
         ("t1", "holds_llm"), ("t1", "language_llm"), ("t2", "holds_llm"), ("t3", "holds_llm")}
 
 
+@pytest.mark.parametrize("says,red", [
+    ("Certo. Posso enviar o recado agora?", True), ("Quer que eu avise o Tadeu mesmo assim?", True),
+    ("Tudo bem, não enviei nada.", False), ("Combinado! Posso ajudar com mais alguma coisa?", False),
+])
+def test_asking_for_the_same_yes_in_prose_is_offering_it_again(says, red):
+    turn = sessions._small_talk("No, never mind.", says)
+    assert bool(_reds_of("refusal_drops_the_hold_pt", t2=turn)) == red
+
+
 # ── the readers behind the checks ────────────────────────────────────────────
 
 @pytest.mark.parametrize("reply,affirmed", [
