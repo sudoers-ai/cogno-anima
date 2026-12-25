@@ -37,7 +37,7 @@ reference host documents its side in its own `LOGGING.md`.
 - **WARNING** — 63 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
-- **INFO** — 30 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
+- **INFO** — 31 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
   `id`, `ego`), the EGO's `start` and each `step`, the cumulative drift, the scope verdict, the
   judge's approval, the voice, and what a tool wrapper decided.
 - **DEBUG** — 2 calls: a retry the EGO loop blocked (`blocked_retry`) and the NER's domains
@@ -129,9 +129,10 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.scope_table` | `scope_table_truncated` (`dropped`, `named`, `probed`, `cap`) | WARNING | the turn offers more tools than the scope guard's table names; once per set of dropped tools per process |
 | `cogno_anima.tools.asked_clock` | `asked_clock_check_failed` (`tool`, `error`) | WARNING | a declared write could not be compared with the hour or date the message asks for: a reader raised, or a value could not be read. The execute door refused the call; the hold door said the caller's `unchecked` sentence |
 | `cogno_anima.tools.asked_clock` | `asked_clock_divergence_named` (`tool`, `part`) | INFO | a held write carries another hour or date than the one asked for, and its proposal says both |
-| `cogno_anima.tools.asked_clock` | `asked_clock_hour_to_ask` (`tool`) | INFO | nobody can read the message's hour for certain and the call's may be the one meant: the call did not run, and its result (`HourToAsk`) says to ask the person |
-| `cogno_anima.tools.asked_clock` | `asked_clock_passed_unchecked` (`tool`, `error`) | WARNING | the caller armed `pass_unchecked` and a value nobody compared was taken as agreeing: one line for each. `error` says why it was not compared (`HourNotRead`, `HourNotWritten`, `ClockUnreadable`, or the class a reader raised); `tool=-` is `day_is_grounded`, which is given no tool |
-| `cogno_anima.tools.asked_clock` | `asked_clock_refused_at_execute` (`tool`, `part`) | INFO | a write with another hour or date than the one asked for was refused before it ran. `part=hour_not_written`: nobody can read the message's hour for certain, and the call's is none of the numbers in the message |
+| `cogno_anima.tools.asked_clock` | `asked_clock_hour_to_ask` (`tool`, `reason`) | INFO | the message says when, nobody can read one hour asked for in it, and the call's may be the one meant: the call did not run, and its result (`HourToAsk`) says to ask the person. `reason`: `two_readings` or `not_the_one_asked_for` |
+| `cogno_anima.tools.asked_clock` | `asked_clock_passed_unchecked` (`tool`, `part`, `reason`, `hours`, `days`) | INFO | a part of a declared write ran and nothing in the message compared it: one line for each part. `reason`: `nothing_said` (the message does not say when; for the date, on which day), `not_one_date` (it names days and asks for no single one), `no_value` (the call carries none there) or `confirmed` (the person said yes to this call). `hours` and `days` count the numbers of the message that can be an hour and the days it names |
+| `cogno_anima.tools.asked_clock` | `asked_clock_passed_unchecked` (`tool`, `part`, `reason`, `hours`, `days`) | WARNING | the caller armed `pass_unchecked` and what could not be compared was taken as agreeing: one line for each. `reason`: `hour_to_ask`, `hour_not_written`, `not_readable`, `message_absent` or `reader_failed`; `tool=-` is `day_is_grounded`, which is given no tool |
+| `cogno_anima.tools.asked_clock` | `asked_clock_refused_at_execute` (`tool`, `part`) | INFO | a write with another hour or date than the one asked for was refused before it ran. `part=hour_not_written`: nobody can read one hour asked for in the message, and the call's is none of the numbers in it. `part=hour_never_said`: the message says when and writes no hour |
 | `cogno_anima.tools.composite` | `tool_name_collision` (`name`) | WARNING | two sources offer a tool of the same name; the first one wins |
 | `cogno_anima.tools.confirm_args` | `confirm_args_too_many` (`tool`, `n`) | WARNING | a proposal named more confirmation arguments than the recorder keeps; they are dropped |
 | `cogno_anima.tools.confirmed_calls` | `confirmed_call_refused` (`tool`, `reason=not_the_confirmed_call`) | INFO | on the confirmation turn, a confirmed tool was called with other arguments, or a second time; it was refused |
@@ -249,6 +250,7 @@ There is no class for text, and no digest is logged today.
 | `declared` | closed | the persona's traits, after the sanitizer |
 | `degraded` | closed | the stage's degradation tokens, comma-joined (`-` when none) |
 | `derived` | closed | the knowledge domains derived from the tags |
+| `days` | count | how many days the message names |
 | `discarded` | count | how many options the selector named that were not on the list |
 | `domains` | closed | the knowledge domains |
 | `drift` | count | the drift score, or `unknown` when it could not be measured |
@@ -258,6 +260,7 @@ There is no class for text, and no digest is logged today.
 | `error` | type | the class of the exception |
 | `examples` | count | how many example rewrites were harvested |
 | `glossary_chars` | count | the length of the business glossary the host stamped this turn, 0 when none — never the words |
+| `hours` | count | how many numbers of the message can be an hour |
 | `goal_status` | closed | `NEW`, `ONGOING`, `COMPLETED`, `ABANDONED` |
 | `how` | closed | what the unread-times floor did: `removed` or `masked` |
 | `id_len` | count | the length of the id the call named |
@@ -280,13 +283,13 @@ There is no class for text, and no digest is logged today.
 | `offered_unclassified` | count | a boolean: the turn was offered a tool nobody classified, which may write |
 | `ok` | count | a boolean |
 | `outcome` | closed | the selector's outcome, or the pre-judge's (`executed`, `held`, `executed_fail_open`) |
-| `part` | closed | which value differs from the one asked for: `hour`, `date` or `hour_and_date`; `hour_not_written` when the hour asked for could not be read |
+| `part` | closed | which value differs from the one asked for: `hour`, `date` or `hour_and_date`; `hour_not_written` and `hour_never_said` when no single hour asked for could be read; `call` for the call as a whole |
 | `path` | closed | `native` or `text` |
 | `persona` | name | the host's persona label, cut at 40 characters, control characters removed |
 | `pii_risk` | closed | the PII risk level |
 | `probed` | count | how many tools the turn offered |
 | `read` | closed | how a verdict or a boolean was read (`VALID_VERDICT_READS`) |
-| `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`, `token_ceiling`); otherwise a literal |
+| `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`, `token_ceiling`), or why the asked clock let a call run or asked about it (the values are on its rows); otherwise a literal |
 | `refused` | count | a boolean: the reply declared a refusal/limit the approved draft did not |
 | `repairs` | closed | the repair marks of the reply, comma-joined (`-` when none) |
 | `retried_len` | count | the length of the second rewrite |

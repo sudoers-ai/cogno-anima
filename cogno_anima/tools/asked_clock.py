@@ -25,7 +25,7 @@ não", "não marca às 15") does not count, and what follows it can say the hour
 A value that a later clause takes back does not count either: "às 15, aliás 16", "às 15, não, 16" and
 "at 3, I mean 4" ask for the last one said. Neither does a value that is not a point: a bound, an
 approximation, an alternative, a range, several days, a quantity ("remarca as 2 consultas"). What is
-left must be exactly ONE hour, or ONE date; none or two, and there is nothing to compare.
+left must be exactly ONE hour, or ONE date.
 
 * The comparison is by hour AND minute. An hour of 1 to 12 with no word for its half of the day has
   both readings ("às 3" agrees with ``03:00`` and ``15:00``, "3:30" with ``03:30`` and ``15:30``).
@@ -49,7 +49,7 @@ left must be exactly ONE hour, or ONE date; none or two, and there is nothing to
 The hour is read in Portuguese, Spanish and English. The verbs that mark a booking ask are
 Portuguese, so in the other two a message is compared when it shares one ("agenda", "reserva",
 "reserve") or opens with the hour. All of it is data, and nothing in it is shown to anybody. A form
-the reader does not know ("na hora do almoço") reads as nothing asked. It is a different reader from
+the reader does not know ("na hora do almoço") is an hour nobody can read. It is a different reader from
 :mod:`cogno_anima.explicit_values`, which finds EVERY time a text states: that is the right question
 for a judge comparing two texts, and the wrong one for a gate, which has to know which of them was
 the request.
@@ -64,15 +64,29 @@ person's own zone. And, for the hold door, the sentences (:class:`DivergenceWord
 for a value and nobody can read the one in the call, the execute door refuses the call and the hold
 door says ``DivergenceWording.unchecked``.
 
-**An hour of the MESSAGE that nobody can read runs no call either.** "às 15 e 30" is 15:30, or 15:00
-for thirty people. A call at 10:00 is neither: its hour is none of the numbers the person wrote, in
-digits or in words, and it is refused (:class:`HourNotWritten`). A call at 15:30 may be the right one,
+**A message that says when, and asks for no hour anybody can read, runs no call either.** "às 14 e 15"
+is 14:15, or two hours. A call at 10:00 is neither: its hour is none of the numbers the person wrote,
+in digits or in words, and it is refused (:class:`HourNotWritten`). A call at 14:15 may be the right one,
 and only the person can say so: the execute door answers :class:`HourToAsk` (:class:`HourNotRead` from
-:func:`divergence`), and the caller, or the executor that reads its reason, asks. The hold door says
-``unchecked`` for both, because there a person reads the value.
+:func:`divergence`), and the caller, or the executor that reads its reason, asks. It is the same for an
+hour the message writes and does not ask for ("cheguei às 9h"), for a message that names a day or a part
+of one and no hour ("marca na sexta de manhã"), and for a number that can be an hour ("marca 15"). The
+hold door says ``unchecked`` for all of them, because there a person reads the value.
 
-``pass_unchecked=True`` is the other choice, by name, and the only one that runs a call nobody
-compared. Each of those writes one line in the log, ``event=asked_clock_passed_unchecked``.
+**What runs with no comparison, and all of it.** Each writes a line in the log,
+``event=asked_clock_passed_unchecked``, with the class of the reason and never a word of the message:
+
+* ``nothing_said``: the message says nothing about when ("pode ser", "marca pra mim"). It is the only
+  way the HOUR of a call runs uncompared. The DATE of a call runs when the message names no day;
+* ``not_one_date``: the message names days and asks for no single one ("dias 20 e 21"), or names one in a
+  clause that is no ask. The date of the call is not compared, its hour is;
+* ``no_value``: the call carries no hour, or no date. Whether it had to is the tool's schema to say;
+* ``confirmed``: the person said yes to this very call;
+* ``hour_to_ask``, ``hour_not_written``, ``not_readable``, ``message_absent`` and ``reader_failed``:
+  only with ``pass_unchecked=True``, which runs everything this module could not compare.
+
+A tool that is not in ``declared``, and an argument that its entry leaves out, are outside this module:
+they run, and write no line.
 """
 
 from __future__ import annotations
@@ -183,18 +197,28 @@ class ClockUnreadable(ValueError):
 
 
 class HourNotWritten(ClockUnreadable):
-    """Nobody can read the message's hour for certain, and the call's is none of the numbers the
-    person wrote: it is not the one asked for, whichever that is."""
+    """The message says when and nobody can read one hour asked for in it, and the call's is none of
+    the numbers the person wrote: it is not the one asked for, whichever that is."""
+
+    def __init__(self, part: str = "hour_not_written") -> None:
+        super().__init__()
+        #: Why, from a closed list: ``hour_not_written``, or ``hour_never_said`` when the message says
+        #: when ("sexta", "de manhã") and no number of it can be an hour.
+        self.part = part
 
 
 class HourNotRead(ClockUnreadable):
-    """Nobody can read the message's hour for certain, and the call's is one of the numbers the
-    person wrote: it may be the one asked for, and only the person can tell."""
+    """The message says when and nobody can read one hour asked for in it, and the call's may be it:
+    it is one of the numbers the person wrote. Only the person can tell."""
 
-    def __init__(self, call_time: str = "") -> None:
+    def __init__(self, call_time: str = "", reason: str = "not_the_one_asked_for") -> None:
         super().__init__()
         #: The call's hour as ``HH:MM``.
         self.call_time = call_time
+        #: Why, from a closed list: ``two_readings`` when the hour asked for can be read in more than one
+        #: way, ``not_the_one_asked_for`` when the message does not ask for the hour it writes, or asks
+        #: for no single one.
+        self.reason = reason
 
 
 class HourToAsk(ToolResult):
@@ -352,7 +376,7 @@ _NAMED_DAY = (rf"(?:(?:n[ao]|para|pra|on|for|el|la|o|a|este|esta|nesta|this|next
               rf"|{_MONTH} \d{{1,2}}(?:st|nd|rd|th)?(?![\w:/]))")
 #: What may stand before the hour of a clause that opens with it.
 _OPENERS = (r"(?:amanh[ãa]|hoje|depois de amanh[ãa]|pode ser|por favor|pode|sim|ok|okay|t[áa]|ent[ãa]o|"
-            r"beleza|blz|(?:pasado )?ma[ñn]ana|hoy|puede ser|s[ií]|vale|tomorrow|today|yes|please|"
+            r"beleza|blz|(?:pasado )?ma[ñn]ana|hoy|puede ser|sí|vale|tomorrow|today|yes|please|"
             r"oi|ol[áa]|bom dia|boa (?:tarde|noite)|hola|buen[oa]s (?:d[ií]as|tardes|noches)|buenas|hi|hello|hey|"
             r"good (?:morning|afternoon|evening))")
 #: A clause that OPENS with a time or a date is a booking ask with no verb. Fillers and a day may come
@@ -913,6 +937,99 @@ def _beside(new: "list[_Time]", old: Optional[_Time]) -> "list[_Time]":
     return [_Said(near[0])] if len(near) == 1 else new
 
 
+#: A greeting names a part of the day and says nothing about when.
+_GREETING_RE = re.compile(
+    r"\b(?:bom dia|boa (?:tarde|noite)|buen[oa]s (?:d[ií]as|tardes|noches)|good (?:morning|afternoon|evening|night))\b")
+_A_MEAL = r"(?:almo[çc]o|jantar?|lanche|caf[ée]|lunch|dinner|breakfast|almuerzo|cena|desayuno|expediente|trabalho|work|trabajo)\b"
+#: What says WHEN and is not a number: a part of the day, "hora do almoço", "mais tarde", "daqui a pouco",
+#: a length of time, another hour. It names an hour that this reader does not turn into one.
+_SAYS_WHEN_RE = re.compile(
+    r"\b(?:manh[ãa]s?|manh[ãa]zinha|tardes?|tardinha|tardezinha|noites?|noitinha|madrugada|ma[ñn]anas?|noches?|"
+    r"mornings?|afternoons?|evenings?|nights?|tonight|noon|midday|midnight|meio[- ]dia|meia[- ]noite|"
+    r"medio ?d[ií]a|mediod[ií]a|media ?noche|"
+    r"agora|cedo|cedinho|daqui|ahora|temprano|now|later|soon|early|earlier|asap|imediat\w+|de inmediato|"
+    r"quanto antes|cuanto antes|em seguida|enseguida|"
+    r"horas|hours?|minut\w+|min|(?:uma|meia|um quarto de|una|media) hora|"
+    rf"(?:antes|depois|ap[óo]s|at[ée]|durante|despu[ée]s|hasta|after|before|during|until|till|n[ao]|en|at|for|by) "
+    rf"(?:(?:d[aoe]l?|[ao]|e?l|la|the|my|meu|minha) )?{_A_MEAL}|"
+    rf"(?:hora|hor[áa]rio) d[aoe]l? {_A_MEAL}|"
+    r"(?:antes|depois|ap[óo]s|despu[ée]s) d[aoe]s?l?\b|a partir\b|(?:after|before|until|till) (?:the|my|our|your)\b|"
+    r"(?:fim|final|in[ií]cio|come[çc]o|meio|fin|principio|mitad) d[aoe]l? (?:dia|d[ií]a)|(?:end|middle|start) of (?:the )?day|"
+    r"(?:primeir[oa]s?|[úu]ltim[oa]s?|pr[óo]xim[oa]s?|qualquer|outr[oa]s?|primera?|cualquier|otr[oa]s?|first|last|next|"
+    r"any|another|other|different) (?:available )?(?:hor[áa]rios?|horas?|vagas?|brechas?|time|hours?|slots?|openings?|turno|hueco|thing|dias?|d[ií]as?|days?))\b"
+    r"|\b(?:mais|bem|m[áa]s|muito|muy) (?:tarde|cedo|temprano)\b|\banytime\b")
+#: What names a DAY, with a number or with none.
+_SAYS_A_DAY_RE = re.compile(
+    rf"\b(?:hoje|amanh[ãa]|ontem|hoy|ayer|today|tomorrow|yesterday|{_WEEKDAY}|feriado|holiday|weekend|fds|"
+    r"(?:fim|final) de semana|fin de semana|(?:esta|nesta|pr[óo]xima|essa|this|next|a|la) (?:semana|week)|semana que v(?:em|iene)|"
+    r"(?:este|neste|pr[óo]ximo|this|next) (?:m[êe]s|month)|m[êe]s que v(?:em|iene)|janeiro|fevereiro|mar[çc]o|abril|maio|junho|"
+    r"julho|agosto|setembro|outubro|novembro|dezembro|enero|febrero|marzo|mayo|junio|julio|septiembre|octubre|noviembre|"
+    r"diciembre|january|february|april|june|july|august|september|october|november|december)\b"
+    rf"|\bd[ií]as? \d|(?<![\d/])\d{{1,2}}/\d{{1,2}}(?!\d)|\b\d{{1,2}}(?:st|nd|rd|th)\b|\b\d{{1,2}}{_OF_A_MONTH}")
+#: What a number counts for certain. Any other word after it ("16 acho bom") leaves it a number that can be
+#: an hour: here the error to avoid is to take an hour for a count.
+_A_COUNT = (rf"(?={_COUNTED}) (?!(?:works|sounds|fits|suits|is|was|has|does|depois|antes|mas|pois|vamos|podemos|temos|estamos|queremos|"
+            r"somos|estaremos|despu[ée]s|nos|eles|elas|ellos|ellas|us|vemos|nas|dos|das)\b)"
+            r"(?:\w+s|people|gente|children|women|men|pax|kg|km|cm|real|euro|ano|a[ñn]o)\b")
+_ONE_OF_THEM_RE = re.compile(rf"(?<![\w.,:/])1{_COUNTED}")
+#: A number, with what says that it is no hour: a price, a percentage, an ordinal, a code, a telephone.
+_A_NUMBER_RE = re.compile(
+    r"(?<![\w.,/:#$€£-])(?P<number>\d{1,4})(?![\dªº°%$€£]|[.,/-]\d|º|\) ?\d| \d{4,5}-?\d{4}(?!\d))"
+    rf"(?!{_A_COUNT})")
+_NAMES_A_THING_RE = re.compile(
+    r"(?:\br\$|\bus\$|\bn[ºo°]\.?|\bn[úu]mero|\bnumber|\bid|\bc[óo]digo|\bcode|\bprotocolo|\bpedido|\bapto\.?|\bapartamento|"
+    r"\bcasa|\bandar|\bbloco|\bcep|\bcpf|\btel(?:efone)?|\bfone|\bphone|\bramal) ?$")
+#: "15.30" and "15,30" alone: an hour, a date or a price, and nobody can tell which.
+_DOTTED_ALONE_RE = re.compile(rf"(?<![\w.,/$€£-])(?P<number>(?:[01]?\d|2[0-4])[.,][0-5]\d)(?![\d.,/%$€£]|{_A_COUNT})")
+_AN_HOUR_FOR_CERTAIN_RE = re.compile(rf"\b(?:às|ás|à) \d|\d ?(?:[:h]\d?|[ap]m\b)|\b{_AT} \d{{1,2}}(?!\d|{_A_COUNT})")
+
+
+@dataclass(frozen=True)
+class _Reading:
+    """What the message says about the hour."""
+
+    text: str
+    #: The one hour asked for.
+    asked: Optional[_Time] = None
+    #: Does it ask for one that nobody can read for certain?
+    unread: bool = False
+    #: How many numbers of it can be an hour, and how many days it names.
+    hours: int = 0
+    days: int = 0
+    #: Does it say when, in any form at all? Only a message that does not leaves a call uncompared.
+    says_when: bool = False
+
+    def against(self, time: _Time, called: str) -> Optional[ClockUnreadable]:
+        """Why a call at this hour does not run when the message asks for no single hour that can be
+        read, or ``None`` when it says nothing about when."""
+        if not self.says_when:
+            return None
+        written = _hours_written(self.text)
+        if time[0] in written:
+            return HourNotRead(called, "two_readings" if self.unread else "not_the_one_asked_for")
+        return HourNotWritten("hour_not_written" if self.hours else "hour_never_said")
+
+
+def _numbers_that_can_be_hours(said: str) -> int:
+    """How many numbers can be an hour. A price, a code or "2 aulas" is not one; "marca 3" may be."""
+    found = 0
+    for m in (*_A_NUMBER_RE.finditer(said), *_DOTTED_ALONE_RE.finditer(said)):
+        digits = re.sub(r"\D", "", m["number"])
+        hour, minute = (int(digits), 0) if len(digits) < 3 else (int(digits[:-2]), int(digits[-2:]))
+        found += hour <= 24 and minute < 60 and not _NAMES_A_THING_RE.search(said[max(0, m.start() - 14):m.start()])
+    return found
+
+
+def _read(text: str) -> _Reading:
+    """What the message says about the hour. An hour nobody could read is never nothing."""
+    asked, unread = _read_time(text)
+    said = _ONE_OF_THEM_RE.sub(_COUNT, _GREETING_RE.sub(" ", _in_one_writing(text)))
+    hours, days = _numbers_that_can_be_hours(said), len(_SAYS_A_DAY_RE.findall(said))
+    says_when = bool(asked is not None or unread or hours or days or _SAYS_WHEN_RE.search(said)
+                     or _AN_HOUR_FOR_CERTAIN_RE.search(said))
+    return _Reading(text, asked, unread, hours, days, says_when)
+
+
 def _read_time(text: str) -> "tuple[Optional[_Time], bool]":
     """The ONE time the message asks for, or ``None``, and whether that is because it writes an
     hour that nobody can read for certain. The last one said wins where it takes the others back."""
@@ -1058,7 +1175,7 @@ def day_is_grounded(when_raw: Any, text: str, grounded: "Iterable[str]", *, read
     day = _call_date(carried, readers)
     if day is None:
         if loose:
-            _log_passed("-", ClockUnreadable())
+            _log_passed("-", _Passed("date", "not_readable"))
         return loose
     return _writes_one_date(text, readers) or day.isoformat() in set(grounded or ())
 
@@ -1100,67 +1217,124 @@ def _is_absent(text: Any) -> bool:
     return not isinstance(text, str) or not any(char.isprintable() and not char.isspace() for char in text)
 
 
+#: Why a part of a call ran with nothing to compare it with: the closed list of ``reason`` in the log.
+NOTHING_SAID, NO_VALUE, NOT_ONE_DATE, CONFIRMED = "nothing_said", "no_value", "not_one_date", "confirmed"
+#: …and the ones that only ``pass_unchecked=True`` lets run.
+_OPTED_OUT = ("message_absent", "hour_to_ask", "hour_not_written", "not_readable", "reader_failed")
+
+
+def _why_not_compared(exc: Exception) -> str:
+    """The class of what stopped a comparison, for the log."""
+    if isinstance(exc, HourNotRead):
+        return "hour_to_ask"
+    if isinstance(exc, HourNotWritten):
+        return "hour_not_written"
+    return "not_readable" if isinstance(exc, ClockUnreadable) else "reader_failed"
+
+
+@dataclass(frozen=True)
+class _Passed:
+    """A part of a call that nobody compared, and that runs."""
+
+    part: str
+    reason: str
+    hours: int = 0
+    days: int = 0
+
+
+def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "Mapping[str, ClockArguments]",
+              readers: ClockReaders, loose: bool) -> "tuple[Optional[Divergence], list[_Passed]]":
+    """What differs, and every declared part that nobody compared. Raises what :func:`divergence` does."""
+    spec = declared.get(str(tool or ""))
+    if spec is None or not (spec.hour or spec.date):
+        return None, []
+    if _is_absent(text):
+        if not loose:
+            raise ClockUnreadable
+        return None, [_Passed("call", "message_absent")]
+    reading = _read(text)
+    wanted_date = asked_date(text, today, readers=readers) if spec.date else None
+    if not isinstance(arguments, Mapping):
+        if (reading.says_when if spec.hour else wanted_date is not None) and not loose:
+            raise ClockUnreadable
+        return None, [_Passed("call", "not_readable" if loose else NOTHING_SAID, reading.hours, reading.days)]
+    not_compared: Optional[ClockUnreadable] = None
+    differs: "dict[str, Any]" = {}
+    passed: "list[_Passed]" = []
+
+    def passes(part: str, reason: str) -> None:
+        passed.append(_Passed(part, reason, reading.hours, reading.days))
+
+    if spec.hour:
+        carried = _carried(arguments.get(spec.hour), loose=loose)
+        time = _call_time(carried, readers) if carried else None
+        called = f"{time[0]:02d}:{time[1]:02d}" if time is not None else ""
+        if time is None and not _carried(arguments.get(spec.hour), loose=False):
+            passes("hour", NO_VALUE)
+        elif not reading.says_when:
+            passes("hour", NOTHING_SAID)
+        elif time is None:
+            not_compared = ClockUnreadable()
+        elif reading.asked is None:
+            not_compared = reading.against(time, called)
+        elif time not in meant_times(reading.asked):
+            differs.update(asked_time=reading.asked, call_time=called)
+    if spec.date:
+        carried = _carried(arguments.get(spec.date), loose=loose)
+        day = _call_date(carried, readers) if carried and wanted_date is not None else None
+        if not _carried(arguments.get(spec.date), loose=False):
+            passes("date", NO_VALUE)
+        elif wanted_date is None:
+            passes("date", NOT_ONE_DATE if reading.days else NOTHING_SAID)
+        elif day is None:
+            not_compared = ClockUnreadable()
+        elif (day.day, day.month) != wanted_date[:2] or wanted_date[2] not in (None, day.year):
+            differs.update(asked_date=wanted_date, call_date=day)
+    if differs:
+        return Divergence(tool=str(tool), **differs), []
+    if not_compared is not None and not loose:
+        raise not_compared
+    if not_compared is not None:
+        passes("call", _why_not_compared(not_compared))
+    return None, passed
+
+
 def divergence(tool: str, arguments: Any, text: str, *, today: date,
                declared: "Mapping[str, ClockArguments]", readers: ClockReaders,
                pass_unchecked: bool = False) -> Optional[Divergence]:
     """The parts of ``tool(arguments)`` that differ from what ``text`` asks for, or ``None``.
 
-    ``None`` means one of three things: they agree, the message asks for no single value, or the
-    call carries no value where the message asks for one (whether it had to is the tool's schema to
-    say). It never means that a value could not be read. That raises :class:`ClockUnreadable`, unless
-    another part already differs; when it is the message's hour, :class:`HourNotWritten` for a call
-    whose hour the person never wrote and :class:`HourNotRead` for one to ask about.
-    ``pass_unchecked=True`` (the literal) takes what cannot be read as agreeing, and logs it.
+    ``None`` means that the parts agree or that there was nothing to compare, and each declared part
+    nobody compared writes one line in the log with its reason:
+
+    * ``nothing_said``: the message names no hour, no day and no part of one. For the date it is that
+      the message names no day;
+    * ``not_one_date``: the message names days and asks for no single one ("dias 20 e 21");
+    * ``no_value``: the call carries none there. Whether it had to is the tool's schema to say.
+
+    An hour the message writes, or a word of it that says when, is never one of them. When no single
+    hour asked for can be read, it raises :class:`HourNotWritten` for a call whose hour the person never
+    wrote and :class:`HourNotRead` for one to ask about. A value of the call that nobody can read raises
+    :class:`ClockUnreadable`, and so does a message that is not there. Another part that already differs is
+    said instead of any of them. ``pass_unchecked=True`` (the literal) takes all of these as agreeing, and
+    logs each.
     """
-    spec = declared.get(str(tool or ""))
-    if spec is None:
-        return None
-    loose = pass_unchecked is True
-    if _is_absent(text) and not loose:
-        raise ClockUnreadable
-    if loose and (_is_absent(text) or not isinstance(arguments, Mapping)):
-        _log_passed(tool, ClockUnreadable())
-        return None
-    wanted_time, unread = _read_time(text) if spec.hour else (None, False)
-    wanted_date = asked_date(text, today, readers=readers) if spec.date else None
-    if wanted_time is None and wanted_date is None and not unread:
-        return None
-    if not isinstance(arguments, Mapping):
-        raise ClockUnreadable
-    not_compared: Optional[ClockUnreadable] = None
-    differs: "dict[str, Any]" = {}
-    if wanted_time is not None or unread:
-        carried = _carried(arguments.get(spec.hour), loose=loose)
-        time = _call_time(carried, readers) if carried else None
-        called = f"{time[0]:02d}:{time[1]:02d}" if time is not None else ""
-        if time is None:
-            if _carried(arguments.get(spec.hour), loose=False):
-                not_compared = ClockUnreadable()
-        elif wanted_time is None:
-            not_compared = HourNotRead(called) if time[0] in _hours_written(text) else HourNotWritten()
-        elif time not in meant_times(wanted_time):
-            differs.update(asked_time=wanted_time, call_time=called)
-    if wanted_date is not None:
-        carried = _carried(arguments.get(spec.date), loose=loose)
-        day = _call_date(carried, readers) if carried else None
-        if day is None:
-            if _carried(arguments.get(spec.date), loose=False):
-                not_compared = ClockUnreadable()
-        elif (day.day, day.month) != wanted_date[:2] or wanted_date[2] not in (None, day.year):
-            differs.update(asked_date=wanted_date, call_date=day)
-    if differs:
-        return Divergence(tool=str(tool), **differs)
-    if not_compared is not None and not loose:
-        raise not_compared
-    if not_compared is not None:
-        _log_passed(tool, not_compared)
-    return None
+    found, passed = _compared(tool, arguments, text, today=today, declared=declared, readers=readers,
+                              loose=pass_unchecked is True)
+    for part in passed:
+        _log_passed(tool, part)
+    return found
 
 
-def _log_passed(name: str, exc: Exception) -> None:
-    """One line for each time ``pass_unchecked`` took as agreeing what nobody compared: the count of
-    these lines is the count of those times."""
-    log.warning("event=asked_clock_passed_unchecked tool=%s error=%s", name, type(exc).__name__)
+def _log_passed(name: str, passed: _Passed) -> None:
+    """One line for each part that ran and nobody compared: the count of these lines is the count of
+    those times. A warning for what only ``pass_unchecked`` lets run."""
+    if passed.reason in _OPTED_OUT:
+        log.warning("event=asked_clock_passed_unchecked tool=%s part=%s reason=%s hours=%d days=%d",
+                    name, passed.part, passed.reason, passed.hours, passed.days)
+    else:
+        log.info("event=asked_clock_passed_unchecked tool=%s part=%s reason=%s hours=%d days=%d",
+                 name, passed.part, passed.reason, passed.hours, passed.days)
 
 
 # ── the hold door ────────────────────────────────────────────────────────────────────────────
@@ -1208,8 +1382,12 @@ def held_proposal(tool: str, arguments: Any, summary: str, text: str, *, today: 
     raises: the question has to reach the person."""
     name = str(tool or "")
     try:
-        div = divergence(tool, arguments, text, today=today, declared=declared, readers=readers,
-                         pass_unchecked=not wording.unchecked)
+        # Nothing runs here, so what the message left open is not a call that ran with no comparison.
+        div, passed = _compared(tool, arguments, text, today=today, declared=declared, readers=readers,
+                                loose=not wording.unchecked)
+        for part in passed:
+            if part.reason in _OPTED_OUT:
+                _log_passed(name, part)
         proposal = named_divergence(div, summary, wording=wording)
     except Exception as exc:      # noqa: BLE001 — see the docstring
         log.warning("event=asked_clock_check_failed tool=%s error=%s — proposal not compared",
@@ -1252,11 +1430,12 @@ class AskedClockDispatcher:
     :func:`~cogno_anima.tools.confirm_args.held_calls` returns them. Each of those passes once,
     compared by ``canonical`` (:func:`~cogno_anima.tools.confirmed_calls.take_confirmed`).
 
-    When the comparison cannot be made the call is refused with ``unchecked_refusal``. When it is the
-    message's hour that cannot be read, a call whose hour the person never wrote is refused with
-    ``not_written_refusal``, and any other comes back as :class:`HourToAsk`, with ``ask_refusal`` for
-    its reason. Neither runs. ``pass_unchecked=True`` runs all three instead, on a value nobody
-    compared, one line in the log for each, and only the literal ``True`` arms it.
+    When the comparison cannot be made the call is refused with ``unchecked_refusal``. When the message
+    says when and no hour asked for can be read in it, a call whose hour the person never wrote is refused
+    with ``not_written_refusal``, and any other comes back as :class:`HourToAsk`, with ``ask_refusal`` for
+    its reason. Neither runs. ``pass_unchecked=True`` runs all three instead, and only the literal ``True``
+    arms it. Every declared call that runs with no comparison writes a line in the log (the module says
+    which those are).
     """
 
     def __init__(
@@ -1296,11 +1475,13 @@ class AskedClockDispatcher:
         return self._inner.tools_schema()
 
     async def execute(self, name: str, arguments: Any) -> Any:
-        if name in self._declared and not take_confirmed(self._confirmed, name, arguments,
-                                                         canonical=self._canonical):
-            stopped = self._stop(name, arguments)
-            if stopped is not None:
-                return stopped
+        if name in self._declared:
+            if take_confirmed(self._confirmed, name, arguments, canonical=self._canonical):
+                _log_passed(name, _Passed("call", CONFIRMED))
+            else:
+                stopped = self._stop(name, arguments)
+                if stopped is not None:
+                    return stopped
         return await self._inner.execute(name, arguments)
 
     def _stop(self, name: str, arguments: Any) -> Optional[ToolResult]:
@@ -1308,7 +1489,7 @@ class AskedClockDispatcher:
         try:
             reason = self._refuse(name, arguments)
         except HourNotRead as to_ask:
-            log.info("event=asked_clock_hour_to_ask tool=%s", name)
+            log.info("event=asked_clock_hour_to_ask tool=%s reason=%s", name, to_ask.reason)
             return HourToAsk(output="", ok=False, side_effect=False, error=self._ask_refusal,
                              call_time=to_ask.call_time)
         return None if reason is None else ToolResult(output="", ok=False, side_effect=False, error=reason)
@@ -1321,12 +1502,12 @@ class AskedClockDispatcher:
                              pass_unchecked=self._pass_unchecked)
         except HourNotRead:
             raise
-        except HourNotWritten:
-            log.info("event=asked_clock_refused_at_execute tool=%s part=hour_not_written", name)
+        except HourNotWritten as not_written:
+            log.info("event=asked_clock_refused_at_execute tool=%s part=%s", name, not_written.part)
             return self._not_written_refusal
         except Exception as exc:      # noqa: BLE001 — what was not compared did not agree
             if self._pass_unchecked:
-                _log_passed(name, exc)
+                _log_passed(name, _Passed("call", _why_not_compared(exc)))
                 return None
             log.warning("event=asked_clock_check_failed tool=%s error=%s — the call was refused",
                         name, type(exc).__name__)

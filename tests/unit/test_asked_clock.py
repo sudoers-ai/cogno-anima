@@ -167,6 +167,26 @@ def test_no_single_hour_is_asked_for(text):
     assert asked_time(text) is None and asked_hour(text) is None
 
 
+@pytest.mark.parametrize("text,runs", [
+    # nothing says when: a greeting, a count, a price, a code, a telephone, an ordinal
+    *((text, True) for text in ("pode ser", "sim", "sim, com a Ombrosa", "ok, boa tarde", "marca na sala 3", "quero 2 vagas", "marca 1 aula",
+                                "R$ 50 de sinal, fechado", "50 reais tá bom", "meu telefone é (11) 90000-1234, pode marcar", "código 1234",
+                                "a 3ª opção está ótima", "tenho 12 anos", "marca uma aula de violão", "100% de certeza")),
+    # a day, a part of it, or a word that says when
+    *((text, False) for text in ("marca na sexta", "marca dia 20", "marca de manhã", "marca mais tarde", "marca na hora do almoço",
+                                 "marca depois da aula", "o quanto antes", "qualquer horário", "marca no fim do dia", "marca agora",
+                                 "marca daqui a 2 horas", "marca uma hora de massagem", "agenda por la tarde", "agenda lo antes posible, mañana",
+                                 "reserve on monday", "reserve after lunch", "reserve asap", "reserve for later", "marca semana que vem")),
+    # a number that can be an hour, whatever follows it
+    *((text, False) for text in ("marca 15", "marca 16 acho bom", "a las 15 llueve", "quero 4", "marca 15.30", "marca 1530", "16 works", "marca 16 mas confirma")),
+    ("bom dia", True), ("remarca as 2 aulas", True), ("marca as 3 pessoas", True), ("marca pra mim", True),
+                                       ("amanhã", False), ("3 à tarde", False), ("cheguei às 9h", False), ("às 9 não dá", False),
+                                       ("marca antes das 9", False), ("marca às 9 ou 10", False), ("marca às 9%", False)])
+def test_only_a_message_that_does_not_say_when_leaves_a_call_uncompared(text, runs):
+    for at in ("07:07", "09:00", "21:00"):
+        assert _run(_gate(_Source(), text), "open_gate", _call(at=at)).ok is runs
+
+
 @pytest.mark.parametrize("text", ["marca às 9 horas", "marca as 9 horas", "marca as 9 pra mim",
                                   "marca as 9 amanhã"])
 def test_a_word_that_follows_an_hour_does_not_make_it_a_quantity(text):
@@ -316,18 +336,18 @@ def test_the_two_outcomes_are_told_apart_in_the_log_and_by_the_callers_sentences
     assert _run(gate, RENT, _call("14:15")).error == "which one?"
     assert _run(gate, RENT, _call("10:00")).error == "not that one"
     assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
-        "event=asked_clock_hour_to_ask tool=rent_kayak",
+        "event=asked_clock_hour_to_ask tool=rent_kayak reason=two_readings",
         "event=asked_clock_refused_at_execute tool=rent_kayak part=hour_not_written"]
 
 
 def test_the_opt_out_runs_what_nobody_compared_and_writes_one_line_for_each(caplog):
     source = _Source()
     gate = _gate(source, "marca às 14 e 15", pass_unchecked=True)
-    for at, error in (("14:15", "HourNotRead"), ("10:00", "HourNotWritten"), ("de tarde", "ClockUnreadable")):
+    for at, reason in (("14:15", "hour_to_ask"), ("10:00", "hour_not_written"), ("de tarde", "not_readable")):
         caplog.clear()
         assert _run(gate, RENT, _call(at)).ok
         assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
-            f"event=asked_clock_passed_unchecked tool=rent_kayak error={error}"]
+            f"event=asked_clock_passed_unchecked tool=rent_kayak part=call reason={reason} hours=2 days=0"]
     caplog.clear()
     loud = [(RENT, "16:00", "marca às 16"), (RENT, 0, "marca às 16"), ("read_tides", 0, "marca às 16"), (RENT, None, "marca às 16")]
     for tool, at, text in loud:
@@ -378,7 +398,10 @@ def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():
 ])
 def test_what_is_beside_an_hour_with_minutes_is_told_apart_from_it(text, asked):
     assert asked_time(text) == asked
-    assert _differs("open_gate", _call(at="{:02d}:{:02d}".format(*asked or (7, 7))), text) is None
+    if asked is None:
+        assert _means(text) == {"none"}
+    else:
+        assert _differs("open_gate", _call(at="{:02d}:{:02d}".format(*asked)), text) is None
 
 
 def test_the_words_are_read_in_any_letter_case_and_none_is_no_message():
@@ -437,8 +460,11 @@ def test_an_hour_whose_half_of_the_day_nobody_said_has_both(asked, meant):
 
 def _means(text: str) -> "set[str]":
     """The hours that agree with the message, asked of a call at an hour that no message here asks
-    for; ``{"any"}`` when that one agrees too."""
-    found = _differs("open_gate", _call(at="07:07"), text)
+    for; ``{"any"}`` when that one agrees too, and ``{"none"}`` when no hour of the day does."""
+    try:
+        found = _differs("open_gate", _call(at="07:07"), text)
+    except (HourNotRead, HourNotWritten):
+        return {"none"}
     return {"any"} if found is None else {f"{h:02d}:{m:02d}" for h, m in meant_times(found.asked_time)}
 
 
@@ -569,7 +595,7 @@ def test_a_length_of_time_is_not_an_hour(ask, at, sentence, length):
     for form in sentence:
         said = form.format(length)
         assert asked_time(f"{ask} {said}") is None
-        assert _differs("open_gate", _call(at="07:07"), f"{ask} {said}") is None      # nor unreadable
+        assert _means(f"{ask} {said}") == {"none"}      # and the hour is not said
         assert _means(f"{ask} {at} 15 {said}") == {"15:00"}
         # Before the hour it can be the first end of a range ("de 1h às 15"): that is not compared.
         assert asked_time(f"{ask} {said} {at} 15") in (None, (15, 0))
@@ -622,7 +648,7 @@ def test_a_long_number_that_counts_is_no_hour():
     # the dot that ends the sentence too
     ("marca às 3 p.m. Tenho aula às 9", {"15:00"}), ("marca às 15.30. Obrigado", {"15:30"}),
     ("marca às 3 p.m., com a Ombrosa", {"15:00"}),
-    ("marca o da tarde às 15", {"15:00"}), ("si a las 15 llueve", {"any"}),
+    ("marca o da tarde às 15", {"15:00"}), ("si a las 15 llueve", {"none"}),
     # a comma or a dot that is not inside the hour
     ("marca às 15, 30 pessoas", {"15:00"}), ("marca às 15, 2 ou 3 pessoas", {"15:00"}),
     ("marca às 15, 18/3 ou 19/3", {"15:00"}), ("marca umas 3 aulas às 15", {"15:00"}),
@@ -644,7 +670,7 @@ def test_what_else_a_dot_or_a_comma_does(text, meant):
 def test_the_hour_that_is_denied_is_not_the_one_asked_for(denied, instead):
     for stop in (", ", ". ", "; ", " mas ", " pero ", " but "):
         assert _means(f"{denied}{stop}{instead}") == {"16:00"}
-    assert _means(f"{instead}, {denied}") in ({"16:00"}, {"any"})
+    assert _means(f"{instead}, {denied}") in ({"16:00"}, {"none"})
     assert _means(f"{denied}, desculpa, {instead}") == {"16:00"}
 
 
@@ -676,7 +702,7 @@ def test_the_last_hour_said_takes_the_place_of_the_one_it_takes_back(said, back,
     ("às 15, aliás 16/3", {"15:00"}), ("às 15, aliás 16 de março", {"15:00"}), ("às 15, não?", {"15:00"}), ("às 15, aliás 20 reais", {"15:00"}),
     ("às 15, melhor às 16 não", {"15:00"}), ("às 16, não às 15", {"16:00"}), ("às 15, desculpa a demora", {"15:00"}),
     # …nor does it take the place of an hour
-    ("não, 16", {"any"}), ("marca 3 aulas, não, 4", {"any"}),
+    ("não, 16", {"none"}), ("marca 3 aulas, não, 4", {"none"}),
 ])
 def test_what_takes_back_an_hour_and_what_does_not(text, meant):
     assert _means(text) == meant
@@ -708,12 +734,12 @@ def test_a_date_taken_back_leaves_one_written_date():
     # a length just before the hour is no end of a range
     ("marca uma aula de 1h às 15", {"15:00"}), ("marca uma aula de 1h30min às 15", {"15:00"}), ("marca por 2 horas às 9", {"09:00", "21:00"}),
     ("agenda una clase de 2 horas a las 21", {"21:00"}), ("reserve the room, for 10h at 9:30", {"09:30", "21:30"}),
-    ("marca uma aula de uma hora e meia às 15", {"15:00"}), ("marca a aula, dura 2h às 15", {"15:00"}), ("reserve 10 to 12", {"any"}), ("marca de 1h às 3", {"any"}), ("marca de 9h às 11h", {"any"}),
+    ("marca uma aula de uma hora e meia às 15", {"15:00"}), ("marca a aula, dura 2h às 15", {"15:00"}), ("reserve 10 to 12", {"none"}), ("marca de 1h às 3", {"none"}), ("marca de 9h às 11h", {"none"}),
     # the unit between the hour in words and its minutes, and an hour of two words
     ("marca dez horas e meia da noite", {"22:30"}), ("agenda doce horas y media de la tarde", {"12:30"}),
     ("reserve at twenty two thirty", {"22:30"}),
     # the minutes apart in each member of a list
-    ("marca às 2 15 da tarde, 3 15 da tarde ou 4 15 da tarde", {"any"}),
+    ("marca às 2 15 da tarde, 3 15 da tarde ou 4 15 da tarde", {"none"}),
 ])
 def test_what_stands_between_the_words_of_an_hour_does_not_change_it(text, meant):
     assert _means(text) == meant
@@ -794,7 +820,9 @@ def test_an_hour_in_words_is_read_as_the_same_one_in_digits(text, meant):
     "marca às oito e às nove", "marca do meio-dia às 14",
 ])
 def test_the_words_that_are_not_one_hour(text):
-    assert asked_time(text) is None and _differs("open_gate", _call(at="07:07"), text) is None
+    counts = text in ("marca as duas aulas", "marca vinte e cinco pessoas", "marca três aulas", "reserve at once", "agenda para las dos personas",
+                      "marca uma e quinze pessoas", "reserve a table for eight")
+    assert asked_time(text) is None and _means(text) == ({"any"} if counts else {"none"})
 
 
 def test_an_hour_in_words_is_read_beside_a_number_that_is_not_one():
@@ -824,7 +852,7 @@ def test_a_count_is_not_an_hour_and_does_not_hide_the_one_beside_it(count, ask):
     ("mesa para 4 a las 21h", {"21:00"}), ("mesa para 4 às 21h", {"21:00"}), ("table for 4 at 9pm", {"21:00"}),
     ("para 2 pessoas às 21h", {"21:00"}), ("reserva para 4 às 21h", {"21:00"}), ("reserva para 4 a las 21h", {"21:00"}),
     ("reserva mesa para 4 às 9", {"09:00", "21:00"}),
-    ("marca a sala 3 das 15 às 16", {"any"}), ("marca a sala 3 às 15 ou 16", {"any"}),
+    ("marca a sala 3 das 15 às 16", {"none"}), ("marca a sala 3 às 15 ou 16", {"none"}),
     # the number is the hour
     ("reserva a sala 15h", {"15:00"}), ("reserva mesa para 8 da noite", {"20:00"}), ("reserva a sala 3:30", {"03:30", "15:30"}),
     ("reserve a table for 8pm", {"20:00"}), ("reserva a sala às 3", {"03:00", "15:00"}),
@@ -839,7 +867,7 @@ def test_a_place_and_an_hour_are_told_apart(text, meant):
     "agenda una clase de 2,5 horas", "reserve it for 2.5 hours",
 ])
 def test_a_number_with_a_dot_alone_is_no_hour(text):
-    assert asked_time(text) is None and _differs("open_gate", _call(at="07:07"), text) is None
+    assert asked_time(text) is None and _means(text) == {"none"}
 
 
 @pytest.mark.parametrize("text", [
@@ -855,7 +883,8 @@ def test_a_number_with_a_dot_alone_is_no_hour(text):
     "marca às 3 e às 15",
 ])
 def test_no_single_hour_is_asked_for_in_these_either(text):
-    assert asked_time(text) is None and _differs("open_gate", _call(at="07:07"), text) is None
+    counts = text in ("agenda para las 2 personas", "reserve at 2 places")
+    assert asked_time(text) is None and _means(text) == ({"any"} if counts else {"none"})
 
 
 def test_the_time_asked_for_remembers_that_its_half_of_the_day_was_said():
@@ -870,10 +899,9 @@ def test_the_time_asked_for_remembers_that_its_half_of_the_day_was_said():
 @pytest.mark.parametrize("text,at", [
     ("marca às 16", "16:00"), ("marca às 4", "16:00"), ("marca às 4", "04:00"),
     ("marca às 16", "16"), ("marca às 16", "16:00:00"), ("marca às 8h20", "08:20"),
-    ("marca às 23:59", "23:59"), ("marca às 16", " 16:00 "), ("marca às 16", 16), ("marca à noite", "20:00"),
-    ("cheguei às 9h", "16:00"),
+    ("marca às 23:59", "23:59"), ("marca às 16", " 16:00 "), ("marca às 16", 16),
 ])
-def test_an_hour_that_agrees_or_was_not_asked_for(text, at):
+def test_an_hour_that_agrees(text, at):
     assert _differs(RENT, _call(at=at), text) is None
 
 
@@ -895,7 +923,7 @@ def test_another_hour_is_a_difference(text, at, said):
     ("marca 18/3/2027", "2027-03-18", False), ("marca um dia", "2029-01-01", False),
 ])
 def test_a_date_is_compared_by_day_and_month_and_by_a_written_year(text, day, differs):
-    found = _differs(RENT, _call(day=day), text)
+    found = _differs(RENT, {"day": day}, text)
     assert (found is not None) is differs
     if found is not None:
         assert found.part == "date" and found.call_date == date.fromisoformat(day)
@@ -921,7 +949,7 @@ def test_only_the_declared_argument_of_a_declared_tool_is_compared():
 def test_a_part_that_is_not_declared_is_not_even_read():
     no_dates = ClockReaders(mentions=_broken, written=_broken, when=_when)
     assert _differs("open_gate", _call("16:00"), "marca amanhã às 16", readers=no_dates) is None
-    assert _differs("open_gate", None, "marca amanhã") is None
+    assert _differs("open_gate", None, "marca pra mim") is None
     assert _differs("close_pier", None, "marca às 16") is None
 
 
@@ -1268,10 +1296,52 @@ def test_a_message_of_one_sign_is_a_message():
         assert _run(_gate(_Source(), text), RENT, _call()).ok
 
 
+@pytest.mark.parametrize("tool,arguments,text,lines", [
+    # every part agrees
+    (RENT, _call(), "marca amanhã às 16", []),
+    # the message does not say when, or not on which day
+    (RENT, _call(), "pode ser", ["part=hour reason=nothing_said hours=0 days=0", "part=date reason=nothing_said hours=0 days=0"]),
+    (RENT, _call(), "marca às 16", ["part=date reason=nothing_said hours=1 days=0"]),
+    (RENT, _call(), "marca às 16. Dia 20/3 ou 21/3", ["part=date reason=not_one_date hours=1 days=2"]),
+    ("open_gate", _call(), "manda 2 convites", ["part=hour reason=nothing_said hours=0 days=0"]),
+    # the call carries no value
+    (RENT, {"at": "16:00"}, "marca amanhã às 16", ["part=date reason=no_value hours=1 days=1"]),
+    (RENT, {"day": "2027-03-05"}, "marca amanhã às 16", ["part=hour reason=no_value hours=1 days=1"]),
+    (RENT, None, "pode ser", ["part=call reason=nothing_said hours=0 days=0"]),
+    # the caller's catalogue does not hold it
+    ("read_tides", _call(), "marca às 16", []), ("open_gate", _call(), "marca amanhã às 16", []),
+])
+def test_every_part_that_runs_uncompared_writes_one_line_with_its_class(tool, arguments, text, lines, caplog):
+    caplog.set_level(logging.INFO)
+    source = _Source()
+    assert _run(_gate(source, text), tool, arguments).ok and len(source.calls) == 1
+    written = [r for r in caplog.records if r.name == ac.log.name]
+    assert [r.getMessage() for r in written] == [f"event=asked_clock_passed_unchecked tool={tool} {line}" for line in lines]
+    assert {r.levelno for r in written} <= {logging.INFO}      # a warning is for what `pass_unchecked` lets run
+    caplog.clear()
+    _held(arguments, text, tool=tool)
+    assert caplog.text == ""      # nothing runs at the hold door
+
+
+def test_a_confirmed_call_runs_uncompared_and_says_so(caplog):
+    caplog.set_level(logging.INFO)
+    held = [{"tool": RENT, "arguments": _call("14:00")}]
+    assert _run(_gate(_Source(), "marca às 16", confirmed_calls=held), RENT, _call("14:00")).ok
+    assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
+        "event=asked_clock_passed_unchecked tool=rent_kayak part=call reason=confirmed hours=0 days=0"]
+
+
+def test_a_call_that_does_not_run_is_not_counted_as_one_that_did(caplog):
+    caplog.set_level(logging.INFO)
+    for text in ("marca às 15", "marca de tarde", "marca às 14 e 15"):      # the date is not compared either
+        assert not _run(_gate(_Source(), text), RENT, _call("20:00")).ok
+    assert "asked_clock_passed_unchecked" not in caplog.text
+
+
 def test_a_check_that_raised_is_logged_when_the_call_runs_too(caplog):
     gate = _gate(_Source(), "marca amanhã às 16", readers=BROKEN, pass_unchecked=True)
     assert _run(gate, RENT, _call()).ok
-    assert "event=asked_clock_passed_unchecked tool=rent_kayak error=RuntimeError" in caplog.text
+    assert "event=asked_clock_passed_unchecked tool=rent_kayak part=call reason=reader_failed hours=0 days=0" in caplog.text
     assert "Ombrosa" not in caplog.text
 
 

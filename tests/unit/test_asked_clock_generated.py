@@ -148,6 +148,29 @@ def a_correction(lang: str) -> Iterator[Said]:
                 yield Said(f"{first}{form.format(hour)}, {again.format(hour.replace('16', '17').replace('4', '5'))}", one(17))
 
 
+#: What says when and gives no hour.
+WHEN = {
+    "pt": ["sexta", "na sexta", "amanhã", "dia 20/11", "dia 20 de novembro", "semana que vem", "de manhã", "à tarde", "amanhã de manhã",
+           "no fim da tarde", "na hora do almoço", "depois do almoço", "mais tarde", "bem cedo", "agora", "daqui a pouco", "o quanto antes",
+           "no fim do dia", "em qualquer horário", "no primeiro horário", "outro dia", "daqui a 2 horas", "por 2 horas"],
+    "es": ["el viernes", "mañana", "el 20/11", "la semana que viene", "por la mañana", "por la tarde", "antes del almuerzo", "más tarde",
+           "ahora", "cuanto antes", "a cualquier hora", "a primera hora", "por 2 horas"],
+    "en": ["on friday", "tomorrow", "next week", "in the morning", "tomorrow afternoon", "after lunch", "later", "early", "now", "asap",
+           "at any time", "in the first slot", "for 2 hours"],
+}
+
+
+def when_without_an_hour(lang: str) -> Iterator[Said]:
+    """ "marca na sexta de manhã". The hour of the call is somebody's else, and it does not run."""
+    asks = {"pt": ["{}", "marca {}", "quero {}", "pode ser {}", "marca uma aula {} com a Ombrosa"], "es": ["{}", "agenda {}", "quiero {}"],
+            "en": ["{}", "reserve {}", "I want it {}", "book it {} please"]}[lang]
+    for ask, when in itertools.product(asks, WHEN[lang]):
+        yield Said(ask.format(when))
+        for other in WHEN[lang][:5]:
+            if other != when:
+                yield Said(ask.format(f"{when}, {other}"))
+
+
 #: Each class, with the languages it is written in.
 CLASSES = {
     hours_in_words: ("pt", "es", "en"),
@@ -155,6 +178,7 @@ CLASSES = {
     minutes_after_e: ("pt", "es"),
     noon_and_a_half: ("pt", "es"),
     a_correction: ("pt", "es", "en"),
+    when_without_an_hour: ("pt", "es", "en"),
 }
 EVERY = [(family, lang) for family, langs in CLASSES.items() for lang in langs]
 
@@ -205,6 +229,13 @@ def test_a_call_runs_with_the_hour_that_is_wanted_and_with_no_other(family, lang
             if _wrong(said, at, got):
                 wrong.append((said.text, "{:02d}:{:02d}".format(*at), got))
     assert wrong == []
+
+
+@pytest.mark.parametrize("text", [
+    "pode ser", "sim, por favor", "marca pra mim", "marca com a Ombrosa", "quero 2 vagas", "a sala 3 serve", "boa tarde! pode marcar",
+    "sí, por favor", "agenda para dos personas", "yes please", "book it for me", "reserve a table for 4 people"])
+def test_a_message_that_does_not_say_when_leaves_every_call_to_run(text):
+    assert {_outcome(text, at) for at in DAY} == {"runs"}
 
 
 def test_control_the_check_sees_each_thing_that_may_not_happen():
