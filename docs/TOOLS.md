@@ -92,10 +92,12 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   says the difference before the proposal. The caller brings everything that is its own, with no
   default: which writes and which arguments (`ClockArguments`), how a date is read (`ClockReaders`),
   today in the person's zone, and the sentences the person reads (`DivergenceWording`). **What could
-  not be compared did not agree**: a reader that raises, or a value nobody can read in the call or
-  in the message, refuses the call (`CLOCK_NOT_COMPARED`) and makes the hold door say
-  `DivergenceWording.unchecked`; `pass_unchecked=True` runs it instead, and never one already known
-  to differ. A call that carries no value where the message asks for one is not refused: whether it
+  not be compared did not agree**: a reader that raises, or a value nobody can read in the call,
+  refuses the call (`CLOCK_NOT_COMPARED`) and makes the hold door say `DivergenceWording.unchecked`;
+  `pass_unchecked=True` runs it instead, and never one already known to differ. **An hour of the
+  message that nobody can read refuses nothing** (`HourNotRead`): no corrected call could agree with
+  it, so the call goes on, compared by its date alone, with a warning in the log; the hold door still
+  says `unchecked`. A call that carries no value where the message asks for one is not refused: whether it
   is required is the tool's schema to say. `day_is_grounded` is the companion question for a
   scheduled call whose day was named relatively: was that day resolved on this turn? It is a
   different reader from `explicit_values.py`, which finds every time a text states. Import from

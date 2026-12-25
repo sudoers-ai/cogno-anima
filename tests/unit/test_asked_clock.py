@@ -32,6 +32,7 @@ from cogno_anima.tools.asked_clock import (
     ClockUnreadable,
     Divergence,
     DivergenceWording,
+    HourNotRead,
     asked_date,
     asked_hour,
     asked_time,
@@ -240,13 +241,26 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
 ])
 def test_an_hour_with_minutes_nobody_can_read_is_not_an_hour_nobody_asked_for(text):
     assert asked_time(text) is None and asked_hour(text) is None
-    with pytest.raises(ClockUnreadable):
+    with pytest.raises(HourNotRead):
         _differs(RENT, _call(at="15:00"), text)
     assert _differs(RENT, _call(at="15:00"), text, pass_unchecked=True) is None
     assert _differs(RENT, {"day": "2027-03-05"}, text) is None      # the call carries no hour
     assert _differs("close_pier", _call(), text) is None            # nor does the tool declare one
-    assert _run(_gate(_Source(), text), RENT, _call(at="15:00")).error == CLOCK_NOT_COMPARED
+    assert _run(_gate(_Source(), text), RENT, _call(at="15:00")).ok      # no hour could agree with it
     assert _held(_call(at="15:00"), text).startswith("confira a hora — ")
+
+
+def test_only_the_messages_hour_is_let_through_and_the_rest_is_compared(caplog):
+    text = "marca 18/3 às 15 e 30"
+    source = _Source()
+    gate = _gate(source, text)
+    assert _run(gate, RENT, _call(day="2027-03-18")).ok
+    assert "error=HourNotRead — the call runs, not compared" in caplog.text
+    assert "18/03 (day/month)" in _run(gate, RENT, _call(day="2027-03-19")).error
+    # the date of the call cannot be read, and another call could be: that one is refused as before
+    assert _run(gate, RENT, _call(day="logo")).error == CLOCK_NOT_COMPARED
+    assert _run(_gate(source, text, readers=BROKEN), RENT, _call()).error == CLOCK_NOT_COMPARED
+    assert len(source.calls) == 1
 
 
 def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():

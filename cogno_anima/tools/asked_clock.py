@@ -54,9 +54,13 @@ a calendar and a language, and a host already has one reader for them). Today, b
 person's own zone. And, for the hold door, the sentences (:class:`DivergenceWording`).
 
 **A comparison that cannot be made is not an agreement.** When a reader raises, or the message asks
-for a value and nobody can read it there or in the call, the execute door refuses the call and the
-hold door says ``DivergenceWording.unchecked``. ``pass_unchecked=True`` is the other choice, by
-name.
+for a value and nobody can read the one in the call, the execute door refuses the call and the hold
+door says ``DivergenceWording.unchecked``. ``pass_unchecked=True`` is the other choice, by name.
+
+**An hour of the MESSAGE that nobody can read refuses nothing** (:class:`HourNotRead`). No corrected
+call could agree with it, so a refusal would stop the right one too, and naming a guess would send the
+model to an hour nobody asked for. The execute door lets the call go on, compared by its date alone,
+and logs it; the hold door still says ``unchecked``, because there a person reads the value.
 """
 
 from __future__ import annotations
@@ -83,6 +87,7 @@ __all__ = [
     "ClockArguments",
     "ClockReaders",
     "ClockUnreadable",
+    "HourNotRead",
     "Divergence",
     "DivergenceWording",
     "CLOCK_NOT_COMPARED",
@@ -155,6 +160,11 @@ class ClockUnreadable(ValueError):
     """The message asks for a value and the call carries one that cannot be read, or it is the
     message's own hour that cannot be (:class:`HourNotRead`). It has no message of its own to
     quote: the value is whatever the model or the person wrote."""
+
+
+class HourNotRead(ClockUnreadable):
+    """It is the message's hour that nobody can read, and everything else agrees: no other call
+    would compare better. :class:`AskedClockDispatcher` lets this one go on."""
 
 
 #: What the executor reads when a declared write could not be compared with the message.
@@ -650,8 +660,8 @@ def divergence(tool: str, arguments: Any, text: str, *, today: date,
 
     ``None`` means one of three things: they agree, the message asks for no single value, or the
     call carries no value where the message asks for one (whether it had to is the tool's schema to
-    say). It never means that a value could not be read, in the call or in the message: that raises
-    :class:`ClockUnreadable`, unless another part of the call already differs.
+    say). It never means that a value could not be read: that raises :class:`ClockUnreadable`, or
+    :class:`HourNotRead` when it is the message's hour, unless another part already differs.
     ``pass_unchecked=True`` (the literal) takes what cannot be read as agreeing.
     """
     spec = declared.get(str(tool or ""))
@@ -664,7 +674,7 @@ def divergence(tool: str, arguments: Any, text: str, *, today: date,
         return None
     if not isinstance(arguments, Mapping):
         raise ClockUnreadable
-    unreadable = unread and bool(_carried(arguments.get(spec.hour), loose=loose))
+    unreadable = False
     differs: "dict[str, Any]" = {}
     if wanted_time is not None:
         carried = _carried(arguments.get(spec.hour), loose=loose)
@@ -684,6 +694,8 @@ def divergence(tool: str, arguments: Any, text: str, *, today: date,
         return Divergence(tool=str(tool), **differs)
     if unreadable and not loose:
         raise ClockUnreadable
+    if unread and not loose and _carried(arguments.get(spec.hour), loose=loose):
+        raise HourNotRead
     return None
 
 
@@ -775,7 +787,8 @@ class AskedClockDispatcher:
     :func:`~cogno_anima.tools.confirm_args.held_calls` returns them. Each of those passes once,
     compared by ``canonical`` (:func:`~cogno_anima.tools.confirmed_calls.take_confirmed`).
 
-    When the comparison cannot be made the call is refused with ``unchecked_refusal``.
+    When the comparison cannot be made the call is refused with ``unchecked_refusal``, unless it is
+    the message's hour that cannot be read (:class:`HourNotRead`): that call goes on.
     ``pass_unchecked=True`` runs it instead, on a value nobody compared, and only the literal
     ``True`` arms it.
     """
@@ -829,7 +842,7 @@ class AskedClockDispatcher:
                              declared=self._declared, readers=self._readers,
                              pass_unchecked=self._pass_unchecked)
         except Exception as exc:      # noqa: BLE001 — what was not compared did not agree
-            if self._pass_unchecked:
+            if self._pass_unchecked or isinstance(exc, HourNotRead):
                 log.warning("event=asked_clock_check_failed tool=%s error=%s — the call runs, not "
                             "compared", name, type(exc).__name__)
                 return None
