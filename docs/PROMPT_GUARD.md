@@ -146,6 +146,16 @@ prompt and in the voice's.
 - What a later prompt does with a sentence that says «approved» and imitates nothing is the model's half,
   as for every other text here.
 
+**A tool is described by whoever offers it, which may be a server somebody else runs.** Its name, the
+names of its arguments and its description are read by these prompts:
+
+| the prompt | what it carries | the guard |
+| --- | --- | --- |
+| the scope guard's tool table | the name and one line of the description | visible text, one line, `defang_structure` (below) |
+| the executor's `# Available tools` (text path) | the whole description, over its own lines | `defang_structure` over the rows as one text |
+| the executor on native function calling | none: the API carries the tools | — |
+| `ProposalJudge` | the name on one line, the first 600 characters of the description | the tags of its own fences, and every line opened by `#` (below) |
+
 **The scope guard's slot has two entries of its own (`cogno_anima/scope_table.py`).** The slot is the
 host's text, and what these two functions append to it is a third party's:
 - **The tool table** (`build_tool_table`): a tool's name and description come from the source that

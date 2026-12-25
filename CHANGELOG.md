@@ -68,6 +68,8 @@
   that offers the tool. The tags of that prompt are broken in them before the description is cut, the name
   is one line, and a line of the description that opens with `#` gains a backslash
   (`prompt_guard.defang_headings`, new). The description keeps its lines.
+- **The catalogue of the executor's text path goes through the prompt guard**: each tool's name, its
+  arguments' names and its description, under `# Available tools`. Native function calling is not touched.
 - **A turn that ended on a tool call gives the judge the same draft on both executor paths.** Without native
   function calling the draft of a held turn was the call's own markup; it is now what the model said beside
   the call, usually nothing, as on native function calling. `prompt_guard.beside_the_calls` is new.
