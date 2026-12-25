@@ -75,21 +75,25 @@ and its business; the core ships the mechanism and takes the declaration as a pa
 - **`AskedClockDispatcher` + `divergence`/`held_proposal`** (`tools/asked_clock.py`) — a declared
   write runs with the ONE hour and the ONE date the person asked for, or it does not run. The
   message is read clause by clause, and only a booking ask that names a single point counts; none,
-  two, a bound, a range or a refused value compare nothing. The words that mark a booking ask are
-  Portuguese, so a message in another language is compared only where it writes the same forms. One
-  predicate, two doors: at EXECUTE the call is refused recoverably with both values in the reason (a
-  call the person confirmed passes, once); at the HOLD the call never reaches `execute`, so
-  `held_proposal` says the difference before the proposal. The caller brings everything that is its
-  own, with no default: which writes and which arguments (`ClockArguments`), how a date is read
-  (`ClockReaders`), today in the person's zone, and the sentences the person reads
-  (`DivergenceWording`). **What could not be compared did not agree**: a reader that raises, or a
-  value in the call that nobody can read, refuses the call (`CLOCK_NOT_COMPARED`) and makes the hold
-  door say `DivergenceWording.unchecked`; `pass_unchecked=True` runs it instead, and never one
-  already known to differ. A call that carries no value where the message asks for one is not
-  refused: whether it is required is the tool's schema to say. `day_is_grounded` is the companion
-  question for a scheduled call whose day was named relatively: was that day resolved on this turn?
-  It is a different reader from `explicit_values.py`, which finds every time a text states. Import
-  from `cogno_anima.tools.asked_clock`.
+  two, a bound, a range or a refused value compare nothing. An hour written with minutes is read
+  whole (`15h30`, `15:30h`, `15h30min`, `3:30pm`, `3:30 da tarde`) or not at all, never as the hour
+  without them: one that contradicts the word beside it or has two readings (`3:30 da noite`), or
+  whose minutes are in words (`às 3 e meia`), could not be compared. `1h30min` with no `às` before
+  it is a length of time, and no hour. The words that mark a booking ask are Portuguese, so a
+  message in another language is compared only where it writes the same forms. One predicate, two
+  doors: at EXECUTE the call is refused recoverably with both values in the reason (a call the
+  person confirmed passes, once); at the HOLD the call never reaches `execute`, so `held_proposal`
+  says the difference before the proposal. The caller brings everything that is its own, with no
+  default: which writes and which arguments (`ClockArguments`), how a date is read (`ClockReaders`),
+  today in the person's zone, and the sentences the person reads (`DivergenceWording`). **What could
+  not be compared did not agree**: a reader that raises, or a value nobody can read in the call or
+  in the message, refuses the call (`CLOCK_NOT_COMPARED`) and makes the hold door say
+  `DivergenceWording.unchecked`; `pass_unchecked=True` runs it instead, and never one already known
+  to differ. A call that carries no value where the message asks for one is not refused: whether it
+  is required is the tool's schema to say. `day_is_grounded` is the companion question for a
+  scheduled call whose day was named relatively: was that day resolved on this turn? It is a
+  different reader from `explicit_values.py`, which finds every time a text states. Import from
+  `cogno_anima.tools.asked_clock`.
 - **`IdProvenanceDispatcher`** (`tools/id_provenance.py`) — refuses (recoverably) a guarded write
   whose id did not appear in a successful result of its read EARLIER IN THE SAME TURN, so a stale id
   recalled from an old session's memories cannot reach a write. `guarded` (`tool → (id argument, the

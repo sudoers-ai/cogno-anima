@@ -153,6 +153,103 @@ def test_a_word_that_follows_an_hour_does_not_make_it_a_quantity(text):
     assert asked_time(text) == (9, 0)
 
 
+# ── an hour written with its minutes is read whole, or not at all ───────────────────────────
+
+@pytest.mark.parametrize("text,asked", [
+    # beside a word that says the half of the day
+    ("marca às 3:30 da tarde", (15, 30)), ("marca às 3h30 da tarde", (15, 30)),
+    ("3:30 da tarde", (15, 30)), ("marca às 3h 30 da tarde", (15, 30)),
+    ("marca às 3:30h da tarde", (15, 30)), ("marca às 3:30 horas da tarde", (15, 30)),
+    ("marca às 15:30 da tarde", (15, 30)), ("marca às 12:30 da tarde", (12, 30)),
+    ("marca às 7:30 da tarde", (19, 30)), ("marca às 1:05 da tarde", (13, 5)),
+    ("marca às 6:30 da noite", (18, 30)), ("marca às 11:45 da noite", (23, 45)),
+    ("marca às 20:30 da noite", (20, 30)), ("marca às 0h30 da noite", (0, 30)),
+    ("marca às 8:05 da manhã", (8, 5)), ("marca às 11:30 da manha", (11, 30)),
+    ("marca às 0:30 da manhã", (0, 30)), ("marca às 2:30 da madrugada", (2, 30)),
+    ("marca às 3:00 da tarde", (15, 0)), ("marca às 13:30 da tarde", (13, 30)),
+    ("marca às 23:30 da noite", (23, 30)),
+    # am and pm
+    ("marca às 3:30pm", (15, 30)), ("marca 3:30 pm", (15, 30)), ("marca às 3h30PM", (15, 30)),
+    ("marca às 11:59pm", (23, 59)), ("marca às 1:00pm", (13, 0)), ("marca às 12:30pm", (12, 30)),
+    ("marca às 15:30pm", (15, 30)), ("marca às 3:30am", (3, 30)), ("marca às 12:30am", (0, 30)),
+    ("marca às 0:30am", (0, 30)), ("marca às 11:30am", (11, 30)),
+    # a unit after the minutes
+    ("marca às 15:30h", (15, 30)), ("marca às 15:30hs", (15, 30)), ("marca às 15:30hrs", (15, 30)),
+    ("marca às 15:30horas", (15, 30)), ("marca às 15h30min", (15, 30)),
+    ("marca às 15h30m", (15, 30)), ("marca às 15h30minutos", (15, 30)),
+    ("marca pra as 15:30h", (15, 30)), ("marca a das 15:30h", (15, 30)),
+    ("marca à 1h30min", (1, 30)), ("marca as 3:30h", (3, 30)), ("marca pras 3:30h", (3, 30)),
+    ("marca pra as 3:30h", (3, 30)), ("marca a das 3:30h", (3, 30)), ("marca 15:30h", (15, 30)), ("marca 15h30min", (15, 30)),
+    ("marca 3:30h da tarde", (15, 30)), ("marca 3:30h pm", (15, 30)), ("marca 6:00h", (6, 0)), ("marca 0:00h", (0, 0)), ("marca 4:30 h", (4, 30)),
+    ("marca às 15:10h dia 18/3", (15, 10)), ("marca 18/3 às 15:05h", (15, 5)),
+    # as before: nothing follows them
+    ("marca às 15h30", (15, 30)), ("marca 15 : 30", (15, 30)), ("marca às 15:30:00", (15, 30)),
+])
+def test_the_minutes_are_kept_whatever_follows_them(text, asked):
+    assert asked_time(text) == asked
+    right, whole_hour = f"{asked[0]:02d}:{asked[1]:02d}", f"{asked[0]:02d}:00"
+    assert _differs("open_gate", _call(at=right), text) is None
+    if asked[1]:
+        assert _differs("open_gate", _call(at=whole_hour), text).asked_time == asked
+
+
+@pytest.mark.parametrize("text", [
+    # the word beside it contradicts it, or leaves two readings
+    "marca às 15:30 da manhã", "marca às 12:30 da manhã", "marca às 13:30 da madrugada",
+    "marca às 12:30 da noite", "marca às 3:30 da noite", "marca às 5:30 da noite",
+    "marca às 8:30 da tarde", "marca às 11:30 da tarde", "marca às 0:30 da tarde",
+    "marca às 15:30 da manha", "marca às 13:30am", "marca às 0:30pm",
+    # no such minute
+    "marca às 9:75", "marca às 15:75h", "marca às 15:3", "marca às 15:305", "marca às 15h30min30",
+    # minutes in words, or apart from the hour
+    "marca às 3 e meia", "marca às 3 e meia da tarde", "marca às 15h e meia",
+    "marca pras 3 horas e meia", "marca pra as 3 e meia", "marca às 9 e quinze", "marca às 15 e 30", "marca às 15 e 05",
+    "marca às 9 e 20 pra mim", "marca às 3h 15 da tarde",
+    # …and one nobody could read is not covered up by another
+    "marca às 3 e meia, marca às 4",
+])
+def test_an_hour_with_minutes_nobody_can_read_is_not_an_hour_nobody_asked_for(text):
+    assert asked_time(text) is None and asked_hour(text) is None
+    with pytest.raises(ClockUnreadable):
+        _differs(RENT, _call(at="15:00"), text)
+    assert _differs(RENT, _call(at="15:00"), text, pass_unchecked=True) is None
+    assert _differs(RENT, {"day": "2027-03-05"}, text) is None      # the call carries no hour
+    assert _differs("close_pier", _call(), text) is None            # nor does the tool declare one
+    assert _run(_gate(_Source(), text), RENT, _call(at="15:00")).error == CLOCK_NOT_COMPARED
+    assert _held(_call(at="15:00"), text).startswith("confira a hora — ")
+
+
+def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():
+    found = _differs(RENT, _call(day="2027-03-19"), "marca 18/3 às 3 e meia")
+    assert found is not None and found.part == "date"
+
+
+@pytest.mark.parametrize("text,asked", [
+    # "1h30min" beside the hour asked for is how long it takes
+    ("marca uma aula de 1h30min às 15", (15, 0)), ("marca às 15 uma aula de 2:30hs", (15, 0)),
+    ("marca às 15h30 aula com 1h30min", (15, 30)), ("marca às 9 o turno de 12:30hs", (9, 0)),
+    ("marca uma aula de 1h30min", None), ("marca 5:59h de aula", None),
+    # another number beside the hour is not its minutes
+    ("marca às 3: 5 pessoas", (3, 0)), ("marca às 9 e 2 pessoas vão", (9, 0)),
+    ("marca às 9h e 18/3", (9, 0)),
+    ("marca no horário:5 da tarde", (17, 0)), ("marca às 8h30 da manhã - 2 pessoas", (8, 30)),
+    ("marca às 8h30 da manhã - 18/3", (8, 30)), ("marca às 8h30 da manhã a 2ª aula", (8, 30)),
+    ("marca 10:3 da tarde", None),
+    ("marca o turno de 15hs", None),
+    # two hours, or a range
+    ("marca 14h 16h", None), ("marca 1h 10 da manhã", None), ("marca às 9 e 10h", None),
+    ("marca às 9 e 18/3", None), ("marca às 15:30h e às 17", None),
+    ("marca das 3:30pm às 5pm", None), ("marca 3:30pm e 5pm", None), ("marca 3:30pm-5", None),
+    ("marca 14:30hs a 16 horas", None), ("marca das 14:30hs às 16hs", None),
+    ("marca das 14hs às 15:30hs", None),
+    # …which another one beside plain minutes never was
+    ("marca às 15:30 a aula das 5pm", (15, 30)),
+])
+def test_what_is_beside_an_hour_with_minutes_is_told_apart_from_it(text, asked):
+    assert asked_time(text) == asked
+    assert _differs("open_gate", _call(at="{:02d}:{:02d}".format(*asked or (7, 7))), text) is None
+
+
 def test_the_words_are_read_in_any_letter_case_and_none_is_no_message():
     assert asked_time("MARCA ÀS 16") == (16, 0)
     assert asked_time(None) is None and asked_date(None, TODAY, readers=READERS) is None
@@ -584,11 +681,12 @@ def test_the_log_lines_carry_the_tool_and_the_part_and_no_value(caplog):
 
 # ── the cost ────────────────────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("piece", [" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n"],
-                         ids=lambda p: repr(p))
-def test_a_long_message_costs_its_length(piece):
+@pytest.mark.parametrize("piece", [" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n",
+                                   "3:30 ", "1h ", "às 3 e ", "5pm "], ids=lambda p: repr(p))
+@pytest.mark.parametrize("opening", ["marca", "marca às 3", "marca às 3h", "marca 3:30", "marca 3:30h e"])
+def test_a_long_message_costs_its_length(opening, piece):
     """A pattern whose cost grew with the square of the length would need minutes here."""
-    text = "marca" + piece * (120_000 // len(piece)) + "às 9 x"
+    text = opening + piece * (120_000 // len(piece)) + "às 9 x"
     start = time.perf_counter()
     asked_time(text)
     asked_date(text, TODAY, readers=ClockReaders(mentions=lambda c, t: (), written=lambda c: (),

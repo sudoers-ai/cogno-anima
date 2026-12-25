@@ -26,6 +26,10 @@ exactly ONE hour, or ONE date; none or two, and there is nothing to compare.
 
 * The comparison is by hour AND minute. An hour from 1 to 11 written without minutes is also the
   same hour of the afternoon ("às 3" agrees with ``15:00``).
+* An hour written with minutes is read whole ("3:30 da tarde", "3:30pm", "15:30h", "15h30min") or
+  not at all. Where the word beside it contradicts it or leaves two readings ("3:30 da noite"), or
+  the minutes are in words ("às 3 e meia"), the message asks for an hour nobody could read. A
+  length of time ("uma aula de 1h30min") is not an hour.
 * A date is compared by day and month, and by year only when the message writes one.
 
 The vocabulary is Portuguese, because it is the language the messages are read in; it is data, and
@@ -41,7 +45,7 @@ a calendar and a language, and a host already has one reader for them). Today, b
 person's own zone. And, for the hold door, the sentences (:class:`DivergenceWording`).
 
 **A comparison that cannot be made is not an agreement.** When a reader raises, or the message asks
-for a value and the call carries one nobody can read, the execute door refuses the call and the
+for a value and nobody can read it there or in the call, the execute door refuses the call and the
 hold door says ``DivergenceWording.unchecked``. ``pass_unchecked=True`` is the other choice, by
 name.
 """
@@ -134,8 +138,9 @@ class DivergenceWording:
 
 
 class ClockUnreadable(ValueError):
-    """The message asks for a value and the call carries one that cannot be read. It has no
-    message of its own to quote: the value is whatever the model wrote."""
+    """The message asks for a value and the call carries one that cannot be read, or the message
+    writes an hour whose minutes cannot be. It has no message of its own to quote: the value is
+    whatever the model or the person wrote."""
 
 
 #: What the executor reads when a declared write could not be compared with the message.
@@ -165,14 +170,49 @@ _LED_RE = re.compile(
 _REFUSAL_RE = re.compile(
     r"\bn[ãa]o\s+(?:d[áa]|posso|consigo|serve|vai\s+dar|tenho)\b|\bruim\b", re.IGNORECASE)
 
+#: An hour with its MINUTES and all that may follow them: "15:30", "15h30min", "15:30h", "3:30pm",
+#: "3:30 da tarde". It is read before the three patterns below, which know no minutes: one that
+#: took the hour and left the minutes behind would read another hour. "14h 16h" and "1h 10 da
+#: manhã" are two hours, and not one with minutes.
+_MINUTES_RE = re.compile(
+    r"\b(?:(?P<before>às|as|pras|à|das|de)\s+)?(?P<hour>\d{1,2})\s*"
+    r"(?::|h(?!\s+(?:[01]\d|2[0-4])(?:h|\s+d[ao]\s+(?:manh|tarde|noite|madrugada))))\s*"
+    r"(?P<minute>\d{2})(?P<unit>\s*(?:h(?:oras?|rs?|s)?|m(?:in(?:uto)?s?)?))?"
+    r"(?:\s*(?P<half>[ap]m)|\s+d[ao]\s+(?P<part>manh[ãa]|tarde|noite|madrugada))?\b",
+    re.IGNORECASE)
 #: "3 da tarde", "10 da manhã". The afternoon and the night add twelve to an hour of 1 to 11.
 _DAYPART_RE = re.compile(
-    r"\b(?:às|as|pras|à)?\s*(\d{1,2})\s+d[ao]\s+(manh[ãa]|tarde|noite|madrugada)\b", re.IGNORECASE)
-#: "às 15", "às 15h30", "pras 15:30".
-_PREP_TIME_RE = re.compile(
-    r"\b(?:às|as|pras|pra\s+as|à)\s+(\d{1,2})(?:\s*[:h]\s*(\d{2}))?\b", re.IGNORECASE)
-#: "15:00", "15h30", "15h", with no preposition.
-_BARE_TIME_RE = re.compile(r"\b(\d{1,2})\s*[:h]\s*(\d{2})\b|\b(\d{1,2})\s*h\b", re.IGNORECASE)
+    r"(?<!\d:)\b(?:às|as|pras|à)?\s*(\d{1,2})\s+d[ao]\s+(manh[ãa]|tarde|noite|madrugada)\b",
+    re.IGNORECASE)
+#: "às 15", "pras 3".
+_PREP_TIME_RE = re.compile(r"\b(?:às|as|pras|pra\s+as|à)\s+(\d{1,2})\b", re.IGNORECASE)
+#: "15h", with no preposition.
+_BARE_TIME_RE = re.compile(r"\b(\d{1,2})\s*h\b", re.IGNORECASE)
+
+#: Minutes this reader does not read, after an hour it would: "às 3 e meia", "às 15 e 30", "às 15:3".
+_UNREAD_MINUTES_RE = re.compile(
+    r"\b(?:às|as|pras|à)\s+\d{1,2}(?:\s*[:h]\s*\d{2}|:\d"
+    r"|(?:\s*h(?:oras?|rs?|s)?)?\s+e\s+(?:meia|cinco|dez|quinze|vinte|trinta|quarenta|cinquenta|"
+    r"[0-5]\d(?!/))\b)", re.IGNORECASE)
+#: Another hour in the clause of one like "3:30pm", in a form this reader does not read ("3:30pm às
+#: 5pm", "15:30h - 17"). ";" stands for the one it read: no clause has a ";" of its own.
+_ANOTHER_HOUR_RE = re.compile(
+    r"\b\d{1,2}\s*[ap]m\b|\b(?:às|as|à|das|pras)\s+\d{1,2}\s*(?:hrs?|hs)\b"
+    r"|;\s*(?:a|to|-|–)\s*\d{1,2}(?![\d/ªº°]|a\b|\s+(?!h(?:oras?|rs?|s)?\b)[a-zà-ÿ])",
+    re.IGNORECASE)
+
+_WRITTEN_IN_24H = {hour: hour for hour in range(13, 24)}
+_BEFORE_NOON = {hour: hour for hour in range(12)}
+#: The hour of the day meant by one written with minutes beside each word. An hour that is not here
+#: contradicts the word or has two readings ("12:30 da noite", "3:30 da noite"), and is not read.
+_HOUR_BESIDE = {
+    "am": {**_BEFORE_NOON, 12: 0},
+    "pm": {**{hour: hour + 12 for hour in range(1, 12)}, 12: 12, **_WRITTEN_IN_24H},
+    "madrugada": _BEFORE_NOON,
+    "manha": _BEFORE_NOON,
+    "tarde": {**{hour: hour + 12 for hour in range(1, 8)}, 12: 12, **_WRITTEN_IN_24H},
+    "noite": {**{hour: hour + 12 for hour in range(6, 12)}, 0: 0, **_WRITTEN_IN_24H},
+}
 
 #: A bound, an approximation or one of several alternatives, in Portuguese and in English.
 _NOT_A_POINT_RE = re.compile(
@@ -210,30 +250,63 @@ def _ask_clauses(text: str) -> "list[str]":
     return found
 
 
-def _clause_times(clause: str) -> "set[_Time]":
-    """Every clock time written in a clause, as ``(hour, minute)``."""
+def _is_a_length(m: "re.Match[str]") -> bool:
+    """Is this a length of time and not an hour? "1h30min" and "1:30h" are written for both, so one
+    with its unit attached is an hour only when "às" comes before it, a word says its half of the
+    day, or it is too long for a length."""
+    if not m["unit"] or m["unit"][0].isspace() or m["half"] or m["part"]:
+        return False
+    minutes = int(m["hour"]) * 60 + int(m["minute"])
+    return m["before"] == "de" or (not m["before"] and 0 < minutes < 6 * 60)
+
+
+def _clause_times(clause: str) -> "Optional[set[_Time]]":
+    """Every clock time written in a clause, as ``(hour, minute)``. ``None`` when one of them has
+    minutes and cannot be read whole for certain: it is never read without them."""
     out: "set[_Time]" = set()
-    for m in _DAYPART_RE.finditer(clause):
+    whole = [m for m in _MINUTES_RE.finditer(clause) if not _is_a_length(m)]
+    rest = _MINUTES_RE.sub(";", clause)
+    if any(m.end() > m.end("minute") for m in whole) and _ANOTHER_HOUR_RE.search(rest):
+        return out
+    if _UNREAD_MINUTES_RE.search(rest):
+        return None
+    for m in whole:
+        hour, minute = int(m["hour"]), int(m["minute"])
+        beside = (m["half"] or m["part"] or "").replace("ã", "a")
+        if beside:
+            hour = _HOUR_BESIDE[beside].get(hour, -1)
+        if hour < 0 or minute > 59:
+            return None
+        out.add((hour, minute))
+    for m in _DAYPART_RE.finditer(rest):
         hour = int(m.group(1))
         if m.group(2).startswith(("tarde", "noite")) and 1 <= hour <= 11:
             hour += 12
         out.add((hour, 0))
-    rest = _DAYPART_RE.sub(" ", clause)
-    for m in _PREP_TIME_RE.finditer(rest):
-        out.add((int(m.group(1)), int(m.group(2) or 0)))
+    rest = _DAYPART_RE.sub(" ", rest)
+    out.update((int(m.group(1)), 0) for m in _PREP_TIME_RE.finditer(rest))
     rest = _PREP_TIME_RE.sub(" ", rest)
-    for m in _BARE_TIME_RE.finditer(rest):
-        out.add((int(m.group(1) or m.group(3)), int(m.group(2) or 0)))
-    return {(hour, minute) for hour, minute in out if hour <= 23 and minute <= 59}
+    out.update((int(m.group(1)), 0) for m in _BARE_TIME_RE.finditer(rest))
+    return {(hour, minute) for hour, minute in out if hour <= 23}
+
+
+def _read_time(text: str) -> "tuple[Optional[_Time], bool]":
+    """The ONE time the message asks for, or ``None``, and whether that is because it writes an
+    hour with minutes that nobody can read for certain."""
+    times: "set[_Time]" = set()
+    for clause in _ask_clauses(str(text or "")):
+        found = _clause_times(clause)
+        if found is None:
+            return None, True
+        times |= found
+    return (next(iter(times)) if len(times) == 1 else None), False
 
 
 def asked_time(text: str) -> Optional[_Time]:
     """The ONE ``(hour, minute)`` the message asks for, or ``None``: none, two, a value that is
-    not a point, or one that belongs to another clause."""
-    times: "set[_Time]" = set()
-    for clause in _ask_clauses(str(text or "")):
-        times |= _clause_times(clause)
-    return next(iter(times)) if len(times) == 1 else None
+    not a point, one that belongs to another clause, or one whose minutes cannot be read for
+    certain (:func:`divergence` tells that last case from the others)."""
+    return _read_time(text)[0]
 
 
 def asked_hour(text: str) -> Optional[int]:
@@ -351,21 +424,21 @@ def divergence(tool: str, arguments: Any, text: str, *, today: date,
 
     ``None`` means one of three things: they agree, the message asks for no single value, or the
     call carries no value where the message asks for one (whether it had to is the tool's schema to
-    say). It never means that a value could not be read: that raises :class:`ClockUnreadable`,
-    unless another part of the call already differs. ``pass_unchecked=True`` (the literal) takes
-    what cannot be read as agreeing.
+    say). It never means that a value could not be read, in the call or in the message: that raises
+    :class:`ClockUnreadable`, unless another part of the call already differs.
+    ``pass_unchecked=True`` (the literal) takes what cannot be read as agreeing.
     """
     spec = declared.get(str(tool or ""))
     loose = pass_unchecked is True
     if spec is None or (loose and not isinstance(arguments, Mapping)):
         return None
-    wanted_time = asked_time(text) if spec.hour else None
+    wanted_time, unread = _read_time(text) if spec.hour else (None, False)
     wanted_date = asked_date(text, today, readers=readers) if spec.date else None
-    if wanted_time is None and wanted_date is None:
+    if wanted_time is None and wanted_date is None and not unread:
         return None
     if not isinstance(arguments, Mapping):
         raise ClockUnreadable
-    unreadable = False
+    unreadable = unread and bool(_carried(arguments.get(spec.hour), loose=loose))
     differs: "dict[str, Any]" = {}
     if wanted_time is not None:
         carried = _carried(arguments.get(spec.hour), loose=loose)
