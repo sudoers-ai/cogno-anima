@@ -24,8 +24,9 @@ not count, and neither does a value that is not a point: a bound, an approximati
 alternative, a range, several days, a quantity ("remarca as 2 consultas"). What is left must be
 exactly ONE hour, or ONE date; none or two, and there is nothing to compare.
 
-* The comparison is by hour AND minute. An hour from 1 to 11 written without minutes is also the
-  same hour of the afternoon ("às 3" agrees with ``15:00``).
+* The comparison is by hour AND minute. An hour of 1 to 12 with no word for its half of the day has
+  both readings ("às 3" agrees with ``03:00`` and ``15:00``, "3:30" with ``03:30`` and ``15:30``).
+  A word that says the half leaves one: "3:30 da manhã" does not agree with ``15:30``.
 * An hour written with minutes is read whole ("3:30 da tarde", "3:30pm", "15:30h", "15h30min") or
   not at all. Where the word beside it contradicts it or leaves two readings ("3:30 da noite"), or
   the minutes are in words ("às 3 e meia"), the message asks for an hour nobody could read. A
@@ -93,6 +94,11 @@ __all__ = [
 _Time = tuple[int, int]
 #: ``(day, month, year)``, the year ``None`` when nobody wrote one.
 _Date = tuple[int, int, Optional[int]]
+
+
+class _Said(tuple):
+    """An ``(hour, minute)`` whose half of the day the message SAYS, so that it has one reading. It
+    is equal to the plain one, and only :func:`meant_times` tells them apart."""
 
 
 @dataclass(frozen=True)
@@ -260,10 +266,10 @@ def _is_a_length(m: "re.Match[str]") -> bool:
     return m["before"] == "de" or (not m["before"] and 0 < minutes < 6 * 60)
 
 
-def _clause_times(clause: str) -> "Optional[set[_Time]]":
+def _clause_times(clause: str) -> "Optional[list[_Time]]":
     """Every clock time written in a clause, as ``(hour, minute)``. ``None`` when one of them has
     minutes and cannot be read whole for certain: it is never read without them."""
-    out: "set[_Time]" = set()
+    out: "list[_Time]" = []
     whole = [m for m in _MINUTES_RE.finditer(clause) if not _is_a_length(m)]
     rest = _MINUTES_RE.sub(";", clause)
     if any(m.end() > m.end("minute") for m in whole) and _ANOTHER_HOUR_RE.search(rest):
@@ -277,35 +283,46 @@ def _clause_times(clause: str) -> "Optional[set[_Time]]":
             hour = _HOUR_BESIDE[beside].get(hour, -1)
         if hour < 0 or minute > 59:
             return None
-        out.add((hour, minute))
+        out.append(_Said((hour, minute)) if beside else (hour, minute))
     for m in _DAYPART_RE.finditer(rest):
         hour = int(m.group(1))
         if m.group(2).startswith(("tarde", "noite")) and 1 <= hour <= 11:
             hour += 12
-        out.add((hour, 0))
+        out.append((hour, 0))
     rest = _DAYPART_RE.sub(" ", rest)
-    out.update((int(m.group(1)), 0) for m in _PREP_TIME_RE.finditer(rest))
+    out.extend((int(m.group(1)), 0) for m in _PREP_TIME_RE.finditer(rest))
     rest = _PREP_TIME_RE.sub(" ", rest)
-    out.update((int(m.group(1)), 0) for m in _BARE_TIME_RE.finditer(rest))
-    return {(hour, minute) for hour, minute in out if hour <= 23}
+    out.extend((int(m.group(1)), 0) for m in _BARE_TIME_RE.finditer(rest))
+    return [time for time in out if time[0] <= 23]
+
+
+def _the_one(times: "list[_Time]") -> Optional[_Time]:
+    """The one time that every writing of it can mean, or ``None`` when there is none in common."""
+    if len(times) < 2:
+        return times[0] if times else None
+    common = frozenset.intersection(*map(meant_times, times))
+    return _Said(*common) if len(common) == 1 else times[0] if common else None
 
 
 def _read_time(text: str) -> "tuple[Optional[_Time], bool]":
     """The ONE time the message asks for, or ``None``, and whether that is because it writes an
     hour with minutes that nobody can read for certain."""
-    times: "set[_Time]" = set()
+    times: "list[_Time]" = []
     for clause in _ask_clauses(str(text or "")):
         found = _clause_times(clause)
         if found is None:
             return None, True
-        times |= found
-    return (next(iter(times)) if len(times) == 1 else None), False
+        times += found
+    return _the_one(times), False
 
 
 def asked_time(text: str) -> Optional[_Time]:
     """The ONE ``(hour, minute)`` the message asks for, or ``None``: none, two, a value that is
     not a point, one that belongs to another clause, or one whose minutes cannot be read for
-    certain (:func:`divergence` tells that last case from the others)."""
+    certain (:func:`divergence` tells that last case from the others).
+
+    The pair remembers whether the message said the half of the day, and :func:`meant_times` reads
+    that from it: pass it on as it came, not a copy."""
     return _read_time(text)[0]
 
 
@@ -409,12 +426,13 @@ class Divergence:
 
 
 def meant_times(asked: _Time) -> "frozenset[_Time]":
-    """The clock times an asked one can mean: "às 3" is 03:00 or 15:00, "às 15" and "às 3h30" are
-    themselves."""
+    """The clock times an asked one can mean. An hour of 1 to 12 whose half of the day nobody said
+    has two, in either half: "3:30" is 03:30 or 15:30. "às 15", "0h30" and "3:30 da manhã" have
+    one. A zero before the hour ("03:30") says nothing about the half."""
     hour, minute = asked
-    if 1 <= hour <= 11 and minute == 0:
-        return frozenset({(hour, 0), (hour + 12, 0)})
-    return frozenset({(hour, minute)})
+    if isinstance(asked, _Said) or not 1 <= hour <= 12:
+        return frozenset({(hour, minute)})
+    return frozenset({(hour, minute), ((hour + 12) % 24, minute)})
 
 
 def divergence(tool: str, arguments: Any, text: str, *, today: date,

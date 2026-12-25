@@ -294,10 +294,44 @@ def test_a_year_written_for_another_day_is_not_this_ones():
 
 @pytest.mark.parametrize("asked,meant", [
     ((3, 0), {(3, 0), (15, 0)}), ((11, 0), {(11, 0), (23, 0)}), ((1, 0), {(1, 0), (13, 0)}),
-    ((3, 30), {(3, 30)}), ((12, 0), {(12, 0)}), ((0, 0), {(0, 0)}),
+    ((3, 30), {(3, 30), (15, 30)}), ((12, 0), {(12, 0), (0, 0)}), ((12, 30), {(12, 30), (0, 30)}),
+    ((0, 0), {(0, 0)}), ((0, 30), {(0, 30)}), ((13, 0), {(13, 0)}), ((15, 30), {(15, 30)}),
 ])
-def test_an_hour_of_the_morning_with_no_minutes_is_also_the_afternoons(asked, meant):
+def test_an_hour_whose_half_of_the_day_nobody_said_has_both(asked, meant):
     assert meant_times(asked) == meant
+
+
+def _means(text: str) -> "set[str]":
+    """The hours of a call that pass, of the whole day in steps of five minutes."""
+    day = [f"{h:02d}:{m:02d}" for h in range(24) for m in range(0, 60, 5)]
+    return {at for at in day if _differs("open_gate", _call(at=at), text) is None}
+
+
+@pytest.mark.parametrize("text,meant", [
+    ("marca às 3:30", {"03:30", "15:30"}), ("marca às 3h30", {"03:30", "15:30"}), ("3:30", {"03:30", "15:30"}),
+    ("marca às 03:30", {"03:30", "15:30"}), ("marca às 12:30", {"12:30", "00:30"}),
+    ("reserva 3:30", {"03:30", "15:30"}), ("agenda 11:45", {"11:45", "23:45"}),
+    ("reserve 3:30", {"03:30", "15:30"}), ("reserve 9:15 please", {"09:15", "21:15"}),
+    # said, or written in 24 hours
+    ("marca às 3:30 da tarde", {"15:30"}), ("marca às 3:30 da manhã", {"03:30"}),
+    ("marca às 8:30 da noite", {"20:30"}), ("marca às 2:30 da madrugada", {"02:30"}),
+    ("reserve 3:30pm", {"15:30"}), ("reserve 3:30 am", {"03:30"}), ("reserve 12:30am", {"00:30"}),
+    ("marca às 15:30", {"15:30"}), ("marca às 0:30", {"00:30"}),
+    # said once, of an hour written twice
+    ("marca às 3:30, pode ser 3:30 da tarde", {"15:30"}), ("marca às 3:30, pode ser 15:30", {"15:30"}),
+    ("marca às 3, pode ser às 3", {"03:00", "15:00"}),
+])
+def test_the_hours_of_a_call_that_agree_with_the_message(text, meant):
+    assert _means(text) == meant
+
+
+def test_the_time_asked_for_remembers_that_its_half_of_the_day_was_said():
+    said, not_said = asked_time("marca às 3:30 da manhã"), asked_time("marca às 3:30")
+    assert said == not_said == (3, 30)
+    assert meant_times(said) == {(3, 30)} and meant_times(not_said) == {(3, 30), (15, 30)}
+    found = _differs(RENT, _call(at="15:30"), "marca às 3:30 da manhã")
+    assert "the hour asked for is 03:30 and the call has 15:30" in executor_refusal(found)
+    assert _held(_call("15:30"), "marca às 3:30 da manhã") == f"pediu <03:30>, segue <15:30> — {SUMMARY}"
 
 
 @pytest.mark.parametrize("text,at", [
@@ -312,7 +346,7 @@ def test_an_hour_that_agrees_or_was_not_asked_for(text, at):
 
 @pytest.mark.parametrize("text,at,said", [
     ("marca às 16", "14:00", "14:00"), ("marca às 16", "16:30", "16:30"),
-    ("marca às 8h20", "08:00", "08:00"), ("marca às 8h20", "20:20", "20:20"),
+    ("marca às 8h20", "08:00", "08:00"), ("marca às 8h20 da manhã", "20:20", "20:20"),
     ("marca às 16", "4:00", "04:00"), ("marca às 16", 9, "09:00"), ("marca às 16", 0, "00:00"),
 ])
 def test_another_hour_is_a_difference(text, at, said):
