@@ -148,6 +148,10 @@ request and has no reader; C is a fact about what the skill found.
 do not exempt, so B holds it. A tool that raises C is named there with the argument its proposal hands
 back: held by B it would never run, and C would never ask. `HesitantWriteDispatcher` is A narrowed to
 the writes: a tentative turn makes the exempt ones ask, and masks nothing. Both are in `docs/TOOLS.md`.
+**On a tentative turn a tool that raises C is still left to C, through the router as well**
+(`CompositeDispatcher.confirms_itself`): it reads and proposes on that turn, and the person's yes runs
+the call it proposed, once, and no other. Held by name instead, it would make no proposal, and the yes
+would replay a call that lacks what the proposal hands back.
 
 **What C promises.** A `True` is a promise that nothing was committed, and the core enforces it
 rather than trusting it: the call is recorded `ok=False`, and `committed_this_turn` requires

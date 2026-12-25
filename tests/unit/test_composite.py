@@ -220,6 +220,27 @@ def test_a_finer_predicate_that_is_none_is_an_absent_one():
     assert comp.source_requires_confirmation("peek") is False
 
 
+# ── confirms_itself: whether the tool asks by itself is the owning source's to say ─────
+
+@pytest.mark.parametrize("answer, asks", [
+    (True, True), (False, False), (None, False), (1, False), ("true", False)], ids=repr)
+def test_only_true_says_that_a_tool_asks_by_itself(answer, asks):
+    """Asked of the source that owns the tool, and of nobody else."""
+    owner, other = PolicyStub("trim"), PolicyStub("wipe")
+    owner.confirms_itself = lambda name: answer
+    other.confirms_itself = lambda name: not answer
+    assert CompositeDispatcher([other, owner]).confirms_itself("trim") is asks
+
+
+def test_a_source_that_does_not_say_leaves_the_tool_to_the_name():
+    """Mutation that kills it: `return True` — a floor above stops holding a write of a source
+    that never said its tool asks."""
+    silent, none = PolicyStub("trim"), Stub("wipe")
+    none.confirms_itself = None
+    comp = CompositeDispatcher([silent, none])
+    assert [comp.confirms_itself(n) for n in ("trim", "wipe", "does_not_exist")] == [False] * 3
+
+
 def test_an_unknown_tool_is_not_claimed_by_anyone():
     """Mutation that kills it: index `_resolve()[1][name]` instead of `.get` — a hallucinated
     tool name raises inside a POLICY read, where the EGO expects a boolean."""

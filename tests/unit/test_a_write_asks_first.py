@@ -23,9 +23,10 @@ from cogno_anima import metakeys as mk
 from cogno_anima import tools
 from cogno_anima.stages.ego import EgoStage
 from cogno_anima.tools import (
-    CommitRecordingDispatcher, CompositeDispatcher, DeEscalationDispatcher, HesitantWriteDispatcher,
-    IdProvenanceDispatcher, ToolPolicyDispatcher, TurnSignals, WriteConfirmingDispatcher,
-    delegation_record, signals_from_id)
+    CommitRecordingDispatcher, CompositeDispatcher, ConfirmArgumentRecordingDispatcher,
+    DeEscalationDispatcher, HesitantWriteDispatcher, IdProvenanceDispatcher, ToolPolicyDispatcher,
+    TurnSignals, WriteConfirmingDispatcher, delegation_record, held_calls, new_confirm_args,
+    signals_from_id)
 from cogno_anima.tools import write_policy
 from cogno_anima.types import IdResult, ToolResult
 from tests.unit.test_ego import SYS, ScriptedToolCallingBackend, _ctx, _m, _tool_turn
@@ -321,9 +322,20 @@ def test_only_true_says_a_tool_asks_by_itself(answer):
 
 
 def test_a_layer_that_does_not_forward_the_question_holds():
-    routed = _hesitant(CompositeDispatcher([_gate()]))
-    assert not hasattr(CompositeDispatcher([]), "confirms_itself")
-    assert routed.requires_confirmation("discard_tray") is True
+    class _Opaque(CompositeDispatcher):
+        confirms_itself = None
+
+    assert _hesitant(CompositeDispatcher([_gate()])).requires_confirmation("discard_tray") is False
+    assert _hesitant(_Opaque([_gate()])).requires_confirmation("discard_tray") is True
+
+
+@pytest.mark.parametrize("source, held", [
+    (_Source(), False), (_Source(declares=("tray",)), True),
+    (_Source(destructive={"discard_tray"}), True)], ids=["asks", "cannot_ask", "destructive"])
+def test_through_the_whole_chain_the_tool_that_asks_is_left_to_ask(source, held):
+    chain = _chain(source, hesitant=True, exempt=EXEMPT)
+    assert chain.requires_confirmation("discard_tray") is held
+    assert chain.requires_confirmation("note_down") is True, "the control: a tentative turn"
 
 
 @pytest.mark.parametrize("answer", UNREADABLE, ids=_IDS)
@@ -454,7 +466,7 @@ def _held(name, writes, flat, finer, *, gated, routed, tentative, elsewhere):
         return destructive
     if _may(flat) or (gated and writes is not False and name not in EXEMPT | set(SELF_CONFIRMING)):
         return True
-    asks_by_itself = gated and not routed and name in SELF_CONFIRMING   # the router keeps it
+    asks_by_itself = gated and name in SELF_CONFIRMING
     if gated:
         may_write = writes is not False
     elif routed:        # it takes a "no" from a whole policy, and assumes a write otherwise
@@ -705,3 +717,90 @@ async def test_an_exempt_write_and_a_read_run_at_once():
     for tool in ("note_down", "find_packet"):
         assert not (await _turn(source, tool)).pending_confirmation
     assert source.ran == ["note_down", "find_packet"]
+
+
+# ── a tentative person, and a tool that asks by itself ─────────────────────────────────────
+
+class _Asked(ToolResult):
+    confirm_arguments: dict = {}
+
+
+class _Trays(_Source):
+    """``discard_tray`` reads the tray, asks about what it read, and discards on the proof of that
+    question alone. A proof is made when the tool asks, and it is good once."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.proofs: "dict[str, str]" = {}
+        self.discarded: "list[str]" = []
+
+    async def execute(self, name, arguments):
+        result = await super().execute(name, arguments)
+        if name != "discard_tray":
+            return result
+        tray = arguments["tray"]
+        if tray not in self.proofs or arguments.get("tray_proof") != self.proofs[tray]:
+            self.proofs[tray] = f"{tray}-{len(self.ran)}"
+            return _Asked(output=f"The tray of {tray} has 12 sprouts. Discard it?", ok=False,
+                          needs_confirmation=True,
+                          confirm_arguments={"tray_proof": self.proofs[tray]})
+        del self.proofs[tray]
+        self.discarded.append(tray)
+        return result
+
+
+async def _said(source, *calls, hesitant=False, yes_to=()):
+    """One turn of the whole chain: what the executor did, and the calls it leaves to be confirmed.
+    ``calls`` are what the model asks for, and ``yes_to`` the held calls the person agreed to."""
+    asked = new_confirm_args()
+    chain = ConfirmArgumentRecordingDispatcher(
+        _chain(source, hesitant=hesitant, exempt=EXEMPT), asked)
+    backend = ScriptedToolCallingBackend([*(_tool_turn(n, a) for n, a in calls), {"content": "Ok."}])
+    meta = {mk.EGO_CONFIRMED: {c["tool"] for c in yes_to}, mk.EGO_CONFIRMED_CALLS: list(yes_to)}
+    ctx = _ctx(**(meta if yes_to else {}))
+    result = (await EgoStage().process(ctx, backend, chain, system_prompt=SYS)).ego_result
+    return result, held_calls(result.pending_confirmation, confirm_arguments=asked)
+
+
+BASIL, MINT = ("discard_tray", {"tray": "basil"}), ("discard_tray", {"tray": "mint"})
+
+
+async def test_a_tentative_person_is_asked_by_the_tool_and_their_yes_runs_it_once():
+    source = _Trays()
+    proposed, held = await _said(source, BASIL, hesitant=True)
+    assert source.discarded == [] and not proposed.has_side_effects
+    assert [c.result for c in proposed.pending_confirmation] == [
+        "The tray of basil has 12 sprouts. Discard it?"], "it read before it asked"
+    done, left = await _said(source, BASIL, yes_to=held)
+    assert source.discarded == ["basil"] and done.has_side_effects, "once, although it was reissued"
+    assert left == []
+
+
+async def test_a_no_runs_nothing():
+    source = _Trays()
+    await _said(source, BASIL, hesitant=True)
+    refused, left = await _said(source)
+    assert source.discarded == [] and left == [] and not refused.has_side_effects
+    again, left = await _said(source, BASIL)
+    assert source.discarded == [] and len(left) == 1, "and asking for it again is a new question"
+
+
+@pytest.mark.parametrize("other, asks", [(MINT, 0), (("lend_packet", {"x": "basil"}), 1)],
+                         ids=["another_tray", "another_tool"])
+async def test_a_yes_is_to_the_call_that_was_proposed_and_to_no_other(other, asks):
+    source = _Trays()
+    _, held = await _said(source, BASIL, hesitant=True)
+    done, left = await _said(source, other, yes_to=held)
+    assert source.discarded == ["basil"] and "lend_packet" not in source.ran
+    assert [(t.tool, t.arguments) for t in done.tools_executed if t.ok] == [
+        ("discard_tray", held[0]["arguments"])]
+    assert len(left) == asks
+
+
+async def test_a_yes_to_a_proposal_does_not_carry_the_proof_of_another():
+    source = _Trays()
+    _, basil = await _said(source, BASIL, hesitant=True)
+    await _said(source, MINT, hesitant=True)
+    swapped = [{**basil[0], "arguments": {**basil[0]["arguments"], "tray": "mint"}}]
+    await _said(source, yes_to=swapped)
+    assert source.discarded == []

@@ -162,8 +162,9 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     by name, because held by name it never runs and never asks. It counts only while the source
     DECLARES that argument in its schema: a probe of capability, not a list of trusted names. The
     argument carries what the proposal hands back, so it has to be something a caller cannot know
-    before the proposal. `confirms_itself(name)` is the same question for a layer above; where a
-    layer does not forward it, nobody answers and the write is held.
+    before the proposal. `confirms_itself(name)` is the same question for a layer above, and the
+    router forwards it to the source that owns the tool. Where a layer does not forward it, nobody
+    answers and the write is held.
   - **`never_held`** — writes for which being asked is the harm (the way out to a human being). It is
     read BEFORE the inner verdict, on every turn, and never waives what the source marked
     destructive (`source_requires_confirmation`, which the router forwards). A name here belongs in

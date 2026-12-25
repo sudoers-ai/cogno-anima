@@ -59,6 +59,11 @@
 
 ### Fixed
 
+- **A tool that asks by itself runs after a tentative person's yes, through the router as well.**
+  `CompositeDispatcher` forwards `confirms_itself` to the source that owns the tool, so
+  `HesitantWriteDispatcher` above it leaves the tool to make its own proposal, and the yes replays the
+  call with what that proposal hands back. Only `True` from the source counts; anything else is held by
+  name, as before. → `docs/ACT_CONFIRM_READONLY.md`
 - **`CompositeDispatcher` passes on every answer that a tool needs confirmation.** A source is asked by
   member: one with `requires_confirmation` and no `is_mutating` has its answer passed on. And only
   `False` from `source_requires_confirmation` says that the source did not mark a tool; an answer that is

@@ -131,3 +131,20 @@ class CompositeDispatcher:
         if fn is not None:
             return fn(name) is not False
         return self.requires_confirmation(name)
+
+    def confirms_itself(self, name: str) -> bool:
+        """Does the tool ask BY ITSELF, per call, before it commits? Forwarded like the finer
+        predicate above, and for the same reason: a caller over the router needs the answer and
+        only the owning source has it.
+
+        The caller is a floor that holds a write by NAME, such as the one for a tentative person
+        (:class:`~cogno_anima.tools.write_policy.HesitantWriteDispatcher`). Held by name, a tool
+        that asks by itself does not run on the turn that proposes, so the person's yes would
+        replay the call without what its own proposal hands back, and the tool would only ask
+        again. Left to ask, it proposes, and the yes commits that call.
+
+        Only ``True`` counts. A source without the predicate has not said that its tool asks, and
+        the call is held by name.
+        """
+        fn = getattr(self._resolve()[1].get(name), "confirms_itself", None)
+        return fn is not None and fn(name) is True
