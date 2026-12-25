@@ -50,6 +50,7 @@ _PINNED: "dict[str, set[str]]" = {
     # ── count ──
     "at": {"hhmm"},
     "attempt": {"attempt_no", "self._attempt_of(ctx)", "index + 1"},
+    "cap": {"max_tools"},
     "ceiling": {"self.MAX_TURN_TOKENS"},
     "attempts": {"attempts"},
     "blocked": {"blocked"},
@@ -76,9 +77,11 @@ _PINNED: "dict[str, set[str]]" = {
     "ms": {"int(entry.elapsed_ms)"},
     "n": {"len(asked)", "int(state['n']) if state else 0"},
     "name_len": {"len(name) if isinstance(name, str) else 0"},
+    "named": {"len(shown)"},
     "neutral": {"state['valence_ema'] if state else '?'"},
     "offered": {"len(offered)"},
     "ok": {"r.ok"},
+    "probed": {"len(lines)"},
     "refused": {"int(refused)"},
     "retried_len": {"len(retried)"},
     "rewritten_len": {"len(rewritten)"},
@@ -129,6 +132,7 @@ _PINNED: "dict[str, set[str]]" = {
     "type": {"type(value).__name__", "type(raw).__name__"},
     # ── name ──  (what the HOST declared)
     "arg": {"arg"},
+    "dropped@cogno_anima.scope_table": {"','.join(dropped[:_NAMES_IN_A_LINE])"},
     "lang": {"detected_lang"},
     "name": {"name"},
     "persona": {"persona", "vocab._label(ctx.metadata.get(mk.ACTIVE_PERSONA_ID, '?'))"},

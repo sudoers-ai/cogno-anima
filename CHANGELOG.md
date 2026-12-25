@@ -1,9 +1,18 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read
+## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table
 
 ### Added
 
+- **`cogno_anima.scope_table`**: the table of the turn's tools, rendered for the scope guard under
+  the header the core already owns. `build_tool_table(schemas, max_tools=…, max_desc=…, keep=…)`
+  gives the text and the two numbers that describe it (how many tools it names, how many the turn
+  offered). `scope_with_the_table` and `scope_with_the_room` append it, or a note about a group
+  conversation, to the scope slot, and leave an empty slot empty. Both limits are the caller's and
+  have no default; `keep` names the tools a cut never drops, and a cut is announced
+  (`event=scope_table_truncated`). A tool's name and description, and the note, are one line each and
+  go through the prompt guard; a long description is cut before it is filtered. No prompt of the core
+  moved, and no model was run. → `docs/stages/SUPEREGO_SCOPE.md`, `docs/PROMPT_GUARD.md`
 - **`cogno_anima.security.visible_text`**: `visible_text(text)` is the text without the characters no
   screen shows, and `visible(value)` the same over a JSON value. Letters, accents, spaces, line breaks
   and emoji stay byte for byte. For a host to apply where a text enters.

@@ -102,6 +102,7 @@ rule.
 | Area | File |
 | --- | --- |
 | The six stages | `docs/stages/` (one file per stage; the SUPEREGO has four) |
+| The scope guard's tool table (`cogno_anima/scope_table.py`) | `docs/stages/SUPEREGO_SCOPE.md` |
 | Tool dispatch adapters (`cogno_anima/tools/`): the router, the recorders, idempotency, id provenance, the pre-judge | `docs/TOOLS.md` |
 | The confirmation gates and how long a hold lives | `docs/ACT_CONFIRM_READONLY.md` |
 | The model transport (`cogno-synapse`) | `docs/TRANSPORT.md` |

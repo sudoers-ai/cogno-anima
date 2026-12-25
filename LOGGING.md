@@ -34,7 +34,7 @@ reference host documents its side in its own `LOGGING.md`.
 
 - **ERROR** — never emitted. A fatal error becomes an exception and propagates; the host logs
   the ERROR.
-- **WARNING** — 56 calls. A condition that was recovered or handled: a reply a stage had to
+- **WARNING** — 57 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
 - **INFO** — 23 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
@@ -126,6 +126,7 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.superego` | `voice` (`len`, `cot_stripped`, `adjustments`) | INFO | the reply was written |
 | `cogno_anima.stages.scope_options` | `scope_options_failed` (`error`) | WARNING | the option selector's call raised; the refusal stands |
 | `cogno_anima.stages.scope_options` | `scope_options` (`outcome`, `offered`, `discarded`, `covered_unsupported`) | INFO | the option selector answered |
+| `cogno_anima.scope_table` | `scope_table_truncated` (`dropped`, `named`, `probed`, `cap`) | WARNING | the turn offers more tools than the scope guard's table names; once per set of dropped tools per process |
 | `cogno_anima.tools.composite` | `tool_name_collision` (`name`) | WARNING | two sources offer a tool of the same name; the first one wins |
 | `cogno_anima.tools.confirm_args` | `confirm_args_too_many` (`tool`, `n`) | WARNING | a proposal named more confirmation arguments than the recorder keeps; they are dropped |
 | `cogno_anima.tools.id_provenance` | `id_provenance_refused` (`tool`, `arg`, `id_len`) | WARNING | a guarded write named an id no read of this turn returned; `arg` is the argument's NAME |
@@ -147,7 +148,8 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 `judge_pre_enforced` is emitted from two places with the same fields. It has one row.
 
 A line of a stage opens with `stage=<name>`: `noumeno`, `ner`, `id`, `ego`, `drift`,
-`superego` (the option selector logs as `stage=superego` on its own logger). A line of a tool
+`superego` (the option selector and the scope guard's tool table log as `stage=superego`, each
+on its own logger). A line of a tool
 wrapper has no `stage=`. `cogno_anima.utils` logs on behalf of the stage that called it, so
 there the stage is a value.
 
@@ -220,6 +222,7 @@ There is no class for text, and no digest is logged today.
 | `branch` | closed | the judge's criteria branch |
 | `change_subject` | count | a boolean |
 | `changed` | count | a boolean |
+| `cap` | count | how many tools the scope guard's table names at most |
 | `ceiling` | count | the executor pass's token budget, `EgoStage.MAX_TURN_TOKENS` |
 | `chars` | count | the length of the reply that arrived cut |
 | `coerced` | closed | the intent class the stage used |
@@ -237,6 +240,7 @@ There is no class for text, and no digest is logged today.
 | `domains` | closed | the knowledge domains |
 | `drift` | count | the drift score, or `unknown` when it could not be measured |
 | `dropped` | count | how many were dropped (written as `tone:empathetic` in one message: the hint that was not rendered) |
+| `dropped` in `cogno_anima.scope_table` | name | the tools the table does not name, comma-joined: visible characters on one line, at most 128 of each name and 40 names |
 | `effective` | closed | the traits the turn ended with |
 | `error` | type | the class of the exception |
 | `examples` | count | how many example rewrites were harvested |
@@ -257,6 +261,7 @@ There is no class for text, and no digest is logged today.
 | `n` | count | how many |
 | `name` | name | a tool name, from a source's own schema |
 | `name_len` | count | the length of the tool name the model wrote |
+| `named` | count | how many tools the scope guard's table names |
 | `neutral` | count | the contact's valence average, or `?` |
 | `offered` | count | how many options were offered |
 | `ok` | count | a boolean |
@@ -264,6 +269,7 @@ There is no class for text, and no digest is logged today.
 | `path` | closed | `native` or `text` |
 | `persona` | name | the host's persona label, cut at 40 characters, control characters removed |
 | `pii_risk` | closed | the PII risk level |
+| `probed` | count | how many tools the turn offered |
 | `read` | closed | how a verdict or a boolean was read (`VALID_VERDICT_READS`) |
 | `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`, `token_ceiling`); otherwise a literal |
 | `refused` | count | a boolean: the reply declared a refusal/limit the approved draft did not |

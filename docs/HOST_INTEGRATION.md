@@ -89,6 +89,9 @@ if ctx.id_result.blocked:
     return ctx
 
 # 2) cheap scope guard (fail-OPEN: never refuse a legit user on error)
+# optional: tell it what this turn can DO (cogno_anima.scope_table). An empty slot stays empty.
+#   table = build_tool_table(dispatcher.tools_schema(), max_tools=…, max_desc=…, keep=…)
+#   scope_prompt = scope_with_the_table(scope_prompt, table.text)
 scope = await superego.check_input_scope(ctx, gen_backend, scope_prompt=scope_prompt)
 if scope.blocked:
     # optional "did you mean…?" (cogno_anima.stages.scope_options): only with a selector
