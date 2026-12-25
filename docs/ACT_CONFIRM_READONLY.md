@@ -189,6 +189,11 @@ on `02e1850` with a control).
 calls holds the one that asked and executes its sibling, so one turn can truthfully report both
 "I am holding this" and "I committed that".
 
+**Two limits a host has to know, both in `docs/TOOLS.md`.** B exists only when the object handed to the
+EGO has the whole policy protocol (§ *When a call runs without the question*). And `ego_confirmed` opens
+a tool by name, so within that turn a yes to one target lets the same tool run on another; passing
+`ego_confirmed_calls` alone does not (§ *A "yes" opens the tool, not the target*).
+
 ## Decisions taken (the original open points)
 
 1. **Classification lives in a dispatcher hook** — `ToolPolicyDispatcher`

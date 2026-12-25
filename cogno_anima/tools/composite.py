@@ -14,8 +14,9 @@ that name. The composite also satisfies :class:`ToolPolicyDispatcher`, delegatin
 that does *not* implement the policy protocol, falling back to the EGO's fail-safe
 defaults (treat as mutating so read-only mode masks it; no confirmation gate, which
 is opt-in). A source that has ``requires_confirmation`` and no ``is_mutating`` did opt
-in to that gate, so what it says is passed on. Build one per turn (or whenever the
-source set changes).
+in to that gate, so what it says is passed on. Of that gate only ``False`` lets a call
+through: a source that answers anything else has its tool held. Build one per turn (or
+whenever the source set changes).
 """
 
 from __future__ import annotations
@@ -78,8 +79,9 @@ class CompositeDispatcher:
         # Asked by MEMBER and not by protocol: this class answers the executor's probe for every
         # source, so a source with half the policy has nobody else to pass its answer on.
         asked = getattr(self._resolve()[1].get(name), "requires_confirmation", None)
-        # the confirmation gate is opt-in; a source without the member did not opt in.
-        return False if asked is None else asked(name)
+        # the confirmation gate is opt-in; a source without the member did not opt in. One that has it
+        # and answers anything but ``False`` did not say the call needs no confirmation.
+        return asked is not None and asked(name) is not False
 
     def source_requires_confirmation(self, name: str) -> bool:
         """Did the SOURCE ITSELF declare this tool destructive — without any blanket rule a

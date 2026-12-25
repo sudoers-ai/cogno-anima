@@ -181,9 +181,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     `requires_confirmation`; a member that is absent or `None` is no answer, and the other one decides.
     The one thing that is not held is a name in `never_held` whose confirmation is only a gate's: its
     blanket rule, or its `extra_confirm`. The router passes such an answer on from a source that has
-    `requires_confirmation` alone, and reads a finer answer that is no boolean as a yes. The executor's
-    own probe wants the whole protocol: around a source with half of it, put the write gate or the
-    router.
+    `requires_confirmation` alone, and reads an answer to either question that is no boolean as a yes. The
+    executor's own probe wants the whole protocol: see § *When a call runs without the question* below.
   - **What lets a write through is exactly `False`.** A policy that raises, or answers with something
     that is no boolean, is read as the strict answer (`event=policy_unreadable`). In the mask, a tool
     nobody could classify is not offered. `offer_unclassified=True` offers it: it is the unsafe legacy
@@ -204,3 +203,44 @@ own fail-safe defaults, and the write gate that everything writes, because all t
 behalf of a source that may have none.
 `tests/unit/test_protocol_probe_contract.py` derives the wrapper list from the package and fails a new
 wrapper that arrives without the binding — the rule is pinned by mechanism, not by a hand-written list.
+
+### When a call runs without the question
+
+**The executor asks for a policy once, of the object it is given.** `EgoStage.process` keeps the
+dispatcher as its policy only when `isinstance(dispatcher, ToolPolicyDispatcher)` holds, which takes
+`is_mutating` AND `requires_confirmation`. When it does not hold, gate B does not exist for that pass:
+`requires_confirmation` is never called, so a tool it would have held runs at once, with no question, and
+nothing in the log says that one was lost. It happens when the object handed to the EGO
+
+- has `requires_confirmation` and no `is_mutating` (absent, or `None`);
+- is a wrapper that reaches either member only through `__getattr__`, on Python 3.12 or later;
+- is a wrapper that binds what its source has, around a source with half of the protocol.
+  `HesitantWriteDispatcher` is one: it asks, and the executor does not listen.
+
+The rest does not depend on the probe: the read-only mask still hides every tool, and a tool that asks by
+itself (gate C) is still held.
+
+**To close it, make the OUTERMOST object pass the probe.** Put each source in the router
+(`CompositeDispatcher`, which declares both members and asks a source by member) or in
+`WriteConfirmingDispatcher`, and have every wrapper above declare both members or bind them with
+`bind_delegated`. Then assert `isinstance(dispatcher, ToolPolicyDispatcher)` on the object that goes to the
+EGO, after the last wrapper and under the Python version that serves. The router alone does not make a source with NO policy ask: it declared
+nothing. `WriteConfirmingDispatcher` around that source does.
+
+### A "yes" opens the tool, not the target
+
+`ctx.metadata["ego_confirmed"]` is `True` or a collection of tool NAMES, and no gate compares arguments.
+After a yes to `wipe(A)`, a `wipe(B)` that the model adds in the same turn passes gate B and runs;
+`True` does that for every tool of the turn.
+
+**A host that needs the yes to cover one target passes the approved calls and not the name.**
+`ctx.metadata["ego_confirmed_calls"]` holds the exact calls (tool and arguments); the EGO runs them before
+it consults the model, and does not read `ego_confirmed` to do it. With `ego_confirmed` left out, `wipe(A)`
+runs, an identical repeat is blocked as a duplicate, and `wipe(B)` is held and asked about like any first
+request.
+
+A host that has to keep `ego_confirmed` wraps `execute` of the composed dispatcher and refuses
+(`ToolResult(ok=False, error=…)`) a destructive call whose tool and arguments are not among the approved
+ones. No wrapper of this package does that. Answering `needs_confirmation=True` there asks nobody: for a
+name already confirmed the EGO records a failed call. `PreJudgeDispatcher`'s `confirmed(tool, arguments)`
+does compare the arguments, but it only spares a confirmed call a second judgement.

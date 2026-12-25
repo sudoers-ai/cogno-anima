@@ -212,6 +212,19 @@ def test_only_false_says_the_source_did_not_mark_the_tool(answer, marked):
     assert CompositeDispatcher([source]).source_requires_confirmation("wipe") is marked
 
 
+@pytest.mark.parametrize("answer, asks", [
+    (False, False), (True, True), (None, True), (0, True), ("", True), ("false", True)], ids=repr)
+def test_the_router_alone_holds_what_the_source_did_not_answer(answer, asks):
+    """No gate above it: the executor reads this answer, and a falsy one lets the call run.
+
+    Mutation that kills it: `return asked(name)` — `None` reads as "no confirmation needed"."""
+    source = PolicyStub("wipe", mutating=("wipe",))
+    source.requires_confirmation = lambda name: answer
+    comp = CompositeDispatcher([source])
+    assert comp.requires_confirmation("wipe") is asks
+    assert comp.source_requires_confirmation("wipe") is asks, "the finer question falls back on it"
+
+
 def test_a_finer_predicate_that_is_none_is_an_absent_one():
     source = PolicyStub("wipe", "peek", destructive=("wipe",))
     source.source_requires_confirmation = None
