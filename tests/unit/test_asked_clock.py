@@ -132,7 +132,7 @@ def test_the_hour_asked_for(text, asked):
 
 
 @pytest.mark.parametrize("text", [
-    "", "bom dia", "amanhã", "5 da tarde",
+    "", "bom dia", "amanhã", "3 à tarde",
     # the hour of something else
     "cheguei às 9h", "tenho aula às 9h, agenda no fim do dia",
     # refused
@@ -227,10 +227,10 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     "agenda a las 15,3", "reserve at 3.50 dollars",
     "marca às 9:75", "marca às 15:75h", "marca às 15:3", "marca às 15:305", "marca às 15h30min30",
     # numbers that can be the minutes or something else
-    "marca às 15 e 30", "marca às 15 e 05", "marca às 9 e 20 pra mim", "marca às 3h 15 da tarde",
+    "marca às 14 e 15", "marca às 9 e 10", "marca às 15 e 32", "marca às 9 e 22 pra mim", "marca às 3h 15 da tarde",
     "marca 1h 10 da manhã", "marca às 9 e dez pessoas vão", "marca às 15 30 pessoas", "marca às 15h 30 pessoas",
     "marca às 14 15", "marca às 15 32", "marca às 3 e meia dúzia de pessoas", "marca às 3 e vinte e dois",
-    "marca às 3 e pouco", "marca às 20 e um quarto pra 2", "agenda a las 3 y un cuarto", "agenda a las 15 y 30",
+    "marca às 3 e pouco", "marca às 20 e um quarto pra 2", "agenda a las 3 y un cuarto", "agenda a las 14 y 15",
     "reserve at 3 and a half", "reserve at 3 and 20",
     # …or a day: no space, or a month whose short name is another word
     "marca às 15h20 de novembro", "marca às 15h 20 dez", "reserva para 4 às 6", "agenda para 4 a las 6h", "reserve at 15 30 may I bring a friend",
@@ -248,7 +248,7 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     # a word said before the hour that cannot be its own
     "marca amanhã de manhã às 20", "marca a prova de manhã às 15", "reserve tonight at 5",
     # …and one nobody could read is not covered up by another
-    "marca às 15 e 30, marca às 4",
+    "marca às 14 e 15, marca às 4",
 ])
 def test_an_hour_with_minutes_nobody_can_read_is_not_an_hour_nobody_asked_for(text):
     assert asked_time(text) is None and asked_hour(text) is None
@@ -266,13 +266,13 @@ def test_an_hour_with_minutes_nobody_can_read_is_not_an_hour_nobody_asked_for(te
 #: What somebody writes, an hour they may mean, and one they do not.
 _NOT_CERTAIN = [
     # pt
-    ("marca às 15 e 30", "15:30", "10:00"), ("marca às 15 e 30", "15:00", "16:00"), ("marca às 3 e pouco", "15:10", "09:00"),
+    ("marca às 14 e 15", "14:15", "10:00"), ("marca às 14 e 15", "15:00", "16:00"), ("marca às 3 e pouco", "15:10", "09:00"),
     ("marca às 15h20 de novembro", "15:20", "14:00"), ("marca 15 pras 4", "15:45", "10:00"), ("marca 15 para as oito", "07:45", "10:00"),
     ("marca às oito e sete", "20:07", "10:00"), ("reserva para 4 às 6", "18:00", "09:00"), ("às 15, não 16", "16:00", "10:00"),
     ("marca às 3 da noite", "03:00", "20:00"), ("marca dez para o meio-dia", "11:50", "15:00"), ("às 15, aliás 16 ou 17", "17:00", "10:00"),
     ("marca às vinte e três ou não às vinte e um e 5, marca às vinte e duas e 7", "22:07", "10:00"),
     # es
-    ("agenda a las 15 y 30", "15:30", "10:00"), ("agenda a las 2 de la noche", "02:00", "20:00"), ("agenda diez para las ocho", "07:50", "15:00"),
+    ("agenda a las 14 y 15", "14:15", "10:00"), ("agenda a las 2 de la noche", "02:00", "20:00"), ("agenda diez para las ocho", "07:50", "15:00"),
     ("agenda a las 4 menos algo", "03:50", "10:00"),
     # four digits, and the hour before midnight
     ("marca às 1530", "15:30", "10:00"), ("marca às 930", "21:30", "10:00"), ("marca 15 pra meia-noite", "23:45", "10:00"),
@@ -312,8 +312,8 @@ def test_no_hour_of_the_day_runs_when_nobody_can_read_the_messages(text, caplog)
 
 def test_the_two_outcomes_are_told_apart_in_the_log_and_by_the_callers_sentences(caplog):
     caplog.set_level(logging.INFO)
-    gate = _gate(_Source(), "marca às 15 e 30", ask_refusal="which one?", not_written_refusal="not that one")
-    assert _run(gate, RENT, _call("15:30")).error == "which one?"
+    gate = _gate(_Source(), "marca às 14 e 15", ask_refusal="which one?", not_written_refusal="not that one")
+    assert _run(gate, RENT, _call("14:15")).error == "which one?"
     assert _run(gate, RENT, _call("10:00")).error == "not that one"
     assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
         "event=asked_clock_hour_to_ask tool=rent_kayak",
@@ -322,8 +322,8 @@ def test_the_two_outcomes_are_told_apart_in_the_log_and_by_the_callers_sentences
 
 def test_the_opt_out_runs_what_nobody_compared_and_writes_one_line_for_each(caplog):
     source = _Source()
-    gate = _gate(source, "marca às 15 e 30", pass_unchecked=True)
-    for at, error in (("15:30", "HourNotRead"), ("10:00", "HourNotWritten"), ("de tarde", "ClockUnreadable")):
+    gate = _gate(source, "marca às 14 e 15", pass_unchecked=True)
+    for at, error in (("14:15", "HourNotRead"), ("10:00", "HourNotWritten"), ("de tarde", "ClockUnreadable")):
         caplog.clear()
         assert _run(gate, RENT, _call(at)).ok
         assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
@@ -339,11 +339,11 @@ def test_the_opt_out_runs_what_nobody_compared_and_writes_one_line_for_each(capl
 
 
 def test_the_date_is_compared_before_anybody_is_asked_about_the_hour(caplog):
-    text = "marca 18/3 às 15 e 30"
+    text = "marca 18/3 às 14 e 15"
     source = _Source()
     gate = _gate(source, text)
-    assert isinstance(_run(gate, RENT, _call("15:30", "2027-03-18")), HourToAsk)
-    assert "18/03 (day/month)" in _run(gate, RENT, _call("15:30", "2027-03-19")).error
+    assert isinstance(_run(gate, RENT, _call("14:15", "2027-03-18")), HourToAsk)
+    assert "18/03 (day/month)" in _run(gate, RENT, _call("14:15", "2027-03-19")).error
     # the date of the call cannot be read, and another call's could be
     assert _run(gate, RENT, _call(day="logo")).error == CLOCK_NOT_COMPARED
     assert _run(_gate(source, text, readers=BROKEN), RENT, _call()).error == CLOCK_NOT_COMPARED
@@ -351,7 +351,7 @@ def test_the_date_is_compared_before_anybody_is_asked_about_the_hour(caplog):
 
 
 def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():
-    found = _differs(RENT, _call(day="2027-03-19"), "marca 18/3 às 15 e 30")
+    found = _differs(RENT, _call(day="2027-03-19"), "marca 18/3 às 14 e 15")
     assert found is not None and found.part == "date"
 
 
@@ -512,6 +512,8 @@ def test_the_half_of_the_day_in_the_three_languages(text, meant):
     ("marca às 3 e meia da tarde", {"15:30"}), ("marca 3 e meia da tarde", {"15:30"}),
     ("marca pras 3 horas e meia", {"03:30", "15:30"}), ("marca às 15 e quinze", {"15:15"}),
     ("marca às 9 e vinte e cinco da noite", {"21:25"}), ("marca às 15 horas e 30 minutos", {"15:30"}),
+    ("às 9 e 15", {"09:15", "21:15"}), ("marca às 15 e 30", {"15:30"}), ("marca às 15 e 05", {"15:05"}), ("marca às 9 e 20 pra mim", {"09:20", "21:20"}),
+    ("marca às 9 e 15 da noite", {"21:15"}), ("agenda a las 15 y 30", {"15:30"}), ("marca às cinco e 15 da tarde", {"17:15"}),
     ("marca às 15 30", {"15:30"}), ("marca às 3 30 da tarde", {"15:30"}), ("marca às 15 30 com a Ombrosa", {"15:30"}),
     ("marca às 15 menos dez", {"14:50"}), ("marca às 15 trinta", {"15:30"}),
     ("agenda a las 3 y media de la tarde", {"15:30"}), ("agenda a las 15 y cuarto", {"15:15"}),
@@ -754,17 +756,21 @@ _HALF, _BOTH = {"20:00"}, {"08:00", "20:00"}
     # pt: noon and midnight, which leave one reading
     ("meio-dia", {"12:00"}), ("marca ao meio-dia", {"12:00"}), ("marca amanhã meio dia", {"12:00"}), ("meio-dia e meia", {"12:30"}),
     ("marca ao meio-dia e meia", {"12:30"}), ("marca meio dia e quinze", {"12:15"}), ("marca ao meio-dia e 20", {"12:20"}),
-    ("marca à meia-noite", {"00:00"}), ("marca meia noite e meia", {"00:30"}), ("marca às quinze para o meio-dia", {"11:45"}),
+    ("meio dia e meio", {"12:30"}), ("marca ao meio-dia e meio", {"12:30"}), ("marca à meia-noite e meio", {"00:30"}),
+    ("agenda al mediodía y medio", {"12:30"}), ("marca à meia-noite", {"00:00"}), ("marca meia noite e meia", {"00:30"}),
+    # pt: with no verb and nothing before it
+    ("cinco da tarde", {"17:00"}), ("cinco e meia da tarde", {"17:30"}), ("cinco e 15 da tarde", {"17:15"}), ("5 da tarde", {"17:00"}),
+    ("amanhã cinco da tarde", {"17:00"}), ("oi, oito da noite", {"20:00"}), ("marca às quinze para o meio-dia", {"11:45"}),
     ("dez para a meia-noite", {"23:50"}),
     # es
-    ("agenda a las ocho", _BOTH), ("agenda a las ocho de la noche", _HALF), ("agenda ocho de la noche", _HALF), ("a la una", {"01:00", "13:00"}),
+    ("agenda a las ocho", _BOTH), ("agenda a las ocho de la noche", _HALF), ("agenda ocho de la noche", _HALF), ("a la una", {"01:00", "13:00"}), ("cinco de la tarde", {"17:00"}),
     ("las ocho menos cuarto", {"07:45", "19:45"}), ("agenda a las ocho menos cuarto", {"07:45", "19:45"}),
     ("agenda a las ocho menos cuarto de la noche", {"19:45"}), ("agenda a las ocho y media", {"08:30", "20:30"}),
     ("las ocho y cuarto", {"08:15", "20:15"}), ("cuarto para las ocho", {"07:45", "19:45"}), ("agenda a las once", {"11:00", "23:00"}),
     ("agenda a la una menos cuarto", {"12:45", "00:45"}), ("agenda a las veintidós", {"22:00"}), ("agenda al mediodía", {"12:00"}),
     ("agenda al mediodía y media", {"12:30"}), ("agenda a medianoche", {"00:00"}), ("agenda al medio día", {"12:00"}),
     # en
-    ("reserve at eight", _BOTH), ("reserve at eight pm", _HALF), ("reserve eight pm", _HALF), ("reserve eight o'clock", _BOTH),
+    ("reserve at eight", _BOTH), ("reserve at eight pm", _HALF), ("reserve eight pm", _HALF), ("reserve eight o'clock", _BOTH), ("five in the afternoon", {"17:00"}), ("five pm", {"17:00"}),
     ("quarter to eight", {"07:45", "19:45"}), ("reserve at quarter to eight", {"07:45", "19:45"}), ("reserve at ten to eight", {"07:50", "19:50"}),
     ("half past seven", {"07:30", "19:30"}), ("reserve at half past seven pm", {"19:30"}), ("quarter past eight", {"08:15", "20:15"}),
     ("reserve at eight thirty", {"08:30", "20:30"}), ("reserve eight thirty pm", {"20:30"}), ("reserve at twenty past eight", {"08:20", "20:20"}),

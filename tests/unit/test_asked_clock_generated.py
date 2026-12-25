@@ -1,0 +1,192 @@
+"""`tools.asked_clock` over GENERATED sentences: which hours of the day a call may run with.
+
+Each class below is a role an hour can have in a message (the one wanted, one the person is busy with, a
+limit, one nobody can read) in the three languages. A class yields every sentence it can write; the
+tests take a seeded sample of each and try a call at every half hour of the day against each sentence.
+Four things may never happen: a call runs with an hour that is not the one wanted, the right one does not
+run, an hour the person denied is not refused, and an hour nobody denied is refused as if they had.
+
+The sentences are invented, and so are the people and the tools.
+"""
+
+from __future__ import annotations
+
+import itertools
+import random
+from datetime import date
+from typing import Any, Iterator, NamedTuple
+
+import pytest
+
+from cogno_anima.tools.asked_clock import (
+    AskedClockDispatcher,
+    ClockArguments,
+    ClockReaders,
+    HourToAsk,
+)
+from cogno_anima.types import ToolResult
+
+TODAY = date(2027, 3, 4)
+READERS = ClockReaders(mentions=lambda clause, today: (), written=lambda clause: (), when=lambda text: None)
+DAY = [(hour, minute) for hour in range(24) for minute in (0, 30)]
+
+
+class Said(NamedTuple):
+    """One sentence and what may happen to a call at each hour of the day."""
+
+    text: str
+    #: The hours that run. Every other one does not.
+    wanted: frozenset = frozenset()
+    #: The hours that are refused, and not asked about.
+    refused: frozenset = frozenset()
+    #: Is every hour that is neither of the two asked about? ``False`` leaves open which of the two it gets.
+    rest_is_asked: bool = False
+
+
+def both(hour: int, minute: int = 0) -> frozenset:
+    """The clock times of an hour whose half of the day nobody said."""
+    return frozenset({(hour, minute), ((hour + 12) % 24, minute)} if 1 <= hour <= 12 else {(hour, minute)})
+
+
+def one(hour: int, minute: int = 0) -> frozenset:
+    return frozenset({(hour, minute)})
+
+
+#: An hour as each language writes it after "às"/"a las"/"at", and the clock times it can mean.
+HOURS = {
+    "pt": [("às 15h", one(15)), ("às 16", one(16)), ("às 9h30", both(9, 30)), ("às 8", both(8)), ("às 3 da tarde", one(15)),
+           ("às dez da manhã", one(10)), ("às oito e meia da noite", one(20, 30)), ("às 14:30", one(14, 30)), ("ao meio-dia", one(12))],
+    "es": [("a las 15h", one(15)), ("a las 16", one(16)), ("a las 9:30", both(9, 30)), ("a las 8", both(8)),
+           ("a las 3 de la tarde", one(15)), ("a las diez de la mañana", one(10)), ("a las ocho y media de la noche", one(20, 30))],
+    "en": [("at 3pm", one(15)), ("at 16:00", one(16)), ("at 9:30", both(9, 30)), ("at 8", both(8)), ("at 3 in the afternoon", one(15)),
+           ("at ten am", one(10)), ("at half past eight pm", one(20, 30)), ("at noon", one(12))],
+}
+#: A day before the hour.
+DAYS = {
+    "pt": ["sexta", "na sexta", "sexta-feira", "na próxima quinta", "segunda que vem", "dia 20", "20/11", "no dia 20/11", "20 de novembro",
+           "amanhã", "depois de amanhã", "hoje"],
+    "es": ["viernes", "el viernes", "el próximo lunes", "el 20/11", "el 20 de noviembre", "mañana", "pasado mañana", "hoy"],
+    "en": ["friday", "on friday", "next monday", "november 20th", "nov 20", "20/11", "tomorrow", "today"],
+}
+WORDS = {
+    "pt": ["uma", "duas", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze"],
+    "es": ["una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce"],
+    "en": ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"],
+}
+#: The words for the half of the day, with the hours each can follow and what is added to them.
+HALVES = {
+    "pt": [("da manhã", range(1, 12), 0), ("da tarde", range(1, 9), 12), ("da noite", range(6, 12), 12)],
+    "es": [("de la mañana", range(1, 12), 0), ("de la tarde", range(1, 9), 12), ("de la noche", range(6, 12), 12)],
+    "en": [("in the morning", range(1, 12), 0), ("in the afternoon", range(1, 9), 12), ("pm", range(1, 12), 12), ("am", range(1, 12), 0)],
+}
+MINUTES = {"pt": [("", 0), (" e meia", 30), (" e quinze", 15), (" e 15", 15), (" e vinte", 20)],
+           "es": [("", 0), (" y media", 30), (" y cuarto", 15), (" y 15", 15)],
+           "en": [("", 0), (" thirty", 30), (" fifteen", 15)]}
+#: What a message says around an hour that is asked for with no verb.
+AROUND = {"pt": ["{}", "oi, {}", "ok, {}", "{} por favor", "bom dia! {}"], "es": ["{}", "hola, {}", "{} por favor"],
+          "en": ["{}", "hi, {}", "{} please"]}
+ASKS = {"pt": ["marca {}", "agenda {}", "pode ser {}?", "reserva {} com a Ombrosa"], "es": ["agenda {}", "reserva {} con la Ombrosa"],
+        "en": ["reserve {}", "reserve {} with Ombrosa"]}
+
+
+def hours_in_words(lang: str) -> Iterator[Said]:
+    """ "cinco e meia da tarde", with a verb, with a day or with nothing."""
+    for (part, spoken, added), (minutes, minute) in itertools.product(HALVES[lang], MINUTES[lang]):
+        for hour in spoken:
+            said = f"{WORDS[lang][hour - 1]}{minutes} {part}"
+            for frame in AROUND[lang]:
+                yield Said(frame.format(said), one(hour + added, minute))
+            for day in DAYS[lang]:
+                yield Said(f"{day} {said}", one(hour + added, minute))
+            at = {"pt": "às", "es": "a las" if hour > 1 else "a la", "en": "at"}[lang]
+            for frame in ASKS[lang]:
+                yield Said(frame.format(f"{at} {said}"), one(hour + added, minute))
+
+
+def an_hour_after_a_day(lang: str) -> Iterator[Said]:
+    """ "sexta às 16h"."""
+    for day, (hour, means) in itertools.product(DAYS[lang], HOURS[lang]):
+        for frame in AROUND[lang]:
+            yield Said(frame.format(f"{day} {hour}"), means)
+
+
+def minutes_after_e(lang: str) -> Iterator[Said]:
+    """ "às 9 e 15". The number after the next hour can be that hour: "às 14 e 15" is asked about."""
+    joint, at = {"pt": ("e", "às"), "es": ("y", "a las")}[lang]
+    for hour, minute in itertools.product(range(2, 24), (5, 10, 15, 20, 30, 45, 50)):
+        said = f"{at} {hour} {joint} {minute:02d}"
+        for frame in (*AROUND[lang], *ASKS[lang]):
+            yield Said(frame.format(said), frozenset() if minute == hour + 1 else both(hour, minute))
+
+
+def noon_and_a_half(lang: str) -> Iterator[Said]:
+    """ "meio-dia e meio"."""
+    for noon, half in itertools.product({"pt": ["meio-dia", "ao meio-dia", "meio dia"], "es": ["al mediodía", "mediodía"]}[lang],
+                                        {"pt": ["meio", "meia"], "es": ["medio", "media"]}[lang]):
+        for frame in (*AROUND[lang], *ASKS[lang]):
+            yield Said(frame.format(f"{noon} {'e' if lang == 'pt' else 'y'} {half}"), one(12, 30))
+
+
+#: Each class, with the languages it is written in.
+CLASSES = {
+    hours_in_words: ("pt", "es", "en"),
+    an_hour_after_a_day: ("pt", "es", "en"),
+    minutes_after_e: ("pt", "es"),
+    noon_and_a_half: ("pt", "es"),
+}
+EVERY = [(family, lang) for family, langs in CLASSES.items() for lang in langs]
+
+
+def _names(value: Any) -> str:
+    return value if isinstance(value, str) else value.__name__
+
+
+def _outcome(text: str, at: "tuple[int, int]", **options: Any) -> str:
+    """``runs``, ``asked`` or ``refused``: what the execute door does with a call at this hour."""
+
+    class Source:
+        async def execute(self, name: str, arguments: Any) -> ToolResult:
+            return ToolResult(output="done")
+
+    gate = AskedClockDispatcher(Source(), user_input=text, today=TODAY, declared={"rent_kayak": ClockArguments(hour="at")},
+                                readers=READERS, confirmed_calls=(), **options)
+    coroutine = gate.execute("rent_kayak", {"at": "{:02d}:{:02d}".format(*at)})
+    try:
+        coroutine.send(None)
+    except StopIteration as done:
+        result = done.value
+    return "runs" if result.ok else "asked" if isinstance(result, HourToAsk) else "refused"
+
+
+def _sample(family: Any, lang: str, size: int = 60) -> "tuple[list[Said], random.Random]":
+    seeded = random.Random(f"{family.__name__} {lang}")
+    every = list(dict.fromkeys(family(lang)))
+    return seeded.sample(every, min(size, len(every))), seeded
+
+
+def _wrong(said: Said, at: "tuple[int, int]", got: str) -> bool:
+    """Is this not what a call at this hour should get?"""
+    if at in said.wanted or got == "runs":
+        return (got == "runs") is not (at in said.wanted)
+    if at in said.refused:
+        return got != "refused"
+    return said.rest_is_asked and got != "asked"
+
+
+@pytest.mark.parametrize("family,lang", EVERY, ids=_names)
+def test_a_call_runs_with_the_hour_that_is_wanted_and_with_no_other(family, lang):
+    sentences, seeded = _sample(family, lang)
+    wrong = []
+    for said in sentences:
+        for at in {*said.wanted, *said.refused, *seeded.sample(DAY, 8)}:
+            got = _outcome(said.text, at)
+            if _wrong(said, at, got):
+                wrong.append((said.text, "{:02d}:{:02d}".format(*at), got))
+    assert wrong == []
+
+
+def test_control_the_check_sees_each_thing_that_may_not_happen():
+    said = Said("marca às 15", wanted=one(15), refused=one(9), rest_is_asked=True)
+    assert [_wrong(said, at, got) for at, got in (((15, 0), "runs"), ((9, 0), "refused"), ((16, 0), "asked"))] == [False] * 3
+    assert all(_wrong(said, at, got) for at, got in (
+        ((15, 0), "refused"), ((15, 0), "asked"), ((9, 0), "runs"), ((9, 0), "asked"), ((16, 0), "runs"), ((16, 0), "refused")))
