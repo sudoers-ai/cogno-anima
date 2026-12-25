@@ -148,6 +148,11 @@ prompt and in the voice's.
   plants 7,958 strings, derived from the tables and the disguises above, in every place where the draft,
   the critique or a name is rendered (a dozen in the keep-list, which takes no more). It also pins that
   the draft has one reader and that no name is rendered raw.
+- **A heading of ours that a document holds is escaped too**: `# Examples`, `# Task` or `# Signals`, alone
+  or as the first words of a longer heading. The guard cannot tell it from an imitation, and in a tool's
+  result it has always been escaped. It is in a draft when the executor writes its answer in Markdown or
+  quotes a document in English, in a critique that quotes such a draft, and in a tool described in
+  Markdown. The keep-list strips it, as before. `EgoResult.draft` and the critique keep it as written.
 - What a later prompt does with a sentence that says «approved» and imitates nothing is the model's half,
   as for every other text here.
 
@@ -160,6 +165,19 @@ names of its arguments and its description are read by these prompts:
 | the executor's `# Available tools` (text path) | the whole description, over its own lines | `defang_structure` over the rows as one text |
 | the executor on native function calling | none: the API carries the tools | — |
 | `ProposalJudge` | the name on one line, the first 600 characters of the description | the tags of its own fences, and every line opened by `#` (below) |
+
+**An ordinary text is the same prompt, in every stage.** `tests/unit/test_ordinary_text_is_the_same_prompt.py`
+renders 600 generated texts in Portuguese, Spanish and English (`tests/unit/_ordinary.py`) in the 27
+places above and around them, the native executor and the scope guard included, and compares them with
+digests taken on the parent tree:
+
+| the texts | prompts | differ | where |
+| --- | --- | --- | --- |
+| 420 with no line that opens with `#`: descriptions over several lines, lists, tables, quotations, code, JSON, markup, emoji | 11,340 | 0 | |
+| 120 with headings of their own (`# House rules`, a comment in a code block) | 3,240 | 172 | the pre-judge, by one backslash a line |
+| 60 with a line that reads as a header of ours (`# Examples`) | 1,620 | 888 | the places guarded now, and no other |
+
+With those guards off the digests of the parent come back. No model was run.
 
 **The scope guard's slot has two entries of its own (`cogno_anima/scope_table.py`).** The slot is the
 host's text, and what these two functions append to it is a third party's:
