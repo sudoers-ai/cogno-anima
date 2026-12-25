@@ -291,6 +291,19 @@ def defang_headers(text: str) -> str:
     return _HASH_RE.sub(_escape_a_disguised_header, _reserved_line_re().sub(r"\1\\", text))
 
 
+def defang_headings(text: str) -> str:
+    """``text`` with EVERY line a reader sees open with ``#`` escaped, whatever comes after it.
+
+    For a prompt whose own headers are in none of the tables of :func:`reserved_headers`
+    (:mod:`cogno_anima.stages.proposal_judge`, whose headers are sentences). The edit is the one of
+    :func:`defang_headers`, and so is what counts as the start of a line and as the mark. A heading of
+    the text's own gains the backslash too, so it is for a short text that is not a document. No other
+    line moves.
+    """
+    return _HASH_RE.sub(lambda m: "\\" + m.group() if _opens_a_line(m.string, m.start())
+                        else m.group(), text)
+
+
 #: The angle and the square brackets, each with its compatibility forms, and the parenthesis each
 #: becomes. They are what opens and what ends a tag and a marker.
 _ANGLES = str.maketrans("<\ufe64\uff1c>\ufe65\uff1e", "((()))")

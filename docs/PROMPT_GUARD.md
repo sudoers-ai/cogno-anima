@@ -258,6 +258,13 @@ whether a write is what the contact asked for, so no value may open or close any
 - **The tags are read off the table the prompt is rendered from** (`_FENCE_CHARS`: each fence and the
   most characters it holds). A fence that is not listed cannot be rendered.
 - **The guard runs before the value is cut** to that bound.
+- **The name and the description of the tool are outside every fence.** They come from the source that
+  offers the tool, which may be a server somebody else runs. The same tags are broken in them, one that
+  nothing ends included. The name is one line. Every line of the description that opens with `#` gains the
+  backslash (`defang_headings`): the headers of this prompt are sentences and in no table, so none can be
+  reserved by name. The lines stay lines, so an ordinary description is the same bytes, and one with a
+  markdown heading of its own differs by that backslash. The generated family that proves it is
+  `tests/unit/test_no_third_party_text_opens_a_prompt.py`.
 - A tag keeps its words and loses its brackets, as in every other prompt. A value that holds none gives
   the same bytes: the digests of `tests/unit/test_pre_judge_context.py` did not move, and
   `tests/unit/test_pre_judge_shadow.py` compares 4,300 texts in each fence with a frozen copy of the

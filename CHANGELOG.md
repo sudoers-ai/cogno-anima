@@ -64,6 +64,10 @@
   `SuperegoStage._executor_draft`.
 - **The preserved terms go through the prompt guard in the judge's prompt.** They are figures, addresses
   and links copied out of the contact's message, and they open a line under `# Preserved terms`.
+- **A tool's name and description open nothing in the prompt of `ProposalJudge`.** Both come from the source
+  that offers the tool. The tags of that prompt are broken in them before the description is cut, the name
+  is one line, and a line of the description that opens with `#` gains a backslash
+  (`prompt_guard.defang_headings`, new). The description keeps its lines.
 - **A turn that ended on a tool call gives the judge the same draft on both executor paths.** Without native
   function calling the draft of a held turn was the call's own markup; it is now what the model said beside
   the call, usually nothing, as on native function calling. `prompt_guard.beside_the_calls` is new.
