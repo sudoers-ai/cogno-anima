@@ -184,6 +184,7 @@ there the stage is a value.
 - `cogno_anima.tools`
 - `cogno_anima.tools.base`
 - `cogno_anima.tools.binding`
+- `cogno_anima.tools.call_facts`
 - `cogno_anima.tools.commit_sink`
 - `cogno_anima.types`
 - `cogno_anima.verdict`

@@ -23,6 +23,16 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   reads True on 3.10 **and** 3.12 — the older, quieter trap, only ever hidden by `__getattr__`
   failing the other way first. A member the wrapper's own class defines is never overwritten, so a
   wrapper that TIGHTENS `requires_confirmation` cannot be disarmed by forwarding the inner's.
+- **`CallFacts`** (`tools/call_facts.py`) — the PROTOCOL a host answers about its own tools, asked by
+  tool name: which argument is the text a person will read (`delivered_text`), whether that person
+  is somebody other than the requester (`third_party`), which argument names them
+  (`recipient_name`), which one makes the text be composed at the send (`composed_when`), which one
+  holds the date and hour of a scheduled send (`schedule_when`), and the one argument that carries
+  what a message is about (`about`). The answers are argument NAMES, and `""` means "not declared".
+  The core ships no implementation: one that answered "nothing is declared" would switch off, in
+  silence, every rule that reads it. The same module exports `executions`, which is
+  `types.executions_of` (`docs/TYPES.md`) under the name rules take it by. Import both from
+  `cogno_anima.tools.call_facts`.
 - **`CommitRecordingDispatcher` + `new_sink()`/`committed()`** (`tools/commit_sink.py`) — records a
   turn's commit (`types.call_committed`, the per-call rule `committed_this_turn` applies: `ok`,
   `side_effect`, and not a proposal that only asked) into a
