@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table; a write policy
+## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
 
@@ -21,9 +21,6 @@
   empty table every write asks. What a source says needs confirmation is held whatever the tables say,
   even when the same source calls the tool a read, and a policy that raises or does not answer with a
   boolean is read as the strict answer. → `docs/TOOLS.md`
-- **`ids_proven_by(tool, arguments, result, *, guarded)`** (`cogno_anima.tools`): the ids one
-  successful tool result proves. For a host that decides on its own whether an id was read this turn:
-  pass what it returns to `id_was_read`.
 - **`ids_proven_by(tool, arguments, result, *, for_tool, guarded)`** (`cogno_anima.tools`): the ids
   one successful tool result proves for a call to `for_tool`. For a host that decides on its own
   whether an id was read this turn: pass what it returns to `id_was_read`.
