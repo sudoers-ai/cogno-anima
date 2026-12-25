@@ -8,6 +8,8 @@ branches, the EGO↔SUPEREGO correction loop, multiple tool calls in one turn
 """
 
 import json
+import re
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -16,8 +18,11 @@ from tests.conftest import StubEmbedder
 from cognobench.pipeline import ReferencePipeline
 from cogno_anima import metakeys as mk
 from cogno_anima.stages.superego import JUDGE_CONVERSATIONAL_BRANCH, SuperegoStage
-from cogno_anima.types import PipelineContext, ToolResult
+from cogno_anima.types import (
+    PipelineContext, ToolResult, held_delivered_texts, wrote_for_the_contact,
+)
 
+GUIDE = Path(__file__).parent.parent.parent / "docs" / "HOST_INTEGRATION.md"
 PROMPTS_DIR = Path(__file__).parent.parent.parent / "cogno_anima" / "prompt_templates"
 
 
@@ -344,6 +349,66 @@ async def test_a_hold_is_judged_only_when_its_text_will_be_sent(sent):
         assert "Oi, Tadeu! A aula mudou." in slots["judge"].prompts[0]
     # An approval nobody was asked for is not recorded as one.
     assert (mk.JUDGE_VERDICT in ctx.metadata) == sent
+
+
+async def _the_guides_turn(ctx, **host):
+    """The turn of `docs/HOST_INTEGRATION.md`, section 3, run as it is printed there. A host copies
+    that code, so it is executed here and not read; `host` is what it leaves to whoever copies it."""
+    section = GUIDE.read_text(encoding="utf-8").split("## 3. The orchestration", 1)[1]
+    code = re.search(r"```python\n(.*?)```", section, re.S).group(1)
+    code = code.replace("return ...(scope.refusal_message)", "return scope.refusal_message")
+    exec("async def turn(ctx):\n" + textwrap.indent(code, "    "), host)
+    return await host["turn"](ctx)
+
+
+async def _by_the_pipeline(ctx, disp, slots, **hooks):
+    return await _pipe().run_turn(
+        ctx, gen_backend=slots["gen"], ego_backend=slots["ego"], judge_backend=slots["judge"],
+        voice_backend=slots["voice"], dispatcher=disp, **KW, **hooks)
+
+
+async def _by_the_guide(ctx, disp, slots, **hooks):
+    pipe = _pipe()
+    perception, judge = slots["gen"], slots["judge"]
+
+    class Generation(SequenceBackend):          # the guide has one JSON backend for the two
+        async def generate(self, system, prompt):
+            return await (perception if perception.responses else judge).generate(system, prompt)
+
+    return await _the_guides_turn(
+        ctx, noumeno=pipe._noumeno, ner=pipe._ner, id_stage=pipe._id, ego=pipe._ego,
+        superego=pipe._superego, embedder=pipe._embedder, gen_backend=Generation([]),
+        ego_backend=slots["ego"], voice_backend=slots["voice"], dispatcher=disp, mk=mk,
+        scope_prompt="", max_corrections=2, held_delivered_texts=held_delivered_texts,
+        wrote_for_the_contact=wrote_for_the_contact, **KW, **hooks)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("run", [_by_the_pipeline, _by_the_guide], ids=["pipeline", "guide"])
+@pytest.mark.parametrize("first", ["get_summary", "record_income"], ids=["a_read", "a_write"])
+async def test_a_hold_after_a_refusal_is_a_hold(run, first):
+    """The judge refuses the first attempt and the second one ends waiting for a yes. The refusal
+    was about an attempt that is gone: kept, it made the voice explain a failure instead of
+    asking, or, when that attempt had written, sent the turn to a person with no reply at all."""
+    disp = HoldingDispatcher([first, "cancel_class"], held={"cancel_class"})
+    disp._side["record_income"] = True
+    slots = {"gen": SequenceBackend(ACTION), "judge": SequenceBackend([REJECTED]),
+             "ego": SequenceBackend([_tool_tag(first, {}), "Done.",
+                                     _tool_tag("cancel_class", {"id": "appt-7c1f"})]),
+             "voice": SequenceBackend(["Posso cancelar?"])}
+    rolled_back, committed = [], []
+    ctx = await run(PipelineContext(user_input="cancela a aula"), disp, slots,
+                    on_rollback=rolled_back.append, on_commit=committed.append)
+
+    assert [name for name, _ in disp.executed] == [first]
+    assert [c.tool for c in ctx.ego_result.pending_confirmation] == ["cancel_class"]
+    assert (ctx.stop_reason, ctx.needs_handoff) == ("completed", False)
+    assert ctx.superego_result.response == "Posso cancelar?"
+    assert not {name: be.responses for name, be in slots.items() if be.responses}
+    assert mk.VOICE_CORRECTION not in ctx.metadata
+    assert mk.JUDGE_VERDICT not in ctx.metadata        # nobody judged what the turn ended on
+    assert "no expense was recorded" not in slots["voice"].prompts[0]
+    assert (len(rolled_back), len(committed)) == (1, 1)
 
 
 def _yes(call):

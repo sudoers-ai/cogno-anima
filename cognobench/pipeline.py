@@ -183,7 +183,10 @@ class ReferencePipeline:
                 ctx = await self._ego.process(ctx, ego_backend, dispatcher, system_prompt=ego_prompt)
                 ctx.turn_executions.extend(ctx.ego_result.tools_executed)
                 if ctx.ego_result.pending_confirmation and not held_delivered_texts(ctx):
-                    break       # nothing ran, and no held text will be sent to anyone as it is
+                    # Nothing ran, and no held text will be sent to anyone as it is. A refusal
+                    # before this one was about an attempt that is gone: the turn ends on the hold.
+                    judged, approved = False, True
+                    break
                 judge = await self._superego.evaluate(ctx, judge_backend, limits_prompt=limits_prompt)
                 ctx.retry_metrics.append(judge.metrics)   # judge never the "main" superego (voice is)
                 judged, approved, critique = True, judge.approved, judge.critique

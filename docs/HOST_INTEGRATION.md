@@ -120,6 +120,7 @@ if replay or ctx.id_result.triad_route == "EGO":
         ctx = await ego.process(ctx, ego_backend, dispatcher, system_prompt=ego_prompt)
         ctx.turn_executions.extend(ctx.ego_result.tools_executed)      # every attempt, kept
         if ctx.ego_result.pending_confirmation and not held_delivered_texts(ctx):
+            judge = None                                   # an earlier refusal is not about this
             break                                          # HELD, and no text to send: ask (§6)
         judge = await superego.evaluate(ctx, gen_backend, limits_prompt=limits_prompt)  # fail-CLOSED
         if judge.approved or attempt >= max_corrections:

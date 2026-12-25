@@ -88,6 +88,12 @@
   the voice, a hold and the turn of its yes, an exhausted turn voiced or handed off, and recalled
   memories in `ego_context_untrusted`. The signals table lists the seven stop reasons and says what to
   do with `pending_confirmation`.
+- **The first form of that example was wrong, and so was the reference pipeline.** When the judge
+  refused an attempt and the next one ended in a hold, the loop kept the refusal: the voice explained
+  a failure instead of asking for the yes, or, when the refused attempt had written, the turn went to
+  a person with no reply. The hold now ends the turn with no verdict (`judge = None` before the
+  `break`). No release carried it; a host that copied it adds that line. A unit test now runs the
+  example as it is printed.
 
 ### Benchmark (`cognobench/`, not in the wheel)
 
