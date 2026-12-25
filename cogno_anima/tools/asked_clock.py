@@ -22,9 +22,10 @@ that is a BOOKING ASK counts: one with a scheduling verb ("marca", "agenda", "po
 that opens with a time or a date. An hour in another clause is about something else: the old time
 of a rescheduling, a meeting, a due date. A clause that refuses its value ("às 15 não dá", "às 15
 não", "não marca às 15") does not count, and what follows it can say the hour instead ("só às 16").
-Neither does a value that is not a point: a bound, an approximation, an alternative, a range,
-several days, a quantity ("remarca as 2 consultas"). What is left must be exactly ONE hour, or ONE
-date; none or two, and there is nothing to compare.
+A value that a later clause takes back does not count either: "às 15, aliás 16", "às 15, não, 16" and
+"at 3, I mean 4" ask for the last one said. Neither does a value that is not a point: a bound, an
+approximation, an alternative, a range, several days, a quantity ("remarca as 2 consultas"). What is
+left must be exactly ONE hour, or ONE date; none or two, and there is nothing to compare.
 
 * The comparison is by hour AND minute. An hour of 1 to 12 with no word for its half of the day has
   both readings ("às 3" agrees with ``03:00`` and ``15:00``, "3:30" with ``03:30`` and ``15:30``).
@@ -37,13 +38,18 @@ date; none or two, and there is nothing to compare.
   and "p.m." does not end the clause; "marca 15.30" could be a price or a date, and asks for nothing.
   "15h e meia", "às 15 30" and "quinze pras 4" are 15:30 and 3:45; where the minutes can be something
   else ("às 15 e 30", "às 9 e dez pessoas", "marca 15 pras 4"), nobody could read the hour.
-* A length of time is not an hour: "uma aula de 1h", "por 2 horas", "1h30 de duração", "for 2 hours".
+* An hour in words is read as the same one in digits, where what stands beside it makes it an hour:
+  "às oito e quinze", "15 para as oito" (7:45), "meio-dia e meia", "las ocho menos cuarto", "half past
+  seven". "half seven" is 7:30 for some and 6:30 for others: nobody could read it.
+* A number that is something else is no hour, no minutes and no end of a range: a length ("uma aula de
+  1h", "por 2 horas", "for 2 hours"), the day of a month ("15h 20 de novembro" is 15:00), who or what
+  it counts or names ("mesa para 4 às 21h", "sala 3", "table for 4").
 * A date is compared by day and month, and by year only when the message writes one.
 
 The hour is read in Portuguese, Spanish and English. The verbs that mark a booking ask are
 Portuguese, so in the other two a message is compared when it shares one ("agenda", "reserva",
 "reserve") or opens with the hour. All of it is data, and nothing in it is shown to anybody. A form
-the reader does not know ("meio-dia") reads as nothing asked. It is a different reader from
+the reader does not know ("na hora do almoço") reads as nothing asked. It is a different reader from
 :mod:`cogno_anima.explicit_values`, which finds EVERY time a text states: that is the right question
 for a judge comparing two texts, and the wrong one for a gate, which has to know which of them was
 the request.

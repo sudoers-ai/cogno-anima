@@ -79,14 +79,18 @@ and its business; the core ships the mechanism and takes the declaration as a pa
 - **`AskedClockDispatcher` + `divergence`/`held_proposal`** (`tools/asked_clock.py`) — a declared
   write runs with the ONE hour and the ONE date the person asked for, or it does not run. The
   message is read clause by clause, and only a booking ask that names a single point counts; none,
-  two, a bound, a range or a refused value compare nothing. An hour that is denied is not the one
+  two, a bound, a range or a refused value compare nothing. The last hour said wins where it takes the
+  first one back (`às 15, aliás 16`, `às 15, não, 16`, `at 3, I mean 4`), and so does the last date. An hour that is denied is not the one
   asked for: `às 15 não, só às 16` asks for 16:00, and `às 15 não` for none. An hour written with minutes is read
   whole (`15h30`, `15:30h`, `15h30min`, `às 15.30`, `3:30 p.m.`, `3:30 da tarde`) or not at all, never as the hour
   without them. Minutes in words or apart are read too (`15h e meia`, `às 15 30`, `quinze pras 4`,
-  `a las 4 menos cuarto`, `half past 3`). An hour that contradicts the word beside it or has two
+  `a las 4 menos cuarto`, `half past 3`), and so is an hour in words (`às oito e quinze`, `15 para as
+  oito`, `meio-dia e meia`, `las ocho menos cuarto`, `half past seven`). An hour that contradicts the word beside it or has two
   readings (`3:30 da noite`), or whose minutes can be something else (`às 15 e 30`, `às 9 e dez
-  pessoas`, `marca 15 pras 4`), could not be compared. A length of time is no hour:
-  `uma aula de 1h`, `por 2 horas`, `1h de duração`, `for 2 hours`, `1h30min` with no `às` before it. An hour of 1 to 12 agrees with a call for either half of the
+  pessoas`, `marca 15 pras 4`), could not be compared. A number that is something else is no hour, no
+  minutes and no end of a range: a length (`uma aula de 1h`, `por 2 horas`, `1h de duração`, `for 2
+  hours`, `1h30min` with no `às` before it), the day of a month (`15h 20 de novembro` is 15:00), who or
+  what it counts (`mesa para 4 às 21h`, `sala 3`, `table for 4`). An hour of 1 to 12 agrees with a call for either half of the
   day (`às 3:30` with 03:30 and 15:30) unless the message says which (`da tarde`, `de la tarde`, `in
   the afternoon`, `pm`), and then only with that one. The hour is read in Portuguese, Spanish and
   English; the verbs that mark a booking ask are Portuguese, so in the other two a message is compared
@@ -97,11 +101,17 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   default: which writes and which arguments (`ClockArguments`), how a date is read (`ClockReaders`),
   today in the person's zone, and the sentences the person reads (`DivergenceWording`). **What could
   not be compared did not agree**: a reader that raises, or a value nobody can read in the call,
-  refuses the call (`CLOCK_NOT_COMPARED`) and makes the hold door say `DivergenceWording.unchecked`;
-  `pass_unchecked=True` runs it instead, and never one already known to differ. **An hour of the
-  message that nobody can read refuses nothing** (`HourNotRead`): no corrected call could agree with
-  it, so the call goes on, compared by its date alone, with a warning in the log; the hold door still
-  says `unchecked`. A call that carries no value where the message asks for one is not refused: whether it
+  refuses the call (`CLOCK_NOT_COMPARED`) and makes the hold door say `DivergenceWording.unchecked`.
+  **Three outcomes at EXECUTE.** The call RUNS when it agrees, or when the message asks for no single
+  value. It is REFUSED when it differs, when a value of it cannot be read, and, where nobody can read
+  the hour of the MESSAGE (`às 15 e 30`), when the call's hour is none of the numbers the person wrote,
+  in digits or in words (`HourNotWritten`, `HOUR_NOT_WRITTEN`): a call at 10:00 is not what they asked
+  for, whatever that is. It is to be ASKED when its hour is one of them (`HourNotRead`): the result is a
+  `HourToAsk`, a `ToolResult` with `ok=False` and nothing executed whose `error` tells the executor to
+  ask the person, and whose type lets the host ask by itself instead, with a proposal of its own
+  (`needs_confirmation=True`) that can offer `call_time`. The hold door says `unchecked` for both.
+  **`pass_unchecked=True` is the only way to run a call nobody compared**, never one already known to
+  differ, and each one writes a line in the log (`asked_clock_passed_unchecked`). Leave it out. A call that carries no value where the message asks for one is not refused: whether it
   is required is the tool's schema to say. `day_is_grounded` is the companion question for a
   scheduled call whose day was named relatively: was that day resolved on this turn? It is a
   different reader from `explicit_values.py`, which finds every time a text states. Import from

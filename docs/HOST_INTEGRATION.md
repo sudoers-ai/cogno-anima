@@ -389,6 +389,52 @@ handoff, the retry budget, the clarification text).
 > `NOUMENO.DRIFT_UNKNOWN`, and `NoumenoResult.degradations` names the reason
 > (`vocab.EMBED_UNAVAILABLE`). The action alone cannot tell the two apart, by construction.
 
+### Gates on the call itself
+
+Three wrappers in `cogno_anima.tools`, each imported by its own path and built fresh per turn. A call
+they stop did not run: the answer is `ok=False`, never `needs_confirmation`.
+
+- `confirmed_calls.ConfirmedCallDispatcher`: build it with the rows you put in
+  `mk.EGO_CONFIRMED_CALLS`, above whatever injects your ids and below the recorders. Without it a yes
+  opens the tool's name for the whole turn. It holds only the tools of those rows: with
+  `ego_confirmed=True` every other write of the turn still runs, so stamp the confirmed names.
+- `terminal_once.TerminalOnceDispatcher`: name the tools whose outcome settles the turn. A first call
+  that left no outcome is not repeated; `repeat_when_unknown=True` is for a tool that is safe twice. It
+  does not end the turn: any other tool still runs after it.
+- `asked_clock.AskedClockDispatcher`, and `asked_clock.held_proposal` for a call that is held: declare
+  which argument of which write is an hour or a date, and bring your own date reader and the sentences
+  the person reads. Three things can happen to a call:
+
+  | The call | What your stack gets |
+  | --- | --- |
+  | agrees with the message, or the message asks for no single value | it **runs**, unchanged |
+  | carries another hour or date, a value nobody can read, or an hour the person never wrote when theirs cannot be read | it is **refused**: `ok=False` and a reason that tells the executor what to send |
+  | may be right, and only the person can say: "às 15 e 30" and a call at 15:30 | it is to be **asked**: an `asked_clock.HourToAsk` |
+
+  `HourToAsk` is a `ToolResult` with `ok=False`, and its `error` tells the executor to ask, so a host
+  that does nothing is safe. To ask by yourself, look for the type just above this wrapper and answer a
+  proposal of your own (`ToolResult(output=<your question>, needs_confirmation=True, ok=False)`);
+  `call_time` is the hour to offer.
+
+  **Adopt it without `pass_unchecked=True`.** That option runs a call whose hour nobody compared, a wrong
+  one included. If you must keep it for a while, count the `asked_clock_passed_unchecked` lines in your
+  log: each is one such call. The verbs that mark a booking ask are Portuguese: a message in Spanish or
+  English is compared when it shares one or opens with the hour. Hand `Divergence.asked_time` to
+  `meant_times` as it came: a copy forgets the half of the day.
+
+`tools_schema()` and the source's policy pass through unchanged. The refusal texts are read by the model
+and each one is a parameter.
+
+### The turn's executions, and what your tools declare
+
+- Read the calls of a turn with `cogno_anima.types.executions_of(ctx)`. Do not join
+  `turn_executions` and `ego_result.tools_executed` yourself: the consult's calls would be missing, and
+  your list would disagree with `committed_this_turn` about the same turn.
+- Write ONE object that answers `cogno_anima.tools.call_facts.CallFacts` from your catalog, and pass it
+  to every rule that takes `facts`. Each method answers an argument's NAME, `""` when the tool declares
+  none. `third_party` answers `True` only for a tool whose text is read by somebody other than the
+  requester.
+
 ---
 
 ## 7. Token accounting
