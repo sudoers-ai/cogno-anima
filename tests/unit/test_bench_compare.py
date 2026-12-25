@@ -40,7 +40,7 @@ def test_two_wirings_are_not_compared_across_models(tmp_path, capsys):
     _write(tmp_path, "b.json", "b", [False] * 9, dim="conversations", wiring="ref-2")
     assert compare.main([str(tmp_path), "--pair", "a", "b"]) == 0
     assert "not comparable" in capsys.readouterr().out
-    assert compare.main([str(tmp_path), "--gate", "conversations"]) == 1
+    assert compare.main([str(tmp_path), "--gate", "conversations"]) == 2
 
 
 def test_the_wiring_is_nobodys_business_outside_the_pipeline(tmp_path):
@@ -79,7 +79,57 @@ def test_the_gate_is_the_exit_code(tmp_path, capsys, apart, code, says):
     assert says in out.out and f"gate ner: {says}" in out.out + out.err
 
 
-def test_a_dimension_nobody_measured_does_not_pass_the_gate(tmp_path, capsys):
+@pytest.mark.parametrize("gate,says", [("ego", "measured by 0 models"),
+                                       ("ner", "measured by 1 model,")])
+def test_a_gate_with_nothing_to_compare_is_not_a_verdict(tmp_path, capsys, gate, says):
     _write(tmp_path, "a.json", "a", [True] * 9)
-    assert compare.main([str(tmp_path), "--gate", "ego"]) == 1
-    assert "not measured" in capsys.readouterr().err
+    assert compare.main([str(tmp_path), "--gate", gate]) == 2
+    assert says in capsys.readouterr().err
+
+
+def _separable(folder):
+    """Two models that `ner` separates: the gate passes over these alone."""
+    folder.mkdir(exist_ok=True)
+    _write(folder, "a.json", "a", [True] * 30)
+    _write(folder, "b.json", "b", [False] * 6 + [True] * 24)
+    return str(folder)
+
+
+@pytest.mark.parametrize("name,text", [
+    ("gone.json", None), ("gone", None), ("cut.json", '{"model": "c", "dim'),
+    ("list.json", "[]"), ("bytes.json", b"\xff\xfe\x00"),
+], ids=["no_file", "no_folder", "cut_short", "not_a_run", "not_text"])
+def test_a_gate_that_could_not_read_a_path_does_not_pass(tmp_path, capsys, name, text):
+    """The gate answered for the runs it found, and said yes about the one that was missing."""
+    runs = _separable(tmp_path / "runs")
+    assert compare.main([runs, "--gate", "ner"]) == 0
+    broken = tmp_path / name
+    if text is not None:
+        broken.write_bytes(text if isinstance(text, bytes) else text.encode())
+    assert compare.main([runs, str(broken), "--gate", "ner"]) == 2
+    assert f"could not read {broken}" in capsys.readouterr().err
+    # Without a gate the tool only informs: it says so and goes on with what it has.
+    assert compare.main([runs, str(broken), "--discriminate"]) == 0
+
+
+def test_a_folder_with_no_run_in_it_does_not_pass_the_gate(tmp_path):
+    (tmp_path / "empty").mkdir()
+    assert compare.main([_separable(tmp_path / "runs"), str(tmp_path / "empty"),
+                         "--gate", "ner"]) == 2
+
+
+@pytest.mark.parametrize("gate,code", [("ner", 0), ("ego", 2)])
+def test_the_gate_is_evaluated_also_when_a_pair_is_asked_for(tmp_path, capsys, gate, code):
+    """`--pair` only informs and answered first, so the gate beside it was never evaluated."""
+    runs = _separable(tmp_path / "runs")
+    assert compare.main([runs, "--pair", "a", "b", "--gate", gate]) == code
+    out = capsys.readouterr()
+    assert f"gate {gate}:" in out.out + out.err and "PAIRED  a  vs  b" in out.out
+
+
+def test_a_gate_that_says_no_is_still_no_beside_a_pair(tmp_path):
+    _write(tmp_path, "a.json", "a", [True] * 30)
+    _write(tmp_path, "b.json", "b", [False] * 5 + [True] * 25)
+    assert compare.main([str(tmp_path), "--pair", "a", "b", "--gate", "ner"]) == 1
+    # ...and a pair that names a model nobody measured is an error beside a gate that passes.
+    assert compare.main([_separable(tmp_path / "runs"), "--pair", "a", "z", "--gate", "ner"]) == 2

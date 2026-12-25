@@ -43,6 +43,7 @@ Usage:
     python -m cognobench.compare results/ --pair modelA modelB
     python -m cognobench.compare results/ --discriminate
     python -m cognobench.compare results/ --gate ner        # exit 1: it cannot rank models
+                                                            # exit 2: nobody could tell
 """
 
 from __future__ import annotations
@@ -58,16 +59,29 @@ from cognobench.reference import WIRED_DIMENSIONS, wiring_of
 from cognobench.types import suite_key
 
 
-def load_runs(paths: list[Path]) -> list[dict]:
-    runs = []
+def _read_runs(paths: list[Path]) -> tuple[list[dict], list[Path]]:
+    """The runs of these paths, and what gave none: a file that is missing, cut short or not a
+    run, and a folder with no JSON in it."""
+    runs, unread = [], []
     for p in paths:
         files = sorted(p.glob("*.json")) if p.is_dir() else [p]
+        if not files:
+            print(f"  ! no run in {p}", file=sys.stderr)
+            unread.append(p)
         for f in files:
             try:
-                runs.append(json.loads(f.read_text(encoding="utf-8")))
-            except (json.JSONDecodeError, OSError) as exc:
+                run = json.loads(f.read_text(encoding="utf-8"))
+                if not isinstance(run, dict):
+                    raise ValueError("not a run")
+                runs.append(run)
+            except (ValueError, OSError) as exc:       # a bad JSON and bad UTF-8 are ValueErrors
                 print(f"  ! skipping {f}: {exc}", file=sys.stderr)
-    return runs
+                unread.append(f)
+    return runs, unread
+
+
+def load_runs(paths: list[Path]) -> list[dict]:
+    return _read_runs(paths)[0]
 
 
 def _stable(results: list[bool]) -> bool | None:
@@ -303,10 +317,17 @@ def pair(by_model: dict, a: str, b: str) -> int:
     return 0
 
 
+def _no_gate(gate: str, why: str) -> int:
+    """The gate fails CLOSED, and not with the exit code of a dimension that was looked at."""
+    print(f"\n  gate {gate}: cannot be evaluated — {why}", file=sys.stderr)
+    return 2
+
+
 def discriminate(by_model: dict, gate: str | None = None) -> int:
     """Tag every check across the model matrix, and say per dimension what its
-    discriminators can decide (`power`). With `gate`, the exit code is 1 unless THAT
-    dimension can separate two models — a dimension nobody measured cannot.
+    discriminators can decide (`power`). With `gate`, the exit code is 0 when THAT dimension
+    can separate two models, 1 when it cannot, and 2 when there is nothing to answer from:
+    fewer than two models measured it, or not on the same cases.
 
     Cross-model suite guard: a dimension only joins when EVERY model measured it
     on the same suite pin — A on ner-v1 vs B on ner-v2 would tag suite drift as
@@ -374,12 +395,17 @@ def discriminate(by_model: dict, gate: str | None = None) -> int:
         print(f"    {dim:<16} disc={c['d']:<4} guard={c['g']:<4} suspect={c['s']:<3} "
               f"floor={floors[dim]:<3} {verdicts_by_dim[dim]}{note}")
     if gate:
-        found = verdicts_by_dim.get(gate)
+        measured = sum(1 for slot in by_model.values() if slot["dims"].get(gate))
+        if gate in skipped:
+            return _no_gate(gate, "its models do not share a suite version and a wiring")
+        if measured < 2:
+            return _no_gate(gate, f"measured by {measured} model{'s' * (measured != 1)}, "
+                                  f"and it takes two")
+        found = verdicts_by_dim[gate]
         if found in (CAN_SEPARATE, SEES_3_TO_1):
             print(f"\n  gate {gate}: {found}")
             return 0
-        print(f"\n  gate {gate}: {found or 'not measured'} — it cannot rank two models",
-              file=sys.stderr)
+        print(f"\n  gate {gate}: {found} — it cannot rank two models", file=sys.stderr)
         return 1
     return 0
 
@@ -393,8 +419,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--discriminate", action="store_true",
                     help="tag guard/discriminator/suspect across all models found")
     ap.add_argument("--gate", metavar="DIMENSION",
-                    help="--discriminate, with exit 1 unless DIMENSION can separate two "
-                         "models")
+                    help="--discriminate, with exit 1 when DIMENSION cannot separate two "
+                         "models and 2 when that could not be evaluated (a path that was not "
+                         "read, fewer than two models); evaluated before --pair")
     ap.add_argument("--include-stub", action="store_true",
                     help="index stub runs too (self-tests of the tool only)")
     ap.add_argument("--allow-tree-drift", action="store_true",
@@ -405,7 +432,7 @@ def main(argv: list[str] | None = None) -> int:
                          "says which code made them) — for artifacts older than the stamp")
     args = ap.parse_args(argv)
 
-    runs = load_runs(args.paths)
+    runs, unread = _read_runs(args.paths)
     if args.include_stub:
         for r in runs:
             r.setdefault("config", {})["stub"] = False
@@ -415,12 +442,17 @@ def main(argv: list[str] | None = None) -> int:
         print("no valid runs found (calibrate/mutate/stub runs are excluded, and so are "
               "runs with no tree stamp)", file=sys.stderr)
         return 2
+    code = 0
+    if args.gate and unread:
+        code = _no_gate(args.gate, f"could not read {', '.join(map(str, unread))}")
+    elif args.discriminate or args.gate:
+        code = discriminate(by_model, gate=args.gate)
     if args.pair:
-        return pair(by_model, *args.pair)
-    if args.discriminate or args.gate:
-        return discriminate(by_model, gate=args.gate)
-    ap.print_help()
-    return 0
+        paired = pair(by_model, *args.pair)
+        return code or paired
+    if not (args.discriminate or args.gate):
+        ap.print_help()
+    return code
 
 
 if __name__ == "__main__":

@@ -273,7 +273,9 @@ separate two models every verdict is a TIE by construction, and it takes 20 to s
 split. So of the model slots only `ner` can separate two models at all; the others are a
 qualification floor — they can reject a model, they cannot rank two that pass.
 `--discriminate` prints that verdict per dimension (`floor only`, `can separate`,
-`sees 3:1`), and `--gate <dimension>` makes it an exit code. It also asks that the
+`sees 3:1`), and `--gate <dimension>` makes it an exit code: 1 when the dimension cannot rank
+two models, 2 when that could not be evaluated (a path that was not read, fewer than two
+models). It also asks that the
 discriminators outnumber the largest noise floor among the models: over the runs above,
 `ner` (13 against 4), `conversations` (12 against 7) and `id` (8 against 6) can separate
 two models, and nothing else can. Two consequences, both load-bearing:

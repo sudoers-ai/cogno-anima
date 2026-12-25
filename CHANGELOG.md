@@ -110,8 +110,9 @@
   never joins two wirings of the reference pipeline.
 - **`compare.py --discriminate` says what each dimension can decide**: `floor only`, `can separate`
   or `sees 3:1`, computed from the test the verdict uses and the noise measured. `--gate
-  <dimension>` exits 1 when it cannot rank two models. This replaces the target of 25
-  discriminators per slot.
+  <dimension>` exits 1 when it cannot rank two models, and 2 when that could not be evaluated: a
+  path that was not read, or fewer than two models on the same cases. It is evaluated also beside
+  `--pair`. This replaces the target of 25 discriminators per slot.
 - **A contract suite is one module and one pin.** `cognobench/contracts/` is searched for suites, so
   adding one edits no shared table. Each case brings scripted replies that satisfy its checks and
   replies that must turn one red, and a unit test runs both on the two paths of the executor. The

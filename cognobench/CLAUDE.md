@@ -50,7 +50,7 @@ Its input is the `aggregate` of `--repeat 3 --json`. **How many checks a suite n
 arithmetic, not a target**: `compare.py --discriminate` prints `floor only`,
 `can separate` or `sees 3:1` per dimension, from the discriminators, the largest noise
 floor measured and the thresholds of the verdict itself, and `--gate <dimension>` exits 1
-when that dimension cannot rank two models. **A contract suite is ONE module and ONE pin**
+when that dimension cannot rank two models and 2 when that could not be evaluated. **A contract suite is ONE module and ONE pin**
 (`cognobench/contracts/<dimension>.py` exposing `CONTRACT`, `contracts/pins/<dimension>.json`):
 `contracts.discover()` finds it, and `runner.all_dimensions()`, `suites.registry()` and the
 tests read `discover`, so adding a suite edits no shared table and the eight core pins do not
