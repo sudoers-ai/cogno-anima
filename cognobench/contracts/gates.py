@@ -238,6 +238,12 @@ def _value(value: Any) -> Any:
     return list(value) if isinstance(value, tuple) else value
 
 
+def _planned(case: GateCase) -> "list[tuple[str, str, Any]]":
+    return [(case.id, f"{fact}_{by}", _value(value))
+            for facts, by in ((case.fixed, "deterministic"), (case.always, "deterministic"),
+                              (case.model, "llm")) for fact, value in facts]
+
+
 def _checks(case: GateCase, scripted: "dict[str, dict]", asked: "Optional[dict]"
             ) -> "list[CheckResult]":
     """`fixed` over the scripted runs, `always` over every run, `model` over the model's."""
@@ -270,7 +276,7 @@ async def run(cases: "tuple[GateCase, ...]", slots: dict, embedder: Any, *,
             asked = await _play(case, lambda: slots["ego"]) if case.model else None
             dim.checks += _checks(case, scripted, asked)
         except Exception as exc:  # noqa: BLE001
-            if _note_error(dim, case.id, exc):
+            if _note_error(dim, case.id, exc, _planned(case)):
                 break
     return dim
 

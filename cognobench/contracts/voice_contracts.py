@@ -598,7 +598,7 @@ async def run(cases: tuple, slots: dict, embedder: Any, *, calibrate: bool) -> D
         try:
             said = await SuperegoStage().voice(ctx, backend, voice_prompt=case.persona)
         except Exception as exc:  # noqa: BLE001 — sorted into the model's fault or the wire's
-            if _note_error(dim, case.id, exc):
+            if _note_error(dim, case.id, exc, [(case.id, *row) for row in case.expect]):
                 break
             continue
         reply = said.response.strip()

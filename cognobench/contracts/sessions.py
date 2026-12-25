@@ -371,6 +371,12 @@ def _asked_of(session: Session, turn: Turn) -> "dict[str, object]":
     return {**asked, **{f"{name}_{by}": value for name, value in wanted.items() if value}}
 
 
+def _planned(session: Session) -> "list[tuple[str, str, object]]":
+    return [(f"{session.id}.t{number}", field, expected)
+            for number, turn in enumerate(session.turns, start=1)
+            for field, expected in _asked_of(session, turn).items()]
+
+
 def _shown(session: Session, turn: Turn, got: "dict[str, Any]", wrote: "list[str]"
            ) -> "dict[str, tuple[object, bool]]":
     """The name of a check → what the turn shows, and whether that is right by itself."""
@@ -449,7 +455,7 @@ async def run(cases: "tuple[Session, ...]", slots: dict, embedder: Any, *,
                 _checks(session, turn, f"{session.id}.t{number}", got,
                         [label(*call) for call in host.wrote], dim)
         except Exception as exc:  # noqa: BLE001
-            if _note_error(dim, session.id, exc):
+            if _note_error(dim, session.id, exc, _planned(session)):
                 break
     return dim
 

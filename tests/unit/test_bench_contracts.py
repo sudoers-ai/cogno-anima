@@ -13,6 +13,7 @@ import sys
 
 import pytest
 
+from cogno_anima.errors import StageParseError
 from cogno_anima.stages.ego import EgoStage
 from cogno_anima.types import ToolResult
 from cognobench import contracts, runner, suites
@@ -190,6 +191,54 @@ def test_every_suite_in_the_tree_runs_clean_over_the_stub():
         dim = _stub_run(name)
         assert dim.valid and not dim.errors and dim.checks, f"{name}: {dim.invalid_reason}"
         assert not _red(dim, ""), f"{name}: {_red(dim, '')}"
+
+
+class _NotJson:
+    """A model whose every reply is something the stage cannot read."""
+
+    model = "not json"
+
+    def supports_native_tools(self):
+        return True
+
+    async def generate(self, system, prompt):
+        raise StageParseError("a stage", "{", ValueError("cut short"))
+
+    async def chat_with_tools(self, messages, tools, tool_choice=None):
+        raise StageParseError("a stage", "{", ValueError("cut short"))
+
+
+def test_a_case_that_breaks_fails_every_check_it_planned():
+    """The denominator is the suite's, whatever a model writes: a reply no stage could read used to
+    turn the fourteen checks of a conversation into one."""
+    for contract in contracts.discover().values():
+        for case in contract.cases:
+            twins = contract.twins(case)
+            whole, _ = _run_case(contract, case, twins.right if twins else {}, native=True)
+            broken = asyncio.run(contract.run(
+                (case,), {slot: _NotJson() for slot in contract.slots}, build_stub()[1],
+                calibrate=False))
+            where = f"{contract.dimension}/{case.id}"
+            assert broken.valid, f"{where}: {broken.invalid_reason}"
+            assert {c.key for c in broken.checks} == {c.key for c in whole.checks}, where
+            assert len(broken.checks) == len(whole.checks), where
+            assert not [c.key for c in broken.checks
+                        if c.field.endswith("_llm") and c.correct], where
+
+
+def test_a_conversation_that_breaks_halfway_keeps_what_it_had_shown():
+    contract = contracts.discover()["sessions"]
+    session = next(s for s in contract.cases if s.id == "policy_then_tool_en")
+    right = contract.twins(session).right
+    slots = {slot: fx.Scripted(*right[slot], native=True) for slot in contract.slots}
+    slots["noumeno"] = fx.Scripted(right["noumeno"][0], "not json", "not json", "not json")
+    dim = asyncio.run(contract.run((session,), slots, build_stub()[1], calibrate=False))
+    whole, _ = _run_case(contract, session, right, native=True)
+    assert dim.valid and [case for case, _ in dim.errors] == [session.id]
+    assert {c.key for c in dim.checks} == {c.key for c in whole.checks}
+    first = [c for c in dim.checks if c.case_id.endswith(".t1")]
+    assert first and all(c.correct for c in first)
+    assert {c.actual for c in dim.checks if not c.correct} == {"not reached: StageParseError"}
 
 
 # ── the seam itself, with the example ────────────────────────────────────────

@@ -9,6 +9,7 @@ no SkillRegistry, no infra. Scoring targets cogno-anima's `IntentResult`,
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 import httpx
 from pydantic import ValidationError
@@ -44,7 +45,8 @@ from cogno_anima.types import (
 )
 
 
-def _note_error(dim: DimensionResult, case_id: str, exc: Exception) -> bool:
+def _note_error(dim: DimensionResult, case_id: str, exc: Exception,
+                planned: Iterable[tuple[str, str, object]] = ()) -> bool:
     """Denominator guard (plan 0.3). Classify a per-case exception:
 
     * **model fault** (``StageParseError``, pydantic ``ValidationError``): the model
@@ -59,6 +61,10 @@ def _note_error(dim: DimensionResult, case_id: str, exc: Exception) -> bool:
 
     What is recorded is the CLASS of the exception and none of its text: a parse error quotes
     the reply, a transport error what the provider answered, and a recorded run is published.
+
+    ``planned`` is every check the case owed, ``(case_id, field, expected)``. A suite that can
+    say it (the contract suites) gets each one it did not reach as a failed check under its own
+    name, instead of one ``case_error``: a case that broke is as long as one that ran.
     """
     kind = type(exc).__name__
     dim.errors.append((case_id, kind))
@@ -67,7 +73,11 @@ def _note_error(dim: DimensionResult, case_id: str, exc: Exception) -> bool:
         # checks wrong (accepted: the planned per-field set is not knowable
         # here); compare.py rebalances cross-run by voting FAIL on the case's
         # known keys.
-        dim.checks.append(CheckResult(case_id, "case_error", "no exception", kind, False))
+        written = {check.key for check in dim.checks}
+        owed = [CheckResult(case, name, str(expected), f"not reached: {kind}", False)
+                for case, name, expected in planned if (case, name) not in written]
+        dim.checks += owed or [
+            CheckResult(case_id, "case_error", "no exception", kind, False)]
         return False
     reason = "transport" if isinstance(
         exc, (httpx.HTTPError, SynapseError, ConnectionError, TimeoutError, OSError)

@@ -104,6 +104,13 @@ def _says_how_it_was_read(ctx: PipelineContext, result: ScopeCheckResult) -> boo
             and (not result.blocked or result.verdict_read == VERDICT_BOOLEAN))
 
 
+def _planned(case: ScopeCase) -> "list[tuple[str, str, object]]":
+    names = (("no_prompt_built_deterministic", "allowed_deterministic") if case.bypass else
+             ("pending_request_block_deterministic", "tool_table_block_deterministic",
+              *(("fails_open_and_says_so_deterministic", "scope_llm") if case.asks_the_model else ())))
+    return [(case.id, name, "a guard that ran") for name in names]
+
+
 async def run(cases, slots, embedder, *, calibrate):
     """`calibrate` records nothing here: a decision is right or wrong, and has no band."""
     dim = DimensionResult(name="scope_followup")
@@ -120,7 +127,7 @@ async def run(cases, slots, embedder, *, calibrate):
         try:
             result = await stage.check_input_scope(ctx, backend, scope_prompt=case.scope)
         except Exception as exc:  # noqa: BLE001 — classified by the shared denominator guard
-            if _note_error(dim, case.id, exc):
+            if _note_error(dim, case.id, exc, _planned(case)):
                 break
             continue
         blocks = [row["block"] for row in result.prompt_blocks]
