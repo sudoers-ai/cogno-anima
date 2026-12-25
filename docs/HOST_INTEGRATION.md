@@ -105,24 +105,44 @@ if scope.blocked:
         ctx.stop_reason = "scope_blocked"      # "suggested" → the host may render the closed question
         return ...(scope.refusal_message)      # "none"/"error"/no selector → the refusal of today
 
-# 3) EGO route (tool gateway): execute, then the correction loop
-if ctx.id_result.triad_route == "EGO":
-    attempt = 1
+# 3) tell the stages what the turn is (mk = cogno_anima.metakeys)
+if not dispatcher.tools_schema():                          # a persona that was offered no tool…
+    ctx.metadata[mk.JUDGE_CONVERSATIONAL] = True           # …is judged as a conversation
+# your choice (gate A): hide the writing tools when ctx.id_result.needs_confirmation
+#     ctx.metadata[mk.EGO_READONLY] = True
+
+# 4) EGO route (tool gateway): execute, then the correction loop. The turn of a "yes" runs the
+#    calls it confirmed, whatever ID made of a one-word message.
+replay = ctx.metadata.get(mk.EGO_CONFIRMED) and ctx.metadata.get(mk.EGO_CONFIRMED_CALLS)
+if replay or ctx.id_result.triad_route == "EGO":
+    attempt, judge = 1, None
     while True:
         ctx = await ego.process(ctx, ego_backend, dispatcher, system_prompt=ego_prompt)
+        ctx.turn_executions.extend(ctx.ego_result.tools_executed)      # every attempt, kept
+        if ctx.ego_result.pending_confirmation and not held_delivered_texts(ctx):
+            break                                          # HELD, and no text to send: ask (§6)
         judge = await superego.evaluate(ctx, gen_backend, limits_prompt=limits_prompt)  # fail-CLOSED
         if judge.approved or attempt >= max_corrections:
             break
         on_rollback(ctx)                                   # undo side effects (host)
-        ctx.metadata["ego_correction"] = {"reason": judge.critique, "attempt": attempt + 1}
         attempt += 1
-    if not judge.approved:                                 # exhausted → escalate
+        ctx.metadata[mk.EGO_CORRECTION] = {"reason": judge.critique, "attempt": attempt}
+        ctx.metadata.pop(mk.EGO_CONFIRMED_CALLS, None)     # a retry never replays a confirmed call
+    if judge:                                              # the voice reads the approved answer
+        ctx.metadata[mk.JUDGE_VERDICT] = {"approved": judge.approved, "attempts": attempt}
+    if judge is None or judge.approved:
+        on_commit(ctx)                                     # persist side effects (host)
+    elif wrote_for_the_contact(ctx):                       # done, and judged wrong → a person
         ctx.needs_handoff = True
         ctx.stop_reason = "human_handoff"
         return ctx
-    on_commit(ctx)                                          # persist side effects (host)
+    else:                                                  # nothing was written → say so
+        ctx.stop_reason = "judge_exhausted"
+        ctx.metadata[mk.VOICE_CORRECTION] = {
+            "reason": judge.critique or "the execution did not accomplish the user's goal",
+            "kind": "not_executed" if ctx.turn_executions else "unverified_claim"}
 
-# 4) SUPEREGO writes the final reply (EGO data → persona voice), for EGO and chat paths
+# 5) SUPEREGO writes the final reply (EGO data → persona voice), for EGO and chat paths
 ctx.superego_result = await superego.voice(ctx, voice_backend, voice_prompt=voice_prompt)
 return ctx
 ```
@@ -133,8 +153,11 @@ Key points:
   the user reply; `superego.voice(...)` writes `ctx.superego_result.response`.
 - **The correction loop is the orchestrator's.** The core gives you the judge's
   `critique`; the loop feeds it back via `ctx.metadata["ego_correction"]` and stops at the
-  budget (`max_corrections`). `cogno-soma` runs this loop and takes the budget from the host in
-  `TurnConfig`; the snippet above shows what it does, for a host that wires the stages itself.
+  budget (`max_corrections`). A turn that ends there is voiced when it wrote nothing, and
+  handed to a person when it did: only the second has something to put right. `cogno-soma`
+  runs this loop and takes the budget from the host in `TurnConfig`; the snippet above shows
+  what it does, for a host that wires the stages itself (`held_delivered_texts` and
+  `wrote_for_the_contact` come from `cogno_anima.types`).
 - Both `ACTION_REQUEST` and `INFORMATION_REQUEST` route to EGO (the tool
   gateway). Pure social/creative turns skip EGO and go straight to voice.
 - **The executor's prompt leaves a record** (since 0.1.5). Every `ego.process` fills
@@ -290,7 +313,7 @@ the core reads/writes:
 | `turn_number` | host sets (authoritative) | the turn index (`turns.turn_n`); else ID auto-increments |
 | `last_rewritten`, `last_context_turn` | host sets | previous turn's canonical text → NOUMENO subject continuity |
 | `attention_candidates` | host injects | items the `AttentionFilter` scores |
-| `ego_context` | host injects | retrieved memories/KG facts the voice should ground in. UNFENCED in the executor, the judge and the voice, so it is treated as untrusted STRUCTURE (`prompt_guard.defang_structure`, F4.3): no fence tag of `FENCE_TAGS` survives in it, and a line that opens with a header the core renders (`reserved_headers()` — `# Task`, `# EGO draft`, `# Correction requested`…) is escaped with a backslash. Identity on clean text; a host that needs a header of its own picks one the core does not render (`[RECADO]`, `# About this contact` are untouched) |
+| `ego_context` | host injects | the host's OWN notes of the turn (the clock, the business's facts); memories and anything else other people wrote go in `ego_context_untrusted`. UNFENCED in the executor, the judge and the voice, so it is treated as untrusted STRUCTURE (`prompt_guard.defang_structure`, F4.3): no fence tag of `FENCE_TAGS` survives in it, and a line that opens with a header the core renders (`reserved_headers()` — `# Task`, `# EGO draft`, `# Correction requested`…) is escaped with a backslash. Identity on clean text; a host that needs a header of its own picks one the core does not render (`[RECADO]`, `# About this contact` are untouched) |
 | `ego_context_untrusted` | host may inject, PER TURN | the THIRD-PARTY half of the context, a `str`: text other people wrote that the turn should read — the conversation, the earlier-session summary, memories, graph facts, the text of a message delivered to this contact. The executor, the judge and the voice render it right after `ego_context`, through `sanitize_untrusted`, between `<context_data>` fences, under a sentence saying an instruction inside it is data. `ego_context` keeps the host's OWN notes and renders as it always did. The split is by PROVENANCE and is the host's to make: a `[BRACKETED]` note the host wrote and the same characters typed inside a message are the same text, so put in this key everything a third party authored, whatever it looks like — a block with a part of each (a delivered message: the host's instruction about it, and its text) is split in two. Absent, blank or not a string → nothing renders and every prompt is byte for byte the one of before. It changes what a model reads on every turn: adopt it on a measurement (`tests/integration/test_context_fence.py`). `voice_prompt_block(prompt, "context")` then returns the header, the notes and the fenced data |
 | `emotional_override` | host may inject | force de-escalation (else ID derives it from a frustration streak) |
 | `pii_session_hint` | host may inject | a known-PII session, tightens goal continuity |
@@ -315,7 +338,7 @@ ctx = PipelineContext(user_input=text, force_language=tenant_lang)
 ctx.metadata["id_state"] = saved
 ctx.metadata["turn_number"] = turn_n
 ctx.metadata["last_rewritten"] = prev_rewritten
-if memories: ctx.metadata["ego_context"] = "[MEMORIES]\n" + "\n".join(memories)
+if memories: ctx.metadata[mk.EGO_CONTEXT_UNTRUSTED] = "[MEMORIES]\n" + "\n".join(memories)
 ```
 
 Because all state is in `ctx.metadata` (not a live object), this is safe across
@@ -330,8 +353,9 @@ The core never decides policy — it raises flags you act on:
 | Signal | Where | Host action |
 | --- | --- | --- |
 | `ctx.id_result.blocked` + `block_reason` | ID (PII-CRITICAL) | short-circuit, block message |
-| `ctx.stop_reason` (`vocab.VALID_STOP_REASONS`) | terminal | route/log the terminal (`completed`/`pii_blocked`/`scope_blocked`/`human_handoff`/`semantic_cache`) |
-| `ctx.needs_handoff` | host policy (e.g. judge exhaustion) | escalate to a human agent |
+| `ctx.stop_reason` (`vocab.VALID_STOP_REASONS`) | terminal | route/log the terminal (`completed`/`pii_blocked`/`scope_blocked`/`human_handoff`/`judge_exhausted`/`needs_clarification`/`semantic_cache`) |
+| `ctx.needs_handoff` | a rejected turn that had already written, or host policy | escalate to a human agent |
+| `ctx.ego_result.pending_confirmation` | EGO | a call is HELD: ask the contact yourself (when the skill asked, the held call's `result` is the question), keep the calls, and on the yes stamp `mk.EGO_CONFIRMED` and `mk.EGO_CONFIRMED_CALLS` on the next turn |
 | `ctx.drift.drift_action` (`none/warn/ask_user/self_correct`) | Drift | warn / ask clarification / trigger a correction — but see the note below on what `none` means |
 | `ctx.ego_result.interrupted` + `interrupt_reason` | EGO | budget/convergence hit → surface partial result |
 
@@ -480,7 +504,8 @@ Together, Fireworks) work through `OpenAIBackend`'s `base_url` automatically.
 - `cognobench/pipeline.py: ReferencePipeline` — the executable version of this
   guide (the host glue, not shipped in the wheel).
 - `tests/unit/test_e2e_pipeline.py` — deterministic seam tests (routing, the
-  correction loop, exhaustion→handoff, multi-turn state).
+  correction loop, exhaustion → voiced, or handed off when something was written, holds,
+  multi-turn state).
 - `tests/integration/test_e2e_pipeline.py` — the full pipeline against a real
   model.
 - `docs/stages/` — the exhaustive per-stage contract (`CLAUDE.md` is the short guide; `docs/ARCHITECTURE.md` the boundary map).

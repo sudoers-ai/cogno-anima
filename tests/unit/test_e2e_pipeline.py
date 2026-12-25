@@ -14,6 +14,8 @@ import pytest
 
 from tests.conftest import StubEmbedder
 from cognobench.pipeline import ReferencePipeline
+from cogno_anima import metakeys as mk
+from cogno_anima.stages.superego import JUDGE_CONVERSATIONAL_BRANCH, SuperegoStage
 from cogno_anima.types import PipelineContext, ToolResult
 
 PROMPTS_DIR = Path(__file__).parent.parent.parent / "cogno_anima" / "prompt_templates"
@@ -29,8 +31,10 @@ class SequenceBackend:
         self.model = model
         self.ti = ti
         self.to = to
+        self.prompts = []
 
     async def generate(self, system, prompt):
+        self.prompts.append(f"{system}\n{prompt}")
         resp = self.responses.pop(0) if self.responses else ""
         return resp, self.ti, self.to
 
@@ -165,11 +169,11 @@ async def test_e2e_correction_loop():
     assert any(m.stage == "ego" for m in ctx.retry_metrics)
 
 
-# ── 3b. correction loop EXHAUSTED: judge keeps rejecting → human handoff ──
+# ── 3b. correction loop EXHAUSTED after a WRITE → human handoff ──
 
 @pytest.mark.asyncio
 async def test_e2e_correction_loop_exhausted_handoff():
-    # Judge rejects on every attempt; after max_corrections the host policy in
+    # Judge rejects on every attempt, and the turn had already written: the policy in
     # ReferencePipeline flags needs_handoff/stop_reason="human_handoff" and skips
     # voice (the core only SIGNALS — the host owns the handoff decision).
     backend = SequenceBackend([
@@ -183,7 +187,7 @@ async def test_e2e_correction_loop_exhausted_handoff():
         '{"approved": false, "critique": "still income, not expense"}',           # reject 2 → exhausted
         # no voice response — handoff returns before voice
     ])
-    disp = Dispatcher(["record_income", "record_expense"])
+    disp = Dispatcher(["record_income", "record_expense"], side_effects={"record_income": True})
     ctx = await _pipe().run_turn(
         PipelineContext(user_input="registra despesa de 50"),
         gen_backend=backend, ego_backend=backend,
@@ -266,3 +270,180 @@ async def test_e2e_multi_turn_threads_state():
     ctx2.metadata["turn_number"] = 2
     ctx2 = await pipe.run_turn(ctx2, gen_backend=b2, ego_backend=b2, dispatcher=disp, **KW)
     assert ctx2.id_result.turn_number == 2
+
+
+# ── 7. what the wiring owes the stages ("ref-2") ─────────────────────────────
+
+class HoldingDispatcher(Dispatcher):
+    """Declares its tools: the ones in ``held`` write, and are held until the contact's yes."""
+
+    def __init__(self, schema_names, held):
+        super().__init__(schema_names, side_effects={name: True for name in held})
+        self._held = held
+
+    def is_mutating(self, name):
+        return name in self._held
+
+    def requires_confirmation(self, name):
+        return name in self._held
+
+
+async def _turn(ctx, disp, *, perception, ego=(), judge=(), voice=("Resposta.",), **options):
+    """One turn with a backend per slot, so a test can say which stage was asked and what it
+    read. ``unasked`` is what a slot was scripted to say and nobody asked for."""
+    slots = {name: SequenceBackend(replies) for name, replies in
+             {"gen": perception, "ego": ego, "judge": judge, "voice": voice}.items()}
+    ctx = await _pipe().run_turn(
+        ctx, gen_backend=slots["gen"], ego_backend=slots["ego"], judge_backend=slots["judge"],
+        voice_backend=slots["voice"], dispatcher=disp, **{**KW, **options})
+    unasked = {name: be.responses for name, be in slots.items() if be.responses}
+    assert not unasked, f"scripted and never asked: {unasked}"
+    return ctx, slots
+
+
+ACTION = [_noumeno_json("record an expense of 50 for lunch"), _ner_json()]
+APPROVED = '{"approved": true, "critique": ""}'
+REJECTED = '{"approved": false, "critique": "no expense was recorded"}'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ego,kind", [
+    ([_tool_tag("get_summary", {}), "Here is the summary."] * 2, "not_executed"),
+    (["The expense is recorded."] * 2, "unverified_claim"),
+], ids=["a_read_ran", "nothing_was_tried"])
+async def test_exhaustion_without_a_write_is_voiced(ego, kind):
+    """Nothing was written, so a person has nothing to put right: the contact gets a reply that
+    says what was not done, instead of silence and an escalation."""
+    ctx, slots = await _turn(PipelineContext(user_input="registra 50 do almoço"),
+                             Dispatcher(["record_expense", "get_summary"]),
+                             perception=ACTION, ego=ego, judge=[REJECTED] * 2)
+    assert (ctx.stop_reason, ctx.needs_handoff) == ("judge_exhausted", False)
+    assert ctx.superego_result.response == "Resposta."
+    assert ctx.metadata[mk.VOICE_CORRECTION] == {"reason": "no expense was recorded", "kind": kind}
+    assert ctx.metadata[mk.JUDGE_VERDICT] == {"approved": False, "attempts": 2}
+    assert "no expense was recorded" in slots["voice"].prompts[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sent", [True, False], ids=["a_message", "not_a_message"])
+async def test_a_hold_is_judged_only_when_its_text_will_be_sent(sent):
+    """The same held call, twice. When its text goes to somebody on a yes, the judge reads that
+    text before anyone is asked; otherwise nothing ran and there is nothing to judge."""
+    ctx = PipelineContext(user_input="avisa o Tadeu que a aula mudou")
+    if sent:
+        ctx.metadata[mk.HELD_DELIVERED_TEXT] = {"send_message": "text"}
+    disp = HoldingDispatcher(["send_message"], held={"send_message"})
+    ctx, slots = await _turn(
+        ctx, disp, perception=ACTION, judge=[APPROVED] if sent else [],
+        ego=[_tool_tag("send_message", {"to": "Tadeu", "text": "Oi, Tadeu! A aula mudou."})])
+    assert [c.tool for c in ctx.ego_result.pending_confirmation] == ["send_message"]
+    assert disp.executed == []
+    assert ctx.superego_result.response == "Resposta."
+    assert len(slots["judge"].prompts) == sent
+    if sent:
+        assert "Oi, Tadeu! A aula mudou." in slots["judge"].prompts[0]
+    # An approval nobody was asked for is not recorded as one.
+    assert (mk.JUDGE_VERDICT in ctx.metadata) == sent
+
+
+def _yes(call):
+    """The turn of the contact's yes, as the host opens it: the message perception reads as
+    small talk, and the held call it confirms."""
+    ctx = PipelineContext(user_input="sim, obrigado")
+    ctx.metadata[mk.EGO_CONFIRMED] = [call["tool"]]
+    ctx.metadata[mk.EGO_CONFIRMED_CALLS] = [call]
+    return ctx
+
+
+SMALL_TALK = [_noumeno_json("yes, thank you"), _ner_json("SOCIAL", goal="", tags=[])]
+CANCEL = {"tool": "cancel_class", "arguments": {"id": "appt-7c1f"}}
+
+
+@pytest.mark.asyncio
+async def test_a_confirmed_hold_executes_whatever_the_route():
+    disp = HoldingDispatcher(["cancel_class"], held={"cancel_class"})
+    ctx, _ = await _turn(_yes(CANCEL), disp, perception=SMALL_TALK, ego=["Cancelled."],
+                         judge=[APPROVED])
+    assert ctx.id_result.triad_route == "SUPEREGO"      # a "yes, thank you" is small talk…
+    assert disp.executed == [("cancel_class", {"id": "appt-7c1f"})]     # …and it was the yes
+
+    # The twin: the same words with nothing held stay small talk.
+    disp = HoldingDispatcher(["cancel_class"], held={"cancel_class"})
+    ctx, _ = await _turn(PipelineContext(user_input="sim, obrigado"), disp, perception=SMALL_TALK)
+    assert ctx.ego_result is None and disp.executed == []
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_replay_decides_again():
+    """The confirmed call ran on the first attempt. Replaying it on the second would do the
+    same thing twice, so a retry decides from what the judge said."""
+    disp = HoldingDispatcher(["cancel_class", "list_classes"], held={"cancel_class"})
+    rolled_back = []
+    ctx, _ = await _turn(
+        _yes(CANCEL), disp, perception=SMALL_TALK,
+        ego=["Cancelled.", _tool_tag("list_classes", {}), "It is cancelled."],
+        judge=[REJECTED, APPROVED], on_rollback=rolled_back.append)
+    assert [name for name, _ in disp.executed] == ["cancel_class", "list_classes"]
+    assert mk.EGO_CONFIRMED_CALLS not in ctx.metadata
+    assert len(rolled_back) == 1
+    assert ctx.metadata[mk.JUDGE_VERDICT] == {"approved": True, "attempts": 2}
+    # The surviving attempt only read; the turn's own record still knows about the write.
+    assert [t.tool for t in ctx.ego_result.tools_executed] == ["list_classes"]
+    assert [t.tool for t in ctx.turn_executions] == ["cancel_class", "list_classes"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tools,forced,branch", [
+    ([], None, True),                        # offered nothing: a conversation
+    (["record_expense"], None, False),       # offered a tool and called none: an execution
+    (["record_expense"], True, True),        # …unless the caller says otherwise
+    ([], False, False),
+])
+async def test_a_persona_without_tools_is_judged_as_a_conversation(tools, forced, branch):
+    ctx, slots = await _turn(PipelineContext(user_input="quanto custa a aula?"),
+                             Dispatcher(tools), perception=ACTION, ego=["It costs 50."],
+                             judge=[APPROVED], conversational=forced)
+    assert (ctx.metadata.get(mk.JUDGE_CONVERSATIONAL) is True) == branch
+    assert (SuperegoStage._judge_branch(ctx) == JUDGE_CONVERSATIONAL_BRANCH) == branch
+    assert len(slots["judge"].prompts) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asked", [False, True])
+async def test_the_tentative_mask_is_off_unless_asked(asked, monkeypatch):
+    """The library leaves gate A to the host, and the mask hides the tool from a contact who
+    said "could you cancel it?" — so the pipeline does it only when its caller asks."""
+    pipe = _pipe()
+    process = pipe._id.process
+
+    async def tentative(ctx, embedder):
+        ctx = await process(ctx, embedder)
+        ctx.id_result.needs_confirmation = True
+        return ctx
+
+    monkeypatch.setattr(pipe._id, "process", tentative)
+    gen, ego = SequenceBackend(ACTION), SequenceBackend(["Shall I?"])
+    options = {"readonly_on_tentative": True} if asked else {}
+    ctx = await pipe.run_turn(
+        PipelineContext(user_input="será que dava pra registrar 50?"), gen_backend=gen,
+        ego_backend=ego, judge_backend=SequenceBackend([APPROVED]),
+        voice_backend=SequenceBackend(["Posso registrar?"]),
+        dispatcher=HoldingDispatcher(["record_expense", "get_summary"], held={"record_expense"}),
+        **KW, **options)
+    assert ctx.ego_result.tools_offered == (
+        ["get_summary"] if asked else ["get_summary", "record_expense"])
+    assert (ctx.metadata.get(mk.EGO_READONLY) is True) == asked
+
+
+@pytest.mark.asyncio
+async def test_the_approved_answer_reaches_the_voice():
+    """The judge approved a sentence the executor wrote, and the voice only reads it under the
+    judge's stamp. Without it the voice wrote from the tool data alone, on every such turn."""
+    answer = "The lunch of 50 is recorded, and 3 other expenses are open."
+    ctx, slots = await _turn(
+        PipelineContext(user_input="registra 50 do almoço"),
+        Dispatcher(["record_expense"], side_effects={"record_expense": True}),
+        perception=ACTION, ego=[_tool_tag("record_expense", {"amount": 50}), answer],
+        judge=[APPROVED])
+    assert ctx.metadata[mk.JUDGE_VERDICT] == {"approved": True, "attempts": 1}
+    assert answer in slots["voice"].prompts[0]

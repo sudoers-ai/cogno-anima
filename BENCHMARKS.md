@@ -41,12 +41,15 @@ the cells marked **stale** are on a suite that no longer exists:
 | SUPEREGO ³ | 2026-07-12 | 29 cases, 58 checks | `superego-v1`: the same case data |
 | SUPEREGO ⁴ | 2026-06-22 (`qwen3.5:8b`, `phi3:mini`: 2026-07-10) | 21 cases, 42 checks | `superego-v1`: 29 cases, 58 checks — **stale** |
 | ID | 2026-06-15 (`qwen3.5:4b`: 2026-06-18, `qwen3.5:8b`: 2026-07-10) | 14 cases, 104 checks | `id-v1`: the same case data |
-| Conversations | 2026-06-16 to 2026-06-18 | 13 sessions, 137–151 checks | `conversations-v2`: 20 sessions, 394 checks — **stale** |
+| Conversations | 2026-06-16 to 2026-06-18 | 13 sessions, 137–151 checks | `conversations-v2`: 20 sessions, 394 checks — **stale**, and on wiring `ref-1` ⁷ |
 | BOOKKEEPER | 2026-07-10 | 16 cases, no suite version | the same file (`python3 -m cognobench.bookkeeper_cases <model>`) |
 
 The newest recorded runs of `qwen3:8b` on today's case data for these columns
 (2026-08-08, n=2, identical): EGO 118/121 · SUPEREGO 58/58 · ID 103/104 ·
-Conversations 384/394.
+Conversations 384/394 (wiring `ref-1` ⁷).
+
+⁷ Every `conversations` number on this page is on wiring `ref-1`; a run of today is on
+`ref-2`, and the two do not compare. See *Two wirings of `conversations`*, below.
 
 | Model (local, free) | EGO — tool selection | SUPEREGO — scope·judge·voice | ID — routing & goal continuity | Conversations — multi-turn e2e | BOOKKEEPER — financial tools |
 |---|---|---|---|---|---|
@@ -184,6 +187,26 @@ python3 -m cognobench.compare cognobench/results --gate ner               # can 
 `dispersion  n=1 run — NO interval` line in place of an interval it does not
 have. `compare.py` is the instrument for "is A better than B" — never the gap
 between two headline percentages.
+
+**Two wirings of `conversations`.** The suite hash covers the cases, and says nothing about
+what the reference pipeline does between the stages. That changed, so a number of this
+dimension also carries its wiring (`config.wiring` in the run; a run without it is `ref-1`),
+and `compare.py` never joins two. What `ref-2` does and `ref-1` did not:
+
+- the voice reads the answer the judge approved;
+- a turn the judge never approved is voiced when it wrote nothing, and handed to a person when
+  it did (every one of them used to end with no reply);
+- recalled memories reach the stages fenced, as other people's words;
+- a held call is judged only when its text will be sent to somebody, and the contact's yes runs
+  the calls it confirmed whatever the route;
+- a persona that was offered no tool is judged as a conversation.
+
+The cases and their pins are the same, and the other seven dimensions send the same prompts,
+byte for byte. In `conversations`, over scripted replies: with a judge that approves everything
+the prompts that move are 91 of the voice, plus 6 of the executor and 3 of the judge in the
+three turns that carry memories; with a judge that rejects everything, 91 turns that ended with
+no reply now have one, and 4 grounding checks turn green because of it. How much a real model's
+score moves has not been measured, and it can go either way. No recorded result was rewritten.
 
 **What the tools refuse.** A table cell is written by `cognobench/cite.py`, which raises
 under n=3, on mixed denominators, and with no suite or no date. `compare.py` refuses a run

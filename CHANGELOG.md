@@ -84,6 +84,10 @@
   NER slot table are labelled as what they are — single runs, dated, on the suite of their day,
   with the stale columns named. The page used to promise a median of three runs for every number.
   No number moved and no model was run.
+- **`docs/HOST_INTEGRATION.md` shows the loop as the stages expect it**: the approval stamped before
+  the voice, a hold and the turn of its yes, an exhausted turn voiced or handed off, and recalled
+  memories in `ego_context_untrusted`. The signals table lists the seven stop reasons and says what to
+  do with `pending_confirmation`.
 
 ### Benchmark (`cognobench/`, not in the wheel)
 
@@ -110,6 +114,18 @@
 - **`--budget-tokens-in N` is a ceiling on the input tokens of a run, and fails closed.** A run
   estimated above it, or that cannot be estimated, does not start (exit 3). One that reaches it
   stops, with its dimension INVALID (exit 1). `--stub` prints the estimate per dimension.
+- **The reference pipeline does what the library documents (wiring `ref-2`), so `conversations`
+  numbers from before do not compare.** The voice reads the answer the judge approved; an exhausted
+  turn is voiced when it wrote nothing and handed off when it did; memories are fenced; a held call
+  is judged only when its text will be sent; the contact's yes runs the calls it confirmed; a persona
+  offered no tool is judged as a conversation. The wiring is stamped in every run and `compare.py`
+  never joins two. The cases and their pins did not move, and the other seven dimensions send the same
+  prompts byte for byte. `BENCHMARKS.md` lists every prompt that moves in `conversations`; no recorded
+  result was rewritten, and no model was run.
+- **A case that declares its language is run in it.** Five cases of `noumeno` and `ner` in Spanish or
+  English were marked "pt-BR propagated". No prompt and no score moved.
+- **A key the library adds to `cogno_anima.metakeys` turns a bench test red** until it is carried by a
+  turn or named with a reason in `cognobench/pipeline.py`.
 
 ### Fixed
 

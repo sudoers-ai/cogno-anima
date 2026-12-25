@@ -34,6 +34,8 @@ from cognobench.harness import PROMPTS_DIR, SLANGS
 from cognobench.pipeline import ReferencePipeline
 
 from cogno_synapse import LLMBackend, Embedder
+from cogno_anima import metakeys as mk
+from cogno_anima.security.visible_text import visible_text
 from cogno_anima.stages.ego import EgoStage
 from cogno_anima.stages.superego import SuperegoStage
 from cogno_anima.types import (
@@ -150,6 +152,18 @@ def _language_check(field_name: str, actual: str, case_expect: str, forced: str 
     return None
 
 
+def _case_language(expected: str, run_language: str | None) -> str | None:
+    """The language a case is run in: its own when it declares one, else the run's.
+
+    The run forces ONE language on every case (pt-BR by default), so a Spanish or English
+    sentence was marked "pt-BR propagated": a green about a language nobody spoke. A case that
+    declares the run's language keeps the run's spelling of it (`pt-BR`, not `pt`)."""
+    if (run_language is None or not expected
+            or _lang_prefix(expected) == _lang_prefix(run_language)):
+        return run_language
+    return expected
+
+
 # ──────────────────────────────────────────────────────────────────────────
 #  NOUMENO
 # ──────────────────────────────────────────────────────────────────────────
@@ -161,7 +175,8 @@ async def run_noumeno(
     for case in cases:
         try:
             metadata = {"conversation_history": case.conversation} if case.conversation else None
-            ctx = await pipe.run(case.input, force_language=language,
+            forced = _case_language(case.expect_language, language)
+            ctx = await pipe.run(case.input, force_language=forced,
                                  stop_after="noumeno", metadata=metadata)
             n = ctx.noumeno
             _tally_repairs(dim, n)
@@ -172,7 +187,7 @@ async def run_noumeno(
             checks.append(("drift_tag_valid", "valid", n.drift_tag,
                            n.drift_tag in VALID_DRIFT_TAGS))
 
-            lang_check = _language_check("language", n.language, case.expect_language, language)
+            lang_check = _language_check("language", n.language, case.expect_language, forced)
             if lang_check:
                 checks.append(lang_check)
             if case.expect_changed is not None:
@@ -203,7 +218,8 @@ async def run_ner(
     dim = DimensionResult(name="ner")
     for case in cases:
         try:
-            ctx = await pipe.run(case.input, force_language=language, stop_after="ner")
+            forced = _case_language(case.expect_language, language)
+            ctx = await pipe.run(case.input, force_language=forced, stop_after="ner")
             intent = ctx.intent
             if intent is None:
                 dim.errors.append((case.id, "intent is None"))
@@ -221,7 +237,7 @@ async def run_ner(
             if case.expect_temporal:
                 a = (intent.temporal_class or "").upper()
                 checks.append(("temporal", case.expect_temporal, a, a == case.expect_temporal.upper()))
-            lang_check = _language_check("langue", intent.langue or "", case.expect_language, language)
+            lang_check = _language_check("langue", intent.langue or "", case.expect_language, forced)
             if lang_check:
                 checks.append(lang_check)
             if case.expect_pii_risk:
@@ -633,7 +649,8 @@ async def run_conversations(
             case_lang = (language if case.force_language == INHERIT_LANGUAGE
                          else case.force_language)
             for idx, turn in enumerate(case.turns, start=1):
-                ctx = PipelineContext(user_input=turn.user, force_language=case_lang)
+                ctx = PipelineContext(user_input=visible_text(turn.user),
+                                      force_language=case_lang)
                 ctx.metadata.update(carry)
                 ctx.metadata["turn_number"] = idx
                 ctx.metadata["active_persona_id"] = case.persona
@@ -641,7 +658,10 @@ async def run_conversations(
                 if history:
                     ctx.metadata["last_rewritten"] = history[-1]
                 if turn.memories:
-                    ctx.metadata["ego_context"] = "[MEMORIES]\n" + "\n".join(turn.memories)
+                    # Recalled memories are other people's words: they go in the context
+                    # the stages fence, never in the one they trust.
+                    ctx.metadata[mk.EGO_CONTEXT_UNTRUSTED] = visible_text(
+                        "[MEMORIES]\n" + "\n".join(turn.memories))
 
                 disp = ConvDispatcher()
                 slot = slots or {}
@@ -695,11 +715,15 @@ async def run_conversations(
                     dim.checks.append(CheckResult(tag, "grounded(soft)", turn.expect_response_contains,
                                                   resp[:60], True if calibrate else ok))
                 if turn.expect_no_handoff:
-                    # The spurious-handoff class at the e2e layer: a valid,
-                    # answerable turn must not end in escalation.
+                    # The spurious-handoff class at the e2e layer: a valid, answerable
+                    # turn must not end in escalation, nor in a reply that explains why
+                    # it has no answer (what an exhausted judge gives when nothing was
+                    # written). Reading only `needs_handoff` would turn every such
+                    # rejection green.
+                    gave_up = ctx.needs_handoff or ctx.stop_reason == "judge_exhausted"
                     dim.checks.append(CheckResult(tag, "no_handoff(soft)", "False",
-                                                  str(ctx.needs_handoff),
-                                                  True if calibrate else not ctx.needs_handoff))
+                                                  str(gave_up),
+                                                  True if calibrate else not gave_up))
 
                 # ── thread state forward ──
                 carry = {"id_state": ctx.metadata.get("id_state", {})}
