@@ -81,7 +81,7 @@ import logging
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
 from typing import Any, Callable, Iterable, Optional
 
 from cogno_anima.tools.binding import bind_delegated
@@ -150,8 +150,12 @@ class ClockReaders:
     mentions: "Callable[[str, date], Iterable[date]]"
     #: ``written(clause)``: the dates written in digits, as ``(day, month, year or None)``.
     written: "Callable[[str], Iterable[_Date]]"
-    #: ``when(text)``: a date and an hour in ONE argument, or ``None`` when it is not one.
+    #: ``when(text)``: a date and an hour in ONE argument, or ``None`` when it is not one. One with no
+    #: time zone is taken as the clock of the person's own.
     when: "Callable[[str], Optional[datetime]]"
+    #: The person's own time zone, for a call whose value carries one: "2027-03-05T19:00:00Z" is 16:00
+    #: for somebody three hours behind. Without it such a value is one nobody can read.
+    zone: Optional[tzinfo] = None
 
 
 @dataclass(frozen=True)
@@ -958,12 +962,27 @@ def _carried(raw: Any, *, loose: bool) -> str:
     return "" if raw is None else str(raw).strip()
 
 
+#: The time zone at the end of a value: "16:00Z", "16:00 UTC", "2027-03-05T16:00-03:00".
+_WRITES_A_ZONE_RE = re.compile(r"\d:\d{2}(?::\d{2}(?:[.,]\d+)?)? ?(?:z|utc|gmt|[+\-−]\d{1,2}(?::?\d{2})?)$", re.IGNORECASE)
+
+
+def _moment_of(text: str, readers: ClockReaders) -> Optional[datetime]:
+    """The date and hour of an argument by the clock of the person's zone, or ``None``: it is not one, or
+    it carries a time zone and nobody can tell which hour that is for the person."""
+    moment = readers.when(text)
+    if moment is None:
+        return None
+    if moment.utcoffset() is None:
+        return None if _WRITES_A_ZONE_RE.search(text) else moment
+    return moment.astimezone(readers.zone) if readers.zone is not None else None
+
+
 def _call_time(text: str, readers: ClockReaders) -> Optional[_Time]:
     m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?(?::\d{2})?", text)
     if m:
         hour, minute = int(m.group(1)), int(m.group(2) or 0)
         return (hour, minute) if hour <= 23 and minute <= 59 else None
-    moment = readers.when(text)
+    moment = _moment_of(text, readers)
     return (moment.hour, moment.minute) if moment is not None else None
 
 
@@ -971,7 +990,7 @@ def _call_date(text: str, readers: ClockReaders) -> Optional[date]:
     try:
         return date.fromisoformat(text)
     except ValueError:
-        moment = readers.when(text)
+        moment = _moment_of(text, readers)
         return moment.date() if moment is not None else None
 
 

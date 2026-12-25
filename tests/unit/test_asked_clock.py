@@ -16,7 +16,7 @@ import inspect
 import logging
 import re
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
 
@@ -965,6 +965,60 @@ def test_a_value_nobody_can_read_is_nothing_when_the_message_asks_for_none():
 def test_a_part_that_differs_is_said_even_when_the_other_cannot_be_read(arguments, loose):
     found = _differs(RENT, arguments, "agenda dia 18/3 às 16", pass_unchecked=loose)
     assert found is not None and found.part in ("hour", "date")
+
+
+# ── the time zone of the call ───────────────────────────────────────────────────────────────
+
+def _aware(text: str) -> "datetime | None":
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+#: Three hours behind.
+HERE = timezone(timedelta(hours=-3))
+
+
+@pytest.mark.parametrize("when,agrees", [
+    ("2027-03-18T16:00", True), ("2027-03-18 16:00", True), ("2027-03-18T16:00-03:00", True), ("2027-03-18T19:00Z", True),
+    ("2027-03-18T19:00:00+00:00", True), ("2027-03-19T04:00+09:00", True),
+    ("2027-03-18T16:00Z", False), ("2027-03-18T16:00+02:00", False), ("2027-03-18T14:00", False),
+])
+def test_the_hour_of_a_call_is_the_one_on_the_persons_clock(when, agrees):
+    readers = ClockReaders(mentions=_mentions, written=_written, when=_aware, zone=HERE)
+    found = _differs(SEND, {"when": when}, "agenda dia 18/3 às 16", readers=readers)
+    assert (found is None) is agrees
+    source = _Source()
+    assert _run(_gate(source, "agenda dia 18/3 às 16", readers=readers), SEND, {"when": when}).ok is agrees
+    assert bool(source.calls) is agrees
+
+
+def test_the_day_of_a_call_is_the_one_on_the_persons_clock():
+    readers = ClockReaders(mentions=_mentions, written=_written, when=_aware, zone=HERE)
+    late = {"when": "2027-03-19T01:30Z"}      # 22:30 of the day before
+    assert _differs(SEND, late, "agenda dia 18/3 às 22:30", readers=readers) is None
+    assert _differs(SEND, late, "agenda dia 19/3 às 22:30", readers=readers).part == "date"
+    assert day_is_grounded(late["when"], "agenda amanhã", ["2027-03-18"], readers=readers)
+    assert not day_is_grounded(late["when"], "agenda amanhã", ["2027-03-19"], readers=readers)
+
+
+@pytest.mark.parametrize("when", ["2027-03-18T16:00-03:00", "2027-03-18T16:00Z", "2027-03-18T16:00+00:00"])
+def test_a_time_zone_nobody_can_turn_into_the_persons_is_not_compared(when):
+    ignores_it = ClockReaders(mentions=_mentions, written=_written, zone=HERE,
+                              when=lambda text: datetime.strptime(text[:16], "%Y-%m-%dT%H:%M"))
+    for readers in (ClockReaders(mentions=_mentions, written=_written, when=_aware), ignores_it):
+        for text in ("agenda dia 18/3 às 16", "agenda às 16"):
+            with pytest.raises(ClockUnreadable):
+                _differs(SEND, {"when": when}, text, readers=readers)
+            assert _run(_gate(_Source(), text, readers=readers), SEND, {"when": when}).error == CLOCK_NOT_COMPARED
+        assert not day_is_grounded(when, "agenda amanhã", ["2027-03-18"], readers=readers)
+
+
+def test_an_hour_with_a_time_zone_and_no_day_is_not_compared():
+    for at in ("16:00Z", "16:00-03:00", "16:00 UTC", "16:00:00+00:00"):
+        with pytest.raises(ClockUnreadable):
+            _differs("open_gate", _call(at=at), "marca às 16")
 
 
 def test_zero_is_a_value_and_only_the_loose_reading_takes_it_for_none():
