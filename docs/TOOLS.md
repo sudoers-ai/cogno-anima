@@ -75,7 +75,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
 - **`AskedClockDispatcher` + `divergence`/`held_proposal`** (`tools/asked_clock.py`) — a declared
   write runs with the ONE hour and the ONE date the person asked for, or it does not run. The
   message is read clause by clause, and only a booking ask that names a single point counts; none,
-  two, a bound, a range or a refused value compare nothing. An hour written with minutes is read
+  two, a bound, a range or a refused value compare nothing. An hour that is denied is not the one
+  asked for: `às 15 não, só às 16` asks for 16:00, and `às 15 não` for none. An hour written with minutes is read
   whole (`15h30`, `15:30h`, `15h30min`, `às 15.30`, `3:30 p.m.`, `3:30 da tarde`) or not at all, never as the hour
   without them. Minutes in words or apart are read too (`15h e meia`, `às 15 30`, `quinze pras 4`,
   `a las 4 menos cuarto`, `half past 3`). An hour that contradicts the word beside it or has two

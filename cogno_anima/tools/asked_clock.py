@@ -19,10 +19,11 @@ asks for and compares them with the arguments of a write the host declared.
 **What counts as the value asked for.** The message is read clause by clause, and only a clause
 that is a BOOKING ASK counts: one with a scheduling verb ("marca", "agenda", "pode ser"), or one
 that opens with a time or a date. An hour in another clause is about something else: the old time
-of a rescheduling, a meeting, a due date. A clause that refuses its value ("às 15 não dá") does
-not count, and neither does a value that is not a point: a bound, an approximation, an
-alternative, a range, several days, a quantity ("remarca as 2 consultas"). What is left must be
-exactly ONE hour, or ONE date; none or two, and there is nothing to compare.
+of a rescheduling, a meeting, a due date. A clause that refuses its value ("às 15 não dá", "às 15
+não", "não marca às 15") does not count, and what follows it can say the hour instead ("só às 16").
+Neither does a value that is not a point: a bound, an approximation, an alternative, a range,
+several days, a quantity ("remarca as 2 consultas"). What is left must be exactly ONE hour, or ONE
+date; none or two, and there is nothing to compare.
 
 * The comparison is by hour AND minute. An hour of 1 to 12 with no word for its half of the day has
   both readings ("às 3" agrees with ``03:00`` and ``15:00``, "3:30" with ``03:30`` and ``15:30``).
@@ -181,8 +182,27 @@ _LED_RE = re.compile(
     rf"(?:{_AT} \d|\d{{1,2}} ?[:h] ?\d{{2}}(?!\d)|\d{{1,2}} ?(?:h|[ap]m)\b|"
     r"(?:d[ií]a )?\d{1,2}/\d{1,2})")
 
-#: The clause refuses its value. A bare "não" is not here: "não sei" keeps the ask.
-_REFUSAL_RE = re.compile(r"\bn[ãa]o (?:d[áa]|posso|consigo|serve|vai dar|tenho)\b|\bruim\b")
+#: The clause refuses its value: with a verb ("às 15 não dá", "at 3 doesn't work"), with a negation
+#: that ends it ("às 15 não"), or with one before the ask or the hour ("não marca às 15", "not at 3").
+#: Any other "não" is not here: "não sei" keeps the ask.
+_REFUSAL_RE = re.compile(
+    r"\bn[ãa]o (?:d[áa]|posso|consigo|serve|vai dar|tenho|pode|podemos|quero|queria|vou|vamos|rola|"
+    r"funciona|estou|estarei|cabe|encaixa)\b|\bruim\b|\bnem pensar\b"
+    r"|\bno (?:puedo|puede|podemos|quiero|tengo|voy|sirve|funciona|good|way|me (?:sirve|va|viene|queda))\b"
+    r"|\b(?:can(?:no|['’])?t|(?:wo|does|is)n['’]?t|not|don['’]?t (?:book|reserve|schedule))\b"
+    r"|\b(?:n[ãa]o|no|nunca|jamais|never) ?$"
+    rf"|\bn[ãa]o (?:(?:me|nos|o|a|precisa|é|era) )*(?:(?:marc|agend|reserv)\w+|{_AT} \d)"
+    r"|\bno (?:me )?(?:agend|reserv)\w+|\bno (?:a|para) las? \d")
+#: What opens the clause that says the hour INSTEAD of a refused one, and the little that may close it.
+#: Without a refusal before it "só às 16" may be anything: "só às 16 saio do trabalho".
+_INSTEAD_RE = re.compile(
+    r" ?(?:(?:s[óo]|somente|apenas|melhor|prefiro|quero|solo|mejor|prefiero|quiero|sino|only|just|"
+    r"better|rather|make it) )+")
+_AND_NO_MORE_RE = re.compile(
+    r"(?: (?:amanh[ãa]|hoje|ent[ãa]o|sim|por favor|obrigad[oa]|hoy|ma[ñn]ana|entonces|tomorrow|today|"
+    r"then|please))* ?$")
+#: A negation right after the hour that does not end the clause: "às 15 não esquece", "às 15 não às 16".
+_NO_AFTER_RE = re.compile(r" (?:n[ãa]o|not)\b")
 
 #: Minutes in words, as they are said after an hour or before the next one.
 _NUMBERS = {"cinco": 5, "five": 5, "dez": 10, "diez": 10, "ten": 10, "quinze": 15, "quince": 15,
@@ -360,14 +380,25 @@ def _in_one_writing(text: str) -> str:
     return _FROM_THE_HOUR_RE.sub(_from_the_hour, _DOTTED_MINUTES_RE.sub(_with_a_colon, text))
 
 
+def _is_the_hour_instead(clause: str) -> bool:
+    """"só às 16", and nothing more: what follows a refused hour to say the one that is asked for."""
+    opens = _INSTEAD_RE.match(clause)
+    hour = _HOUR_RE.match(clause, opens.end()) if opens else None
+    return hour is not None and _AND_NO_MORE_RE.match(clause, hour.end()) is not None
+
+
 def _ask_clauses(text: str) -> "list[str]":
     """The clauses that REQUEST a value: a booking ask, not refused, and a point."""
     found = []
+    refused_before = False
     for clause in _CLAUSE_SPLIT_RE.split(_in_one_writing(text)):
-        if not (_SCHEDULE_VERB_RE.search(clause) or _LED_RE.match(clause)):
+        refused = _REFUSAL_RE.search(clause) is not None
+        asks = bool(_SCHEDULE_VERB_RE.search(clause) or _LED_RE.match(clause)
+                    or (refused_before and _is_the_hour_instead(clause)))
+        refused_before = refused or (refused_before and not asks)
+        if refused or not asks:
             continue
-        if any(rx.search(clause) for rx in (_REFUSAL_RE, _NOT_A_POINT_RE, _RANGE_RE, _DAYS_RE,
-                                            _COUNT_RE)):
+        if any(rx.search(clause) for rx in (_NOT_A_POINT_RE, _RANGE_RE, _DAYS_RE, _COUNT_RE)):
             continue
         found.append(clause)
     return found
@@ -427,6 +458,9 @@ def _time_of(m: "re.Match[str]", clause: str) -> "Optional[list[_Time]]":
         return []       # "em 15 min"; and "a aula das 5pm" names a class, not the hour asked for
     if _is_a_length(m, clause):
         return []
+    if _NO_AFTER_RE.match(clause, m.end()) or (
+            (m["at"] or "").startswith(("a la", "para la")) and clause.startswith(" no ", m.end())):
+        return None     # "no" is a negation in Spanish, and "in the" in Portuguese
     hour, minute = int(m["hour"]), _minutes_of(m, clause)
     if beside:
         hour = _HOUR_BESIDE[beside].get(hour, -1)

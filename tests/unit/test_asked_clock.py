@@ -132,6 +132,16 @@ def test_the_hour_asked_for(text, asked):
     "cheguei às 9h", "tenho aula às 9h, agenda no fim do dia",
     # refused
     "às 9 não dá", "às 9 não posso", "marcar às 9 fica ruim",
+    "às 9 não", "marca às 9 não", "às 9h nao", "às 9:30 da manhã não", "marca às 9 não quero", "às 9 não rola",
+    "às 9 nem pensar", "às 9 eu não vou poder", "não marca às 9", "não me agende às 9", "não às 9",
+    "não pode ser às 9", "não precisa marcar às 9",
+    "a las 9 no", "agenda a las 9 no puedo", "a las 9h no me sirve", "no agendes a las 9", "no a las 9",
+    "at 9 no", "reserve at 9 doesn't work", "at 9 won’t work", "at 9 is no good", "not at 9",
+    "don't reserve at 9", "at 9 I can't", "at 9 or not",
+    # …and "instead" is nothing without a refusal before it, or with more after it
+    "só às 16", "só às 16 saio do trabalho", "às 9 não, só às 16 saio do trabalho",
+    # denied and affirmed in one breath, and nobody can tell which is which
+    "às 15 não às 16", "marca às 16 e não às 15", "a las 3 no a las 4", "reserve at 4 not at 3",
     # not a point
     "marca antes das 9", "marca depois das 9h", "marca até as 9", "marca a partir das 9",
     "marca por volta das 9", "marca entre as 9 e as 11", "marca das 9 às 11", "marca 9-11h",
@@ -216,6 +226,8 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     "marca 15 pras 4", "marca às 15 pras 4", "reserva dez pras 4", "marca às 20 pra 2", "marca dez pra 4",
     "marca um quarto pras 4", "agenda 15 para las 4", "agenda un cuarto para las 4",
     "reserve quarter to 12pm", "marca às quinze pras 13 da tarde",
+    # denied, or something else is
+    "marca às 15 não esquece", "às 15 não sei", "agenda a las 15 no hay problema",
     # a word said before the hour that cannot be its own
     "marca amanhã de manhã às 20", "marca a prova de manhã às 15", "reserve tonight at 5",
     # …and one nobody could read is not covered up by another
@@ -315,9 +327,17 @@ def test_an_hour_whose_half_of_the_day_nobody_said_has_both(asked, meant):
 
 
 def _means(text: str) -> "set[str]":
-    """The hours of a call that pass, of the whole day in steps of five minutes."""
-    day = [f"{h:02d}:{m:02d}" for h in range(24) for m in range(0, 60, 5)]
-    return {at for at in day if _differs("open_gate", _call(at=at), text) is None}
+    """The hours that agree with the message, asked of a call at an hour that no message here asks
+    for; ``{"any"}`` when that one agrees too."""
+    found = _differs("open_gate", _call(at="07:07"), text)
+    return {"any"} if found is None else {f"{h:02d}:{m:02d}" for h, m in meant_times(found.asked_time)}
+
+
+@pytest.mark.parametrize("text", ["marca às 3:30", "marca às 3:30 da manhã", "marca às 16", "às 12", "bom dia"])
+def test_the_calls_that_pass_are_those_hours_and_no_other(text):
+    day = {f"{h:02d}:{m:02d}" for h in range(24) for m in range(60)}
+    passes = {at for at in day if _differs("open_gate", _call(at=at), text) is None}
+    assert passes == (day if _means(text) == {"any"} else _means(text))
 
 
 @pytest.mark.parametrize("text,meant", [
@@ -459,6 +479,27 @@ def test_a_dot_or_a_comma_inside_an_hour_does_not_end_it(ask, hour, meant):
 ])
 def test_what_else_a_dot_or_a_comma_does(text, meant):
     assert _means(text) == meant
+
+
+@pytest.mark.parametrize("denied", [
+    "às 15 não", "às 15h não", "às 15:30 não", "às 15 da tarde nao", "marca às 15 não", "às 15 não dá", "não às 15",
+    "não marca às 15", "às 15 não rola", "a las 15 no", "agenda a las 15 no", "a las 15 no puedo", "no a las 15",
+    "at 15 no", "at 15 doesn't work", "not at 15", "reserve at 15 no",
+])
+@pytest.mark.parametrize("instead", ["às 16", "só às 16", "melhor às 16", "prefiro às 16h", "quero às 16 então",
+                                     "marca às 16", "a las 16", "solo a las 16", "mejor a las 16", "at 16",
+                                     "only at 16", "rather at 16 please", "às 4 da tarde", "só às 4 da tarde"])
+def test_the_hour_that_is_denied_is_not_the_one_asked_for(denied, instead):
+    for stop in (", ", ". ", "; ", " mas ", " pero ", " but "):
+        assert _means(f"{denied}{stop}{instead}") == {"16:00"}
+    assert _means(f"{instead}, {denied}") in ({"16:00"}, {"any"})
+    assert _means(f"{denied}, desculpa, {instead}") == {"16:00"}
+
+
+def test_an_hour_affirmed_before_the_denied_one_is_the_one_asked_for():
+    for text in ("marca às 16, às 15 não", "às 16, não às 15", "marca às 16, não marca às 15",
+                 "agenda a las 16, a las 15 no", "reserve at 16, not at 15"):
+        assert _means(text) == {"16:00"}
 
 
 @pytest.mark.parametrize("text", [
@@ -875,7 +916,8 @@ def test_the_log_lines_carry_the_tool_and_the_part_and_no_value(caplog):
 # ── the cost ────────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("piece", [" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n",
-                                   "3:30 ", "1h ", "às 3 e ", "5pm "], ids=lambda p: repr(p))
+                                   "3:30 ", "1h ", "às 3 e ", "5pm ", "3 p. ", "p.m.", "15.30", "1,", "às 3 não ",
+                                   "e vinte ", "quinze pras ", "15 pras 4 ", "de 1h ", "à tarde ", "não "], ids=lambda p: repr(p))
 @pytest.mark.parametrize("opening", ["marca", "marca às 3", "marca às 3h", "marca 3:30", "marca 3:30h e"])
 def test_a_long_message_costs_its_length(opening, piece):
     """A pattern whose cost grew with the square of the length would need minutes here."""
