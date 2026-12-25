@@ -11,7 +11,7 @@ built from:
   two prompts that carries it;
 * **the critique**: guarded where the voice renders it, with the call the executor's retry block
   already made;
-* **a tool's name**: ``SuperegoStage._tool_name``. On native function calling a call to a tool that
+* **a tool's name**, on the judge's call lines and in the voice's prompt: ``SuperegoStage._tool_name``. On native function calling a call to a tool that
   was never offered is recorded under the name the model wrote.
 
 The drafts below are written by the real ``EgoStage``, on both of its paths, over recording
@@ -26,6 +26,7 @@ import asyncio
 import hashlib
 import inspect
 import json
+import pathlib
 from types import SimpleNamespace
 
 import pytest
@@ -42,7 +43,8 @@ from cogno_anima.tools.base import ToolResult
 from cogno_anima.types import EgoResult, EgoStep, ToolExecution
 from tests.unit import test_fences_and_markers_are_matched_as_read as fences
 from tests.unit import test_reserved_headers_are_matched_as_read as headers
-from tests.unit.test_contact_text_is_defanged_at_every_sink import _built_raw, _reads
+from tests.unit.test_contact_text_is_defanged_at_every_sink import (_built_raw, _functions, _is_guard,
+                                                                    _reads)
 from tests.unit.test_superego import _ctx, _m
 
 READ, WRITE = "read_calendar", "send_notice"
@@ -488,11 +490,55 @@ def test_the_draft_has_one_reader():
     assert _reads(inspect.getsource(ego_mod), ("draft", "assistant_text")) == set()
 
 
-def test_a_tool_s_name_is_built_into_no_prompt_of_the_superego_raw():
+def test_the_name_of_a_record_is_guarded_where_the_superego_reads_it():
     source = inspect.getsource(superego_mod)
     assert _built_raw(source, {}, ("tool",), guards=("_tool_name",)) == []
     unguarded = source.replace("SuperegoStage._tool_name(t.tool)", "t.tool")       # the control
     assert {f for f, _ in _built_raw(unguarded, {}, ("tool",))} == {"_format_calls"}
+
+
+def _names_built(source: str) -> "dict[str, int]":
+    """How many times each function builds a tool's name into a string: a read of ``.tool``, or a variable
+    called what the stages call one. A variable that came out of ``_tool_name`` is guarded, and one that
+    is an argument inside the braces (``{sanitize_untrusted(text, names)}``, a hash) is not rendered."""
+    guarded = {(func, target.id) for func, node, _ in _functions(source) if isinstance(node, ast.Assign)
+               and any(_is_guard(n, ("_tool_name",)) for n in ast.walk(node.value))
+               for target in node.targets if isinstance(target, ast.Name)}
+    found: "dict[str, int]" = {}
+    for func, node, parents in _functions(source):
+        name = (isinstance(node, ast.Attribute) and node.attr == "tool"
+                or isinstance(node, ast.Name) and node.id in ("name", "names", "tool")
+                and (func, node.id) not in guarded)
+        around = next((p for p in reversed(parents) if isinstance(p, (ast.Call, ast.JoinedStr))), None)
+        if name and isinstance(around, ast.JoinedStr):
+            found[func] = found.get(func, 0) + 1
+    return found
+
+
+#: Every function that builds a tool's name into a string with no guard of its own, and how many times.
+#: The ones in ``NAMED_RAW`` put it into a prompt as it is.
+NAMES_BUILT = {
+    "ego": {"process": 9,                    # three of a confirmed call, raw; six are a call's RESULT
+            "_correction_parts": 1, "_extend_prompt": 1,
+            "_render_tools": 1,              # guarded over the rows, as one text
+            "_refuse_if_still_asking": 1,    # a call's error, which is guarded as a result
+            "_sig": 1},                      # a key, in no prompt
+    "superego": {"_format_held_messages": 3, "_proposal_reads_clause": 1, "_write_value_paragraph": 1,
+                 "_format_unavailable": 1}}
+NAMED_RAW = {"ego": ("process", "_correction_parts", "_extend_prompt"),
+             "superego": tuple(NAMES_BUILT["superego"])}
+
+
+def test_the_document_lists_every_place_a_tool_s_name_is_raw():
+    """A new place fails here until it is guarded or written down, and so does one that is guarded."""
+    assert {"ego": _names_built(inspect.getsource(ego_mod)),
+            "superego": _names_built(inspect.getsource(superego_mod))} == NAMES_BUILT
+    document = (pathlib.Path(__file__).parents[2] / "docs" / "PROMPT_GUARD.md").read_text("utf-8")
+    listed = document.split("### What is not guarded yet\n")[1].split("\n- ")[0].splitlines()
+    for stage, functions in NAMED_RAW.items():
+        for func in functions:
+            assert any(f"`cogno_anima/stages/{stage}.py`, " in row and f"`{func}`" in row
+                       for row in listed), (stage, func)
 
 
 def test_every_read_of_a_rejection_s_reason_is_classified():

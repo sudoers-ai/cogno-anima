@@ -278,8 +278,11 @@ Key points:
     `prompt_text` follow the escaped form on such a phrase on both paths.
   - `intent.*` is never modified.
 - **What the executor and the judge WROTE is escaped in the prompts that come after** (unreleased).
-  The draft, the critique the voice reads and the name of a call go through the prompt guard. An
-  ordinary text is the same bytes.
+  The draft, the critique the voice reads, and the name of a call in the judge's call lines and the
+  voice's data block go through the prompt guard. An ordinary text is the same bytes.
+  - **Validate the name of a tool you take from a remote server** before your dispatcher offers it: one
+    short word of letters, digits, `_`, `-` and `.`. Other places of the prompts still carry the name of a
+    tool you offered as it is (`docs/PROMPT_GUARD.md`, *What is not guarded yet*).
   - `EgoResult.draft`, `EgoStep.assistant_text`, `ToolExecution.tool`, `SuperegoResult.critique` and
     `mk.VOICE_CORRECTION` are never modified. `superego_result.prompt_text` carries the escaped form.
   - On a turn that ended on a call (one you hold for the person's yes, or a loop its budget cut), the

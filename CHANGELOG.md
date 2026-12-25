@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read; what a model and a tool wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
+## Unreleased — the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
 
@@ -60,10 +60,13 @@
   executor's draft was rendered raw into the judge's prompt and the voice's, and the judge's critique into
   the voice's. Both are written by a model that has just read untrusted text, so a draft repeating a
   reserved header, a fence tag or a marker opened a section there. The name of a call to a tool that was
-  never offered, which is also the model's, had the same way in. The draft has one reader now,
-  `SuperegoStage._executor_draft`.
+  never offered, which is also the model's, had the same way in through the judge's call lines and the
+  voice's data block. The draft has one reader now, `SuperegoStage._executor_draft`.
 - **The preserved terms go through the prompt guard in the judge's prompt.** They are figures, addresses
   and links copied out of the contact's message, and they open a line under `# Preserved terms`.
+- **A tag the contact leaves open no longer ends in another text of the prompt.** A message such as
+  `>90% <tool_output name="x"` with the preserved term `>90%` opened a fence in the judge's prompt. The
+  message, in the judge's prompt and the voice's, and the terms are read as if a `>` came right after them.
 - **A tool's name and description open nothing in the prompt of `ProposalJudge`.** Both come from the source
   that offers the tool. The tags of that prompt are broken in them before the description is cut, the name
   is one line, and a line of the description that opens with `#` gains a backslash
@@ -79,6 +82,10 @@
   heading of a tool's description.
   `EgoResult.draft` and `SuperegoResult.critique` are not modified. No model was run.
   → `docs/PROMPT_GUARD.md`
+- **Not guarded yet**: the name of a registered tool in the executor's notes about a confirmed, committed or
+  finished call and beside a held message in the judge's prompt, and the contact's message and history in
+  the prompts of the NOUMENO and the NER. `docs/PROMPT_GUARD.md` lists each place and who can choose the
+  text. A host that takes tools from a remote server must validate their names.
 - **The structural half of the prompt guard compares what a reader sees.** A reserved header, a tag of
   `FENCE_TAGS` and a marker of `reserved_markers()` in untrusted text were compared character by
   character; they are now compared over a normalised reading of it. The edit is the one it was (a
