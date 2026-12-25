@@ -56,6 +56,17 @@
   staff names read as they did, in any case and with surrounding blanks. `sanitize_reader_role` returns
   the member, upper-cased, or `""`. A host whose roles have other names maps them when it stamps the
   key. No prompt moved by a byte.
+- **What the executor and the judge wrote goes through the prompt guard before the next prompt.** The
+  executor's draft was rendered raw into the judge's prompt and the voice's, and the judge's critique into
+  the voice's. Both are written by a model that has just read untrusted text, so a draft repeating a
+  reserved header, a fence tag or a marker opened a section there. The name of a call to a tool that was
+  never offered, which is also the model's, had the same way in. The draft has one reader now,
+  `SuperegoStage._executor_draft`.
+- **A turn that ended on a tool call gives the judge the same draft on both executor paths.** Without native
+  function calling the draft of a held turn was the call's own markup; it is now what the model said beside
+  the call, usually nothing, as on native function calling. `prompt_guard.beside_the_calls` is new.
+- An ordinary draft, critique or name renders the same bytes and no prompt digest moved. `EgoResult.draft`
+  and `SuperegoResult.critique` are not modified. No model was run. → `docs/PROMPT_GUARD.md`
 - **The structural half of the prompt guard compares what a reader sees.** A reserved header, a tag of
   `FENCE_TAGS` and a marker of `reserved_markers()` in untrusted text were compared character by
   character; they are now compared over a normalised reading of it. The edit is the one it was (a

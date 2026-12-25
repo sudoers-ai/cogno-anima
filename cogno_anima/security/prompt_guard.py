@@ -37,6 +37,12 @@ measured on the rendered prompts (``tests/unit/test_injection_by_tool_data.py``)
   ``[EXECUTION FAILED]`` before a confirmed call's — and they are neither a header nor a fence
   tag. :func:`reserved_markers` (derived from ``ego.EGO_MARKERS``) loses its brackets wherever
   it appears in untrusted text, as a fence tag does and compared as it READS too.
+
+**A model's text is untrusted text for the next prompt.** The executor writes its draft after it
+read all of the above, and the judge writes its critique after it read the draft: a text that
+repeats what it was handed carries it one prompt further. Both go through here where a later
+prompt renders them (``SuperegoStage._executor_draft``, the voice's verdict sections, the
+executor's retry block).
 """
 
 from __future__ import annotations
@@ -456,6 +462,22 @@ def parses_as_tool_call(text: str, tool_names: "Iterable[str]") -> bool:
         return True
     tools = [{"function": {"name": n}} for n in names]
     return bool(parse_tool_calls_from_text(text, tools))
+
+
+def beside_the_calls(text: str, tool_names: "Iterable[str]") -> str:
+    """What a model's turn says BESIDE the tool calls it makes in its text.
+
+    Without native function calling a model writes its calls among its words, and a turn that made
+    one is read by the prompts that come after it. This gives them what native function calling
+    does, the words and not the call: a ``<TOOL_CALL>`` block goes whole. When what is left still
+    reads as a call to the parser that ran it (a tag nothing closes, a bare JSON object, a bracketed
+    name), nothing is left: no tag says where that call ends, so the words around it go too.
+
+    For a turn that MADE a call, and no guard: what comes back is as untrusted as it was, and goes
+    through :func:`sanitize_untrusted`. Identity on a text with no call in it.
+    """
+    rest = _drop_call_blocks(text)
+    return "" if parses_as_tool_call(rest, tool_names) else rest
 
 
 def sanitize_untrusted(text: str, tool_names: "Iterable[str]") -> str:

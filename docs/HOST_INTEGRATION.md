@@ -277,6 +277,16 @@ Key points:
   - The phrases are in the executor's SYSTEM prompt, so `ego_result.prompt_sha` and
     `prompt_text` follow the escaped form on such a phrase on both paths.
   - `intent.*` is never modified.
+- **What the executor and the judge WROTE is escaped in the prompts that come after** (unreleased).
+  The draft, the critique the voice reads and the name of a call go through the prompt guard. An
+  ordinary text is the same bytes.
+  - `EgoResult.draft`, `EgoStep.assistant_text`, `ToolExecution.tool`, `SuperegoResult.critique` and
+    `mk.VOICE_CORRECTION` are never modified. `superego_result.prompt_text` carries the escaped form.
+  - On a turn that ended on a call (one you hold for the person's yes, or a loop its budget cut), the
+    judge's `# EGO draft` no longer carries the call's own text when the backend has no native function
+    calling. It reads what native function calling always gave it.
+  - A host that calls `evaluate` and `voice` changes nothing. One that renders `ego_result.draft` or a
+    critique into a prompt of its OWN passes it through `prompt_guard.sanitize_untrusted(text, tools)`.
 - **A `null` or a number in the NER's `mandatory_tags` or `pii` no longer ends the turn**
   (since 0.1.13). It reads as the absent key (`NER.UNKNOWN`; the deterministic detector
   alone for PII) and is marked `null_field:mandatory_tags` / `null_field:pii` (two new

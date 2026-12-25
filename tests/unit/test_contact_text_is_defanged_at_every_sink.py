@@ -629,15 +629,15 @@ def _reads(source: str, fields: "tuple[str, ...]" = _FIELDS) -> "set[str]":
             if isinstance(node, ast.Attribute) and node.attr in fields and func}
 
 
-def _is_guard(node: ast.AST) -> bool:
+def _is_guard(node: ast.AST, guards: "tuple[str, ...]" = _GUARDS) -> bool:
     if not isinstance(node, ast.Call):
         return False
     name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
-    return name in _GUARDS
+    return name in guards
 
 
-def _built_raw(source: str, parameters: "dict[str, str]",
-               fields: "tuple[str, ...]" = _FIELDS) -> "list[tuple[str, int]]":
+def _built_raw(source: str, parameters: "dict[str, str]", fields: "tuple[str, ...]" = _FIELDS,
+               guards: "tuple[str, ...]" = _GUARDS) -> "list[tuple[str, int]]":
     """(function, line) of every piece of the contact's text that is built into a string — an
     f-string or a ``+`` — with no guard call between it and that string. The text is a read of
     ``fields`` (:data:`_FIELDS` unless told otherwise), or the named parameter of a builder in
@@ -649,7 +649,7 @@ def _built_raw(source: str, parameters: "dict[str, str]",
         if not (field or param):
             continue
         for parent in reversed(parents):
-            if _is_guard(parent):
+            if _is_guard(parent, guards):
                 break
             if isinstance(parent, (ast.JoinedStr, ast.FormattedValue)) or (
                     isinstance(parent, ast.BinOp) and isinstance(parent.op, ast.Add)):

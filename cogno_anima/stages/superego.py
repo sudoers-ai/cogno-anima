@@ -57,8 +57,8 @@ from cogno_anima.explicit_values import (ClockTime, argument_texts, clock_time_s
                                          same_time, unread_times, write_value_mismatches)
 from cogno_anima.prompts import prompt_digest
 from cogno_anima.utils import WarnOnce
-from cogno_anima.security.prompt_guard import (defang_structure, render_context,
-                                               sanitize_untrusted)
+from cogno_anima.security.prompt_guard import (beside_the_calls, defang_structure,
+                                               render_context, sanitize_untrusted)
 from cogno_anima.security.contact_memo import (
     AFFINITY_HEADER, MEMO_HEADER, contact_affinity_block, contact_memo_block, mask_contact_memo,
     sanitize_contact_affinity, sanitize_contact_memo)
@@ -2880,6 +2880,50 @@ class SuperegoStage:
         """
         return defang_structure(ctx.user_input)
 
+    @staticmethod
+    def _executor_draft(ctx: PipelineContext) -> str:
+        """The executor's draft as the judge and the voice carry it — ONE definition.
+
+        The executor wrote it after it read the contact's message and what the tools returned, so
+        for these two prompts it is third-party text: a draft that repeats a planted ``# Task`` or
+        a closing tag opened a section, or ended a fence, of the prompt that was to judge it. It
+        goes through :func:`sanitize_untrusted`, the call every statement of the keep-list already
+        makes. An ordinary draft is the same bytes, whatever its own headings, lists and brackets.
+
+        **A turn that ended on a CALL left no draft** — one the host holds for the person's yes, or
+        one the budget of steps cut. Native function calling hands the call and the words apart,
+        and the draft is the words, most often none. On the text path the call is written among
+        them, and the judge read ``<TOOL_CALL>…`` under ``# EGO draft`` beside the same call
+        rendered under ``# What the EGO executed``. So the two paths say the same
+        (:func:`beside_the_calls`). ``EgoResult.draft`` is the record of what the model wrote, and
+        is not touched.
+
+        ``""`` for nothing. Compare a rendered text with THIS and not with the raw draft: that is
+        how the voice knows that its data block is already carrying it.
+        """
+        ego = ctx.ego_result
+        draft = (ego.draft or "") if ego else ""
+        if ego is None or not draft:
+            return ""
+        # A stand-in for the trace may carry a draft and no steps: then nothing says that it ended
+        # on a call, and the draft is guarded whole.
+        steps = getattr(ego, "steps", None) or []
+        names = {*(getattr(ego, "tools_offered", None) or ()),
+                 *(t.tool for t in ego.tools_executed if t.tool)}
+        text = beside_the_calls(draft, names) if steps and steps[-1].tool_calls else draft
+        text = sanitize_untrusted(text, names)
+        return text if text == draft else text.strip()
+
+    @staticmethod
+    def _tool_name(name: object) -> str:
+        """A tool's name as the judge and the voice carry it: one line, and no tag, marker or
+        header of a prompt.
+
+        It is the catalogue's name for a call that ran. For a call to a tool that was never
+        offered, which native function calling records too, it is what the model wrote. The name of
+        a real tool is the same bytes."""
+        return defang_structure(" ".join(str(name or "").split()))
+
     def _build_judge_prompt(self, ctx: PipelineContext, limits_prompt: str) -> str:
         ego = ctx.ego_result
         assert ego is not None  # evaluate() guarantees this before calling
@@ -2901,7 +2945,7 @@ class SuperegoStage:
         executed = self._format_calls(ego.tools_executed, names) or "(no tools executed)"
         consulted = self._format_consulted(ctx, consulted_calls, names)
         held_messages = self._format_held_messages(ctx, names)
-        draft = ego.draft or "(none)"
+        draft = self._executor_draft(ctx) or "(none)"
         # The section's own bytes; the blank line that separates it from its neighbour is the
         # template's, below, and it is the same "\n" wherever the section sits.
         limits = f"# Persona limits\n{limits_prompt}\n" if limits_prompt and limits_prompt.strip() else ""
@@ -3136,9 +3180,12 @@ class SuperegoStage:
         # stray `<tool_output>` opened on this line would swallow every section after it into
         # "data". One JSON line, so no header can start a line; `defang_structure` takes the
         # tags and is identity on clean arguments (F4.3).
+        # The NAME goes through `_tool_name`: of a tool that was never offered, it is what the
+        # model wrote.
         return "\n".join(
-            f"- {t.tool}({defang_structure(json.dumps(t.arguments, ensure_ascii=False))}) → "
-            f"{_status_of(t)}:\n<tool_output name=\"{t.tool}\">\n"
+            f"- {SuperegoStage._tool_name(t.tool)}"
+            f"({defang_structure(json.dumps(t.arguments, ensure_ascii=False))}) → "
+            f"{_status_of(t)}:\n<tool_output name=\"{SuperegoStage._tool_name(t.tool)}\">\n"
             f"{sanitize_untrusted(t.result or t.error or '', names)}\n</tool_output>"
             for t in calls)
 
@@ -3466,7 +3513,7 @@ class SuperegoStage:
             return ""
         if ctx.metadata.get(mk.JUDGE_CONVERSATIONAL):
             return ""
-        draft = ((ctx.ego_result.draft if ctx.ego_result else "") or "").strip()
+        draft = SuperegoStage._executor_draft(ctx).strip()
         if not draft or draft in payload:
             return ""
         if not (SuperegoStage._judge_approved(ctx) and SuperegoStage._loop_ran_clean(ctx)):
@@ -3781,7 +3828,7 @@ class SuperegoStage:
         It renders OUR labels (``HH:MM``) and the host's tool names, never a byte of the reply."""
         failed = []
         for r in cls._turn_records(ctx):
-            name = " ".join(str(getattr(r, "tool", "") or "").split())[:64].lstrip("#").strip()
+            name = cls._tool_name(getattr(r, "tool", ""))[:64].lstrip("\\#").strip()
             if getattr(r, "ok", None) is not True and name and name not in failed:
                 failed.append(name)
         why = (f"{', '.join(failed)} FAILED, so nobody has read which times exist"
@@ -4226,7 +4273,10 @@ class SuperegoStage:
             # Masked of the contact's note — the judge's critique is masked at the source, but
             # the host composes some reasons of its own, and this section is a HARD RULE the
             # voice reads last: a remark about the contact must not reach it framed as one.
-            reason = mask_contact_memo(str(rejection["reason"]).strip(), memo)
+            # Then guarded, like the same critique in the executor's retry block: the judge
+            # quotes what it rejects, so a line of the critique can open with a header of this
+            # prompt or carry a tag. LAST, so that nothing after it can form one.
+            reason = defang_structure(mask_contact_memo(str(rejection["reason"]).strip(), memo))
             # ── THE LOOKUPS WORKED *AND THE PROMPT SHOWS IT* ──────────────────────────
             # ONE fact for both verdict variants, and it is a conjunction because the two
             # clauses make two claims: that the turn's lookups succeeded (a fact about the
@@ -4755,7 +4805,7 @@ class SuperegoStage:
         call is not a clean loop, so that draft is still withheld, byte for byte as before.
         A host that stamps no verdict also renders exactly as before.
         """
-        draft = ((ctx.ego_result.draft if ctx.ego_result else "") or "").strip()
+        draft = SuperegoStage._executor_draft(ctx).strip()
         if not draft or draft in payload:
             return ""
         if rejection is not None:      # validated by ``_rejection`` — one predicate, not two
@@ -4859,7 +4909,7 @@ class SuperegoStage:
         ``[]`` (today's prompt, byte for byte) when there is no draft, no successful read in
         the payload, or no statement left.
         """
-        draft = ((ctx.ego_result.draft if ctx.ego_result else "") or "").strip()
+        draft = SuperegoStage._executor_draft(ctx).strip()
         if not draft:
             return []
         evidence = "\n".join(str(t.result or "") for t in cls._payload_records(ctx)
@@ -4988,15 +5038,16 @@ class SuperegoStage:
         records = SuperegoStage._payload_records(ctx)
         names = {t.tool for t in records if t.tool}
         for t in records:
+            tool = SuperegoStage._tool_name(t.tool)
             if t.ok:
-                parts.append(f"{t.tool}: {sanitize_untrusted(t.result or t.error or '', names)}")
+                parts.append(f"{tool}: {sanitize_untrusted(t.result or t.error or '', names)}")
             elif t.side_effect:
                 # A MUTATING tool that FAILED (e.g. slot taken, client already has an active
                 # appointment, past date). It MUST be surfaced — otherwise the voice only sees the
                 # successful reads + the model's optimistic draft and falsely reports the action as
                 # done ("marcado com sucesso") while the DB was never changed. The voice prompt's
                 # rule ("a FAILED write is not a success") then reports the real outcome.
-                parts.append(f"{t.tool}: FAILED — "
+                parts.append(f"{tool}: FAILED — "
                              f"{sanitize_untrusted(t.error or '', names) or 'the operation did not complete'} "
                              f"(NOTHING was changed; do NOT report this as done, and do NOT "
                              f"invent alternatives the tool did not return)")
@@ -5006,7 +5057,7 @@ class SuperegoStage:
                 # voice falls back to the model's optimistic DRAFT, which fabricates substitute data
                 # (offering slots the tool refused). Grounding the voice in the real error kills the
                 # fabrication at the source (the reply the user sees).
-                parts.append(f"{t.tool}: unavailable — {sanitize_untrusted(t.error, names)} "
+                parts.append(f"{tool}: unavailable — {sanitize_untrusted(t.error, names)} "
                              f"(no data was returned; relay THIS, do NOT invent alternatives)")
         if parts:
             return "\n".join(parts)
@@ -5045,7 +5096,7 @@ class SuperegoStage:
                 and not ctx.metadata.get(mk.JUDGE_CONVERSATIONAL)
                 and write_attempted_this_turn(ctx)):
             return "(no data)"
-        return ctx.ego_result.draft or "(no data)"
+        return SuperegoStage._executor_draft(ctx) or "(no data)"
 
     # ── PII-CRITICAL block ───────────────────────────────────────────
 

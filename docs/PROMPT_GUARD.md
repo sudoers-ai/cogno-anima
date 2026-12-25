@@ -5,8 +5,9 @@ Moved verbatim from `CLAUDE.md` on 2026-11-08: the contract did not change. `CLA
 ### Untrusted text in prompts (`cogno_anima/security/prompt_guard.py`)
 
 Third-party text reaches three prompts: the executor's, the judge's and the voice's. That text is
-a tool result, a held message, the persona's rules, the contact's note, or the host's
-`mk.EGO_CONTEXT`. **`sanitize_untrusted` makes it inert in four ways:**
+a tool result, a held message, the persona's rules, the contact's note, the host's
+`mk.EGO_CONTEXT`, or what a model wrote after reading one of those (*A model's text is untrusted text
+for the next prompt*, below). **`sanitize_untrusted` makes it inert in four ways:**
 - no tool-call trigger survives, checked by the real parser;
 - no fence of `FENCE_TAGS` (`tool_output`, `held_message`, `held_ask`, `business_rules`,
   `contact_memo`, `contact_affinity`, `context_data`, `glossary`) can be opened or closed from
@@ -106,6 +107,43 @@ message that carries structure. That needs a model, and none was run.
   API's `role=user` message and did not move. The same file pins `EGO_MARKERS` to what the text
   path renders outside a fence, both ways, and enumerates by AST every read of the four fields
   in the three stage modules and every value the two builders interpolate.
+
+**A model's text is untrusted text for the next prompt.** The executor writes after it read the
+contact's message and what the tools returned, and the judge writes after it read the executor. A text
+that repeats an attack carries it one prompt further, and three of them went on raw: a draft with a
+line reading `# Persona limits` or `# Execution verdict (HARD RULE)` opened that section in the judge's
+prompt and in the voice's.
+
+| what a model wrote | where it is rendered | the guard |
+| --- | --- | --- |
+| the executor's draft | the judge's `# EGO draft`; the voice's `# Executor's answer` (approved, conversational), its data block when no tool ran, its keep-list | `SuperegoStage._executor_draft` (`sanitize_untrusted`), the ONE reader of the draft |
+| the judge's critique | the voice's `# Execution verdict`, `# Review verdict` (two branches), `# Already said` | `defang_structure`, after the contact's note is masked |
+| the judge's critique | the executor's `# Correction requested` | `defang_structure`, since 0.1.6 |
+| the name of a call | the judge's call line and its fence's `name`, the voice's data block, the note about unread times | `SuperegoStage._tool_name` (one line, `defang_structure`) |
+| a call's arguments | the judge, the executor's retry block, the pre-judge | already guarded: one line of JSON |
+| a held message and its ask | the judge | already guarded: `sanitize_untrusted`, fenced |
+
+- **The name of a call is a model's text too.** On native function calling a call to a tool that was
+  never offered is recorded under the name the model wrote. The text path's parser reads no such call.
+- **The draft takes the tool-call pass as well**, unlike the contact's message: `<TOOL_CALL>` markup is
+  the executor's own way of writing, and no later prompt is to read it. The names are the tools the
+  executor was offered and the ones it called, the set its parser validated against.
+- **A turn that ended on a call left no draft.** The host holds the call, or the budget of steps cut the
+  loop. Native function calling hands over the words and the call apart, so the draft is the words, most
+  often none; on the text path the call is among them, and the judge read its markup under
+  `# EGO draft`. `beside_the_calls` takes the calls out, so both paths give the judge the same prompt.
+  When a call has no tag to say where it ends (a tag nothing closes, a bare JSON object, a bracketed
+  name), the words around it go too. `EgoResult.draft` keeps what the model wrote.
+- **None of these texts is fenced**, as before, and an ordinary one is the same bytes, so no prompt
+  moved. Over 178 drafts and critiques of this repository's own tests and benches and 1,872 texts of the
+  guard's corpora, every one that imitates nothing gave the judge's and the voice's prompt byte for byte
+  (18,980 prompts). No model was run.
+- `tests/unit/test_the_executors_draft_is_defanged.py` drives the real stages on both executor paths and
+  plants 7,958 strings, derived from the tables and the disguises above, in every place where the draft,
+  the critique or a name is rendered (a dozen in the keep-list, which takes no more). It also pins that
+  the draft has one reader and that no name is rendered raw.
+- What a later prompt does with a sentence that says «approved» and imitates nothing is the model's half,
+  as for every other text here.
 
 **The scope guard's slot has two entries of its own (`cogno_anima/scope_table.py`).** The slot is the
 host's text, and what these two functions append to it is a third party's:
