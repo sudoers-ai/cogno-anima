@@ -133,6 +133,8 @@ def test_a_description_is_guarded_before_it_is_cut(tag):
         for kept in range(1, len(form) + 1):
             prompt = _judged("send_notice", form.rjust(bound + len(form) - kept, "."))
             assert _shape(prompt) == clean, (form, kept)
+            # Broken whole and then cut: a name the cut left in half has lost its bracket too.
+            assert "<" not in prompt.split("What the tool does: ")[1].split("\nArguments:")[0]
 
 
 def test_a_name_is_one_line():

@@ -168,7 +168,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   the owner of the task, IS the request; to any other is a different action) and
   `facts_not_wording` (a free-text argument is judged by the facts it states, never its phrasing).
   Without them the prompt is byte for byte the first cut's, pinned by digest with a control
-  (`test_pre_judge_context.py`). It lives apart from `superego.py` and shares only
+  (`test_pre_judge_context.py`). The tool's name and description, which a server somebody else runs may
+  write, open no fence and no section of that prompt (`docs/PROMPT_GUARD.md`). It lives apart from `superego.py` and shares only
   its parser, so no rendering of the post-execution judge moves by a byte. **Enforcement is
   opt-in and per tool (F2.3a-on)**: with `enforce=<(tool) -> bool>` (host-injected — the core names
   no tool) a WRITE it names WAITS for its judgement (`DEFAULT_ENFORCE_TIMEOUT_S = 8.0`) and

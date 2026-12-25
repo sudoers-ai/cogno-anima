@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
+## Unreleased — the prompt guard matches headers, fences and markers as they read; what a model and a tool wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
 
@@ -73,8 +73,12 @@
 - **A turn that ended on a tool call gives the judge the same draft on both executor paths.** Without native
   function calling the draft of a held turn was the call's own markup; it is now what the model said beside
   the call, usually nothing, as on native function calling. `prompt_guard.beside_the_calls` is new.
-- An ordinary draft, critique or name renders the same bytes and no prompt digest moved. `EgoResult.draft`
-  and `SuperegoResult.critique` are not modified. No model was run. → `docs/PROMPT_GUARD.md`
+- An ordinary text of any of these renders the same bytes and no prompt digest of the suite moved: over 420
+  generated texts in 27 places of the prompts, 0 of 11,340 prompts differ from the parent's. A heading that
+  reads as one of ours (`# Examples`) is escaped there, and in the prompt of `ProposalJudge` so is any
+  heading of a tool's description.
+  `EgoResult.draft` and `SuperegoResult.critique` are not modified. No model was run.
+  → `docs/PROMPT_GUARD.md`
 - **The structural half of the prompt guard compares what a reader sees.** A reserved header, a tag of
   `FENCE_TAGS` and a marker of `reserved_markers()` in untrusted text were compared character by
   character; they are now compared over a normalised reading of it. The edit is the one it was (a
