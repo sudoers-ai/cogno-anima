@@ -356,6 +356,8 @@ _ELSEWHERE_RE = re.compile(
     r"foi\b|fui\b|teve|tive\b|tinha|marquei|agendei|marcou|agendou|"
     r"had\b|has\b|was\b|have been|starts?\b|ends?\b|opens?\b|closes?\b|begins?\b|leaves?\b|arrives?\b|finish\w*|gets? (?:off|out|home)|got\b|pick up|"
     r"empieza\w*|empiezo|termin[ae]\b|cierra\w*|sale\b|salgo|salimos|lleg[oa]\w*|recojo|fue\b|tuve\b)")
+_A_NUMBER_NEXT_RE = re.compile(r" \d")
+_A_SECOND_END_RE = re.compile(r" (?:to|until|till|at[ée]|hasta|às|as|a|a las?) ")
 #: The hours a person gives in another role than the one they want: a side of it, or the one to avoid. What
 #: stands between can be the event the hour is of: "depois da reunião das 15h", "after my 3pm class".
 _ROLES = ("after", "from", "before", "until", "but")
@@ -364,7 +366,7 @@ _ROLE_RE = re.compile(
     r"|(?P<from>a partir|partir|desde|from|starting|since)"
     r"|(?P<before>antes|mais cedo (?:do )?que|before|earlier than|prior to|m[áa]s temprano (?:de|que))"
     r"|(?P<until>at[ée]|hasta|until|till|by|no m[áa]ximo|at most)"
-    r"|(?P<but>(?:em vez|ao inv[ée]s|no lugar|en vez|en lugar|instead|sem ser|tirando|exceto|excepto|salvo|except|rather than|(?:anything|any ?time|all|any|todo) but)|(?<!\d )(?<!h )menos(?= (?:(?:às|ás|as|a las?|at) )?\d)))"
+    r"|(?P<but>(?:em vez|ao inv[ée]s|no lugar|en vez|en lugar|instead|sem ser|tirando|exceto|excepto|salvo|except|rather than|(?:anything|any ?time|all|any|todo) but)|(?<!\d )(?<!h )(?<!\d hora )(?<!\d horas )menos(?= (?:(?:às|ás|as|a las?|at) )?\d)))"
     r" (?P<event>(?:(?!(?:às|ás|at|marc\w*|agend\w*|reserv\w*)\b)[^\W\d][\w’'-]* ){0,6}?)"
     rf"(?=(?:(?:{_AT}|das|de las|de) )?\d)")
 #: The words of that place that name no event.
@@ -1056,6 +1058,9 @@ def _roles(clause: str) -> "tuple[str, list[tuple[str, _Time]], bool]":
             roles.append((role, found[0]))
         kept.append(clause[last:m.start()])
         last = hour.end()
+        if _A_NUMBER_NEXT_RE.match(clause, last) or (role == "from" and _A_SECOND_END_RE.match(clause, last)):
+            # "antes das 22 05pm", "from 7 in the evening to 8 in the evening"
+            unread, last = True, len(clause)
     rest = "".join((*kept, clause[last:]))
     for hour in _HOUR_RE.finditer(rest):      # "das 15h em diante", "3pm or later"
         side = _OPEN_ENDED_RE.match(rest, hour.end())
@@ -1367,7 +1372,7 @@ _SAYS_A_DAY_RE = re.compile(
     r"julho|agosto|setembro|outubro|novembro|dezembro|enero|febrero|marzo|mayo|junio|julio|septiembre|octubre|noviembre|"
     r"diciembre|january|february|april|june|july|august|september|october|november|december)\b"
     rf"|\bd[ií]as? \d|(?<![\d/])\d{{1,2}}/\d{{1,2}}(?!\d)|\b\d{{1,2}}(?:st|nd|rd|th)\b|\b\d{{1,2}}{_OF_A_MONTH}")
-_ONE_OF_THEM_RE = re.compile(rf"(?<![\w.,:/])1{_COUNTED}")
+_ONE_OF_THEM_RE = re.compile(rf"(?<![\w.,:/])1(?! ?h\w*[ap]m\b){_COUNTED}")
 #: A number, with what says that it is no hour: a price, a percentage, an ordinal, a code, a telephone.
 _A_NUMBER_RE = re.compile(
     r"(?<![\w.,/:#$€£-])(?P<number>\d{1,4})(?![\dªº°%$€£]|[.,/-]\d|º|\) ?\d| \d{4,5}-?\d{4}(?!\d))"
@@ -1504,8 +1509,8 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
         number = (_hour_said(alone["number"]), 0) if alone and _hour_said(alone["number"]) < 24 else None
     said = _ONE_OF_THEM_RE.sub(_COUNT, _GREETING_RE.sub(" ", said))
     hours, days = _numbers_that_can_be_hours(said), len(_SAYS_A_DAY_RE.findall(said))
-    says_when = bool(asked is not None or unread or an_option or number or hours or days or _SAYS_WHEN_RE.search(said)
-                     or _AN_HOUR_FOR_CERTAIN_RE.search(said))
+    says_when = bool(asked is not None or unread or clauses.denied or clauses.limits or an_option or number or hours
+                     or days or _SAYS_WHEN_RE.search(said) or _AN_HOUR_FOR_CERTAIN_RE.search(said))
     return replace(reading, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
                    offered=choices, an_option=an_option)
 

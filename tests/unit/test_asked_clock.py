@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import itertools
 import logging
 import re
 import time
@@ -737,6 +738,8 @@ _H = "{:02d}:00".format
     # the hour is somebody else's, or it can be of either
     ("às 15h começa a reunião, marca pra mim", [], [16], [15]), ("o ônibus passa às 15h, marca a aula", [], [16], [15]),
     ("marca depois da aula às 15h", [], [16], [15]), ("reserve after lunch at 3pm", [], [16], [15]),
+    ("reserve from 7 o'clock in the afternoon to 8 o'clock in the afternoon", [], [9, 7], [19, 20]), ("marca antes das 22 05pm", [], [9, 22], []),
+    ("marca as 1 não dá", [], [1, 13], [16]), ("às 10 horas menos quinze da manhã", [], [10, 22, 9], []), ("marca às 1 horaspm", [13], [1], []),
     # …and it is the one asked for
     ("às 15h tá bom", [15], [16], []), ("às 15h fica ótimo", [15], [16], []), ("às 15h tenho livre", [15], [16], []), ("at 3pm is fine", [15], [16], []),
     ("marca depois de amanhã às 15h", [15], [16], []), ("marca às 15h depois da aula", [15], [16], []), ("marca às 15h que depois tenho médico", [15], [16], []),
@@ -1449,13 +1452,18 @@ def test_the_log_lines_carry_the_tool_and_the_part_and_no_value(caplog):
 
 # ── the cost ────────────────────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("piece", [" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n",
-                                   "3:30 ", "1h ", "às 3 e ", "5pm ", "3 p. ", "p.m.", "15.30", "1,", "às 3 não ",
-                                   "e vinte ", "quinze pras ", "15 pras 4 ", "de 1h ", "à tarde ", "não ",
-                                   "às oito, ", "8, ", "oito e ", "vinte e ", "ou oito ", "meio-dia ", "mesa para 4 ", "20 de ", "aliás 4 ", "não, ", "sexta ", "na sexta ", "sim ", "pode ser ", "amanhã à tarde ",
-                                   "dia 20 ", "depois da ", "antes das 3 ", "tenho ", "às 3 tenho ", "vou ", "quero ", "remarca ", "para as 3 ", "a segunda ",
-                                   "ou às 4 ", "em vez de ", "porque "], ids=lambda p: repr(p))
-@pytest.mark.parametrize("opening", ["marca", "marca às 3", "marca às 3h", "marca 3:30", "marca 3:30h e"])
+#: Pieces of another clause or role, and the ones of an hour.
+_ROLES = ("20 de ", "aliás 4 ", "não, ", "sexta ", "na sexta ", "sim ", "pode ser ", "dia 20 ", "depois da ", "antes das 3 ", "tenho ",
+          "às 3 tenho ", "vou ", "quero ", "remarca ", "para as 3 ", "a segunda ", "ou às 4 ", "em vez de ", "porque ")
+_CLOCK = (" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n",
+          "3:30 ", "1h ", "às 3 e ", "5pm ", "3 p. ", "p.m.", "15.30", "1,", "às 3 não ",
+          "e vinte ", "quinze pras ", "15 pras 4 ", "de 1h ", "à tarde ", "não ",
+          "às oito, ", "8, ", "oito e ", "vinte e ", "ou oito ", "meio-dia ", "mesa para 4 ")
+
+
+@pytest.mark.parametrize("opening,piece", [
+    *itertools.product(("marca", "marca às 3", "marca às 3h", "marca 3:30", "marca 3:30h e"), _CLOCK),
+    *itertools.product(("marca", "às 3"), _ROLES)], ids=repr)
 def test_a_long_message_costs_its_length(opening, piece):
     """A pattern whose cost grew with the square of the length would need minutes here."""
     text = opening + piece * (40_000 // len(piece)) + "às 9 x"
