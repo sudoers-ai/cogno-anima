@@ -129,7 +129,7 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.scope_table` | `scope_table_truncated` (`dropped`, `named`, `probed`, `cap`) | WARNING | the turn offers more tools than the scope guard's table names; once per set of dropped tools per process |
 | `cogno_anima.tools.composite` | `tool_name_collision` (`name`) | WARNING | two sources offer a tool of the same name; the first one wins |
 | `cogno_anima.tools.confirm_args` | `confirm_args_too_many` (`tool`, `n`) | WARNING | a proposal named more confirmation arguments than the recorder keeps; they are dropped |
-| `cogno_anima.tools.id_provenance` | `id_provenance_refused` (`tool`, `arg`, `id_len`) | WARNING | a guarded write named an id no read of this turn returned; `arg` is the argument's NAME |
+| `cogno_anima.tools.id_provenance` | `id_provenance_refused` (`tool`, `arg`, `id_len`) | WARNING | a guarded write named an id its read did not return this turn; `arg` is the argument's NAME |
 | `cogno_anima.tools.idempotency` | `idempotency_withheld` (`tool`, `state`, `at`) | INFO | the same declared call already succeeded, or is still in flight, inside its window; it was not executed again |
 | `cogno_anima.tools.idempotency` | `idempotency_store_unavailable` (`tool`, `step`, `error`) | WARNING | the store did not answer at `step=claim\|complete\|release`, or answered `claim` with something that is not a claim; the call goes on without the repeat check (fail-OPEN) |
 | `cogno_anima.tools.idempotency` | `idempotency_refused_unavailable` (`tool`, `error`) | WARNING | the store did not answer at claim, or answered something that is not a claim, and this tool's rule is `fail_closed`; the call was refused without running (fail-CLOSED) |

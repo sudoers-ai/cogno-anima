@@ -290,8 +290,9 @@ PII_OUTPUT_ALLOWLIST = "pii_output_allowlist"
 # patient asking for a doctor's CPF; who is READING can, and the host already resolves it every
 # turn.
 #
-# Absent or empty reads as GUEST — the stricter side. A host that forgets this key gets more
-# masking, never a silent widening.
+# Absent, empty or UNKNOWN reads as GUEST — the stricter side. The staff names are the closed set
+# `vocab.READER_STAFF_ROLES`; a host with other names maps them when it stamps this key. A host that
+# forgets the key, or sends a name outside the set, gets more masking, never a silent widening.
 #
 # The dissent is recorded rather than smoothed over: the bench marks that case `contested`,
 # because RBAC authorised a READ and not re-emission onto a chat transport — an employee's

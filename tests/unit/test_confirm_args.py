@@ -135,6 +135,73 @@ async def test_an_unbounded_blob_is_DROPPED_at_the_door():
     assert sink == {}
 
 
+class _AsksInTurn(_Asks):
+    """Answers each call with the next result of a script."""
+
+    def __init__(self, *results) -> None:
+        super().__init__()
+        self._results = list(results)
+
+    async def execute(self, name, arguments):
+        return self._results.pop(0)
+
+
+def _ask(**named):
+    return _AskingResult(output="confirm?", ok=False, needs_confirmation=True,
+                         confirm_arguments=named)
+
+
+async def _recorded(*results, calls=None):
+    sink = new_confirm_args()
+    rec = ConfirmArgumentRecordingDispatcher(_AsksInTurn(*results), sink)
+    for query in calls or ["water"] * len(results):
+        await rec.execute("remove_entry", {"query": query})
+    return sink
+
+
+async def test_exactly_the_ceiling_is_recorded_whole():
+    named = {f"k{i}": "v" for i in range(MAX_CONFIRM_ARGS)}
+    assert await _recorded(_ask(**named)) == {call_key("remove_entry", {"query": "water"}): named}
+
+
+@pytest.mark.parametrize("second", [
+    _ask(),
+    ToolResult(output="are you sure?", ok=False, needs_confirmation=True),
+    _ask(**{f"k{i}": "v" for i in range(MAX_CONFIRM_ARGS + 1)}),
+], ids=["names-nothing", "carries-no-such-attribute", "names-too-much"])
+async def test_a_second_ask_that_names_nothing_holds_NOTHING_of_the_first(second):
+    """The same call, asked twice in one turn. The person answers the LAST question, so a yes must
+    not replay what only the first one named.
+
+    MUTATION: drop the ``pop`` -> this dies.
+    """
+    sink = await _recorded(_ask(confirm_tx_id="tx-first"), second)
+    assert sink == {}
+    assert held_calls([_Held("remove_entry", {"query": "water"})], confirm_arguments=sink) == [
+        {"tool": "remove_entry", "arguments": {"query": "water"}}]
+
+
+async def test_a_second_ask_that_names_its_own_arguments_replaces_the_first_WHOLE():
+    """Replaced, not merged: ``old`` belonged to the first question only."""
+    sink = await _recorded(_ask(confirm_tx_id="tx-first", old="yes"), _ask(confirm_tx_id="tx-second"))
+    assert sink == {call_key("remove_entry", {"query": "water"}): {"confirm_tx_id": "tx-second"}}
+
+
+async def test_ANOTHER_call_asking_for_nothing_leaves_this_one_on_record():
+    """The control: the drop is per call. MUTATION: clear the whole recorder on each ask -> this
+    dies, and a step with two proposals loses the first one's row."""
+    sink = await _recorded(_ask(confirm_tx_id="tx-first"), _ask(), calls=["water", "power"])
+    assert sink == {call_key("remove_entry", {"query": "water"}): {"confirm_tx_id": "tx-first"}}
+
+
+async def test_the_same_call_answering_WITHOUT_a_question_leaves_the_ask_on_record():
+    """Only an ask replaces an ask: the question the person reads is still the first one.
+    MUTATION: drop on every result -> this dies."""
+    failed = ToolResult(output="", ok=False, error="try again")
+    sink = await _recorded(_ask(confirm_tx_id="tx-first"), failed)
+    assert sink == {call_key("remove_entry", {"query": "water"}): {"confirm_tx_id": "tx-first"}}
+
+
 def test_call_key_never_raises_on_an_unserialisable_argument():
     """A key must never break the turn; an unmatchable call is the acceptable degradation."""
     class _Opaque:

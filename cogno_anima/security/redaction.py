@@ -55,6 +55,7 @@ from cogno_anima.vocab import (
     PII_PROVENANCE_SESSION,
     PII_PROVENANCE_TURN,
     PII_PROVENANCE_UNKNOWN,
+    READER_STAFF_ROLES,
     VALID_PII_MODES,
 )
 
@@ -184,16 +185,21 @@ def sanitize_digests(raw: object) -> frozenset[str]:
 
 
 def sanitize_reader_role(raw: object) -> str:
-    """Coerce the host-injected reader role; anything that is not a ``str`` → ``""`` (= GUEST).
+    """Coerce the host-injected reader role to a member of ``vocab.READER_STAFF_ROLES``, or ``""``.
 
-    The third host-injected key, and the only one whose failure direction is a LEAK, so it gets
-    the same ``isinstance`` discipline as :func:`sanitize_digests` and :func:`sanitize_pii_mode`.
-    A bare ``str(...)`` looked equivalent and was not: ``str(Role.GUEST)`` on a plain enum is
-    ``"Role.GUEST"``, and ``"Role.GUEST"`` is neither empty nor ``"GUEST"``, so a host explicitly
-    saying GUEST would have been read as STAFF and the value shipped. Same for a dict or a list.
-    A ``str``-subclass enum passes through untouched, which is the common case that DOES work.
+    ``""`` is the least-privileged reader, a GUEST. The set is CLOSED, so the answer comes from
+    membership and never from "it is not GUEST": a role this library does not know, a misspelled
+    one, a visitor under another name and ``"Role.GUEST"`` (what ``str()`` makes of a plain enum
+    member) are all an unknown reader. This is the only one of the host-injected keys whose failure
+    direction is a LEAK, so every doubt ends at ``""``.
+
+    Case and surrounding blanks do not matter. A ``str``-subclass enum works by its value; anything
+    that is not a ``str`` is ``""``. The name has to be ASCII as written: ``str.upper()`` folds a few
+    other letters onto the ones in the set, and a lookalike is another name.
     """
-    return raw if isinstance(raw, str) else ""
+    name = raw.strip() if isinstance(raw, str) else ""
+    role = name.upper() if name.isascii() else ""
+    return role if role in READER_STAFF_ROLES else ""
 
 
 def sanitize_pii_mode(raw: object) -> str:
@@ -225,23 +231,18 @@ class ProvenanceContext:
     """
     turn_digests: frozenset[str] = frozenset()      # values in THIS turn's contact message
     session_digests: frozenset[str] = frozenset()   # values the contact said earlier (host)
-    reader_role: str = ""                           # `Identity.role`; "" reads as GUEST
+    reader_role: str = ""                           # a `vocab.READER_STAFF_ROLES` name, or GUEST
 
     @property
     def reader_is_staff(self) -> bool:
         """Is the reply going to somebody who works for the tenant?
 
-        Anything that is not a role reads as GUEST — an unknown reader is the stricter
-        assumption, and a host that forgets to pass this gets more masking rather than a silent
-        widening. Derived from the same string as the host's own `(role or "GUEST").upper() !=
-        "GUEST"`, rather than from a second list of role names, but NOT byte-identical to it:
-        the strip happens BEFORE the default, because `"   "` is truthy and the host's ordering
-        therefore reads a whitespace-only role as staff. Here that direction is a leak, so it is
-        closed; a test pins it. (The same hole is open in the host's graph gate, where it decides
-        whether a guest's prompt may carry the tenant-wide graph — reported, not fixed here.)
+        One definition, :func:`sanitize_reader_role`, asked again here so that a context built by
+        hand obeys the same closed set as one built from the turn's metadata. Absent, blank or
+        unknown is a GUEST: a host that forgets the role, or sends a name outside
+        ``vocab.READER_STAFF_ROLES``, gets more masking rather than a silent widening.
         """
-        role = (self.reader_role or "").strip().upper()
-        return bool(role) and role != "GUEST"
+        return bool(sanitize_reader_role(self.reader_role))
 
 
 def decide_provenance(digest: str, context: ProvenanceContext) -> str:

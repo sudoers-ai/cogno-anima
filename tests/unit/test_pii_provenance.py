@@ -43,6 +43,7 @@ from cogno_anima.security.redaction import (
     pii_digests_in,
     redact_pii,
     sanitize_digests,
+    sanitize_reader_role,
 )
 from cogno_anima.stages.superego import SuperegoStage
 from tests.unit.test_superego import ScriptedBackend, _ctx
@@ -671,3 +672,101 @@ async def test_a_role_that_is_not_a_string_reads_as_GUEST(injected, leaks):
     """
     _, res = await _voice("me mostra o cadastro", f"O CPF e {CLIENT_CPF}.", role=injected)
     assert (CLIENT_CPF in res.response) is leaks
+
+
+# ── the staff names are a CLOSED set: an unknown role is a guest ─────────────────────────────
+
+_NOT_STAFF = {
+    "visitor": "VISITOR",
+    "a-plain-enum-through-str": "Role.GUEST",
+    "owner": "OWNER",
+    "manager-lower-case": "manager",
+    "a-staff-name-with-a-tail": "ADMINISTRATOR",
+    "a-staff-name-with-a-prefix": "NOT_ADMIN",
+    "two-names": "ADMIN GUEST",
+    "a-control-character-inside": "ADMIN\x00",
+    "one-character": "A",
+    # `str.upper()` maps the long s and the dotless i onto S and I: lookalikes, not the names.
+    "lookalike-long-s": "\u017fupervisor",
+    "lookalike-dotless-i": "adm\u0131n",
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", list(_NOT_STAFF.values()), ids=list(_NOT_STAFF))
+async def test_a_role_outside_the_staff_set_reads_as_guest(role):
+    """Membership in the set, never "it is not GUEST": a name nobody declared is an unknown reader,
+    and an unknown reader gets what a visitor gets.
+
+    MUTATION: `role != "GUEST"` instead of the membership -> every case dies.
+    """
+    _, res = await _voice("me mostra o cadastro", f"O CPF e {CLIENT_CPF}.", role=role)
+    assert CLIENT_CPF not in res.response
+    assert [f.provenance for f in res.pii_findings] == [vocab.PII_PROVENANCE_UNKNOWN]
+    assert sanitize_reader_role(role) == ""
+
+
+@pytest.mark.parametrize("role", list(_NOT_STAFF.values()), ids=list(_NOT_STAFF))
+def test_a_context_built_by_hand_obeys_the_same_set(role):
+    """`ProvenanceContext` is public, so it can be built without the sanitizer. The property asks
+    the same definition: an unknown role has no second way in."""
+    context = ProvenanceContext(reader_role=role)
+    assert context.reader_is_staff is False
+    out = redact_pii(f"O CPF e {CLIENT_CPF}.", detector=DETECTOR, context=context,
+                     mode=vocab.PII_MODE_ENFORCE)
+    assert CLIENT_CPF not in out.text
+
+
+class _PrintsAsAdmin:
+    """Not a `str`, and `str()` of it is a staff name."""
+
+    def __str__(self) -> str:
+        return "ADMIN"
+
+
+@pytest.mark.parametrize("junk", [None, 7, ["ADMIN"], {"role": "ADMIN"}, _PrintsAsAdmin()],
+                         ids=["none", "number", "list", "dict", "prints-as-a-staff-name"])
+def test_a_role_that_is_not_text_is_a_guest_however_it_prints(junk):
+    """MUTATION: `str(raw)` instead of the `isinstance` check -> the last case dies."""
+    assert sanitize_reader_role(junk) == ""
+    assert ProvenanceContext(reader_role=junk).reader_is_staff is False
+
+
+_STAFF = {
+    "employee": ("EMPLOYEE", "EMPLOYEE"),
+    "supervisor": ("SUPERVISOR", "SUPERVISOR"),
+    "admin": ("ADMIN", "ADMIN"),
+    "blanks-around": (" Supervisor ", "SUPERVISOR"),
+    "line-break-after": ("admin\n", "ADMIN"),
+    "str-subclass": (_StrRole("employee"), "EMPLOYEE"),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", [r for r, _ in _STAFF.values()], ids=list(_STAFF))
+async def test_every_staff_role_still_reads_as_staff(role):
+    """The control: without it, a rule that answered GUEST to everybody would pass the tests above."""
+    _, res = await _voice("me mostra o cadastro", f"O CPF e {CLIENT_CPF}.", role=role)
+    assert CLIENT_CPF in res.response
+    assert [f.provenance for f in res.pii_findings] == [vocab.PII_PROVENANCE_READER_STAFF]
+    assert ProvenanceContext(reader_role=role).reader_is_staff is True
+
+
+@pytest.mark.parametrize("role,name", list(_STAFF.values()), ids=list(_STAFF))
+def test_the_sanitizer_answers_the_member_of_the_set(role, name):
+    assert sanitize_reader_role(role) == name
+
+
+def test_the_staff_set_is_exactly_these_three_names():
+    """Adding a name widens what may leave, so it is a decision and not a side effect."""
+    assert vocab.READER_STAFF_ROLES == {"EMPLOYEE", "SUPERVISOR", "ADMIN"}
+
+
+@pytest.mark.asyncio
+async def test_under_observation_an_unknown_role_changes_the_record_and_not_the_text():
+    reply = f"O CPF e {CLIENT_CPF}."
+    _, res = await _voice("me mostra o cadastro", reply, role="VISITOR",
+                          mode=vocab.PII_MODE_OBSERVE)
+    assert res.response == reply
+    assert "pii:would_redact_in_output" in res.adjustments
+    assert "pii:provenance_not_from_contact" in res.adjustments

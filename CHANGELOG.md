@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table; a write policy
+## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
 
@@ -21,6 +21,11 @@
   empty table every write asks. What a source says needs confirmation is held whatever the tables say,
   even when the same source calls the tool a read, and a policy that raises or does not answer with a
   boolean is read as the strict answer. → `docs/TOOLS.md`
+- **`ids_proven_by(tool, arguments, result, *, for_tool, guarded)`** (`cogno_anima.tools`): the ids
+  one successful tool result proves for a call to `for_tool`. For a host that decides on its own
+  whether an id was read this turn: pass what it returns to `id_was_read`.
+- **`vocab.READER_STAFF_ROLES`**: the closed set of role names the outgoing-PII rule reads as staff
+  (`EMPLOYEE`, `SUPERVISOR`, `ADMIN`).
 - **`cogno_anima.security.visible_text`**: `visible_text(text)` is the text without the characters no
   screen shows, and `visible(value)` the same over a JSON value. Letters, accents, spaces, line breaks
   and emoji stay byte for byte. For a host to apply where a text enters.
@@ -32,6 +37,25 @@
 
 ### Security
 
+- **An id is proven per tool, by the read that tool declares.** `IdProvenanceDispatcher` pooled the
+  results of the turn, so an id written as free text through one tool (a reminder, a note, a draft) and
+  listed back by another was proven for every guarded tool. A guarded tool that declares its read now
+  accepts the ids of that read's results only. An id created this turn is refused until the read
+  returned it. Free text inside the declared read itself still proves: do not declare a read that
+  prints text a person or a model wrote. The refusal and its event are byte for byte the ones they
+  were. The table of what is accepted is in `docs/TOOLS.md`. No prompt moved by a byte.
+- **An id a tool only repeats is not an id read.** Where a guarded map has a bare string, which
+  declares no read, a successful result proves what it printed minus what its own call was given: the
+  arguments' keys and values, at any depth, in any case.
+- **A malformed entry of the guarded map is refused when the dispatcher is built**, with a
+  `ValueError` that names the entry. A one-name tuple used to raise inside the guarded call, and a blank
+  argument name guarded nothing.
+- **An unknown reader role is a guest.** The outgoing-PII rule reads `mk.PII_READER_ROLE` by membership
+  in `vocab.READER_STAFF_ROLES`. Any other name is an unknown reader and gets what a visitor gets:
+  masked under `enforce`, recorded under `observe`. Before, only `GUEST` and a blank did. The three
+  staff names read as they did, in any case and with surrounding blanks. `sanitize_reader_role` returns
+  the member, upper-cased, or `""`. A host whose roles have other names maps them when it stamps the
+  key. No prompt moved by a byte.
 - **The structural half of the prompt guard compares what a reader sees.** A reserved header, a tag of
   `FENCE_TAGS` and a marker of `reserved_markers()` in untrusted text were compared character by
   character; they are now compared over a normalised reading of it. The edit is the one it was (a
@@ -81,6 +105,11 @@
   the router alone, a source whose `requires_confirmation` answered `None` had its tool run without the
   question. Only `False` lets the call through now, as for the finer predicate. A source that answers with
   booleans, or has no such member, is read as before.
+- **A second ask replaces the first, also when it names nothing.** When the same call asked twice in a
+  turn (`ToolResult.needs_confirmation`), `ConfirmArgumentRecordingDispatcher` kept the
+  `confirm_arguments` of the first ask if the second one named none, or more than `MAX_CONFIRM_ARGS`,
+  and the person's yes replayed them. Each ask now drops what the earlier one left. A call that asks
+  once, or names its arguments again, is recorded as it was.
 - **A call that only proposes a write is not counted as a write.** A tool may run, commit nothing and
   ask first (`ToolResult.needs_confirmation`), and its result may still say `ok=True, side_effect=True`.
   `CommitRecordingDispatcher` recorded such a result as a commit, and `PreJudgeDispatcher` filed it as

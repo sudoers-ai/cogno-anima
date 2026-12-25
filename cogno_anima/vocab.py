@@ -116,6 +116,11 @@ PII_PROVENANCE_SESSION = "contact_session"  # said earlier in THIS session → m
 # authorised a READ, not re-emission onto a chat transport, so this widens what may reach an
 # employee's WhatsApp. It is a deliberate trade, not an oversight.
 PII_PROVENANCE_READER_STAFF = "reader_is_staff"
+#: The role names read as STAFF when the outgoing-PII rule asks who is reading. A CLOSED set: any
+#: other name is an unknown reader, and an unknown reader gets what a GUEST gets. A host whose
+#: roles have other names maps them to these when it stamps ``metakeys.PII_READER_ROLE``. Read
+#: through ``security.redaction.sanitize_reader_role``, never compared by hand.
+READER_STAFF_ROLES: frozenset[str] = frozenset({"EMPLOYEE", "SUPERVISOR", "ADMIN"})
 PII_PROVENANCE_UNKNOWN = "not_from_contact"  # everything else → masked in place
 
 VALID_PII_PROVENANCE: frozenset[str] = frozenset(
