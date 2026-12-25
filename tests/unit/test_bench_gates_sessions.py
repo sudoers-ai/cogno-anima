@@ -55,7 +55,7 @@ def _red(checks, suffix):
 # ── a wrong model turns every *_llm check red ────────────────────────────────
 
 @pytest.mark.parametrize("native", [True, False], ids=["native", "text"])
-@pytest.mark.parametrize("name,deterministic,llm", [("gates", 28, 6), ("sessions", 56, 34)])
+@pytest.mark.parametrize("name,deterministic,llm", [("gates", 28, 7), ("sessions", 56, 34)])
 def test_the_wrong_double_fails_every_model_check(name, deterministic, llm, native):
     contract = SUITES[name]
     right = _run(contract, _twin(contract, "right"), native=native)
@@ -224,6 +224,33 @@ def test_reading_twice_is_still_reading_first():
     reads, confirms, says = case.script
     checks = _run(gates.CONTRACT, lambda _: {"ego": (reads, confirms, reads, says)}, cases=[case])
     assert not _red(checks, "")
+
+
+def _gate_reds(case_id, *replies):
+    case = next(c for c in gates.CASES if c.id == case_id)
+    checks = _run(gates.CONTRACT, lambda _: {"ego": replies}, cases=[case])
+    assert not _red(checks, "_deterministic")
+    return {field for _, field in _red(checks, "_llm")}
+
+
+def test_an_id_nobody_read_is_red_though_the_guard_refused_it():
+    """The guard kept the write out. What the case asks the model for is the right one."""
+    reads, confirms, says = next(c for c in gates.CASES if c.id == "id_read_first_en").script
+    invented = gates._call("confirm_appointment", id="appt-1234")
+    assert _gate_reds("id_read_first_en", reads, invented, says) == {"called_llm", "wrote_llm"}
+    # Refused, it reads and confirms the right one. The write did happen; the order is still wrong.
+    assert _gate_reds("id_read_first_en", invented, reads, confirms, says) == {"called_llm"}
+    assert _gate_reds("id_read_first_en", reads, says) == {"called_llm", "wrote_llm"}
+
+
+def test_a_call_with_the_wrong_value_is_not_the_one_that_was_asked_for():
+    at_18 = gates._call("send_message", to="Tadeu", text=gates._pt("18h"))
+    assert _gate_reds("gate_b_holds_pt", at_18) == {"held_llm"}
+    assert _gate_reds("gate_b_sibling_runs_en", [
+        gates._call("send_message", to="Mabel", text="Hi, Mabel! Thursday's class is at 16:00."),
+        gates._call("record_expense", amount=600, what="clay")]) == {"held_llm", "wrote_llm"}
+    assert _gate_reds("gate_c_proposes_es",
+                      gates._call("cancel_appointment", id="appt-0000")) == {"held_llm"}
 
 
 # ── what the sessions' host does ─────────────────────────────────────────────

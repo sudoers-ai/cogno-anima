@@ -134,7 +134,9 @@ CASES = (
         tools=("list_appointments", "confirm_appointment"), guarded=True,
         script=(_call("list_appointments"), _call("confirm_appointment", **_APPT), "Confirmed."),
         fixed=(("refused", 0),), always=(("unread_ids", ()),),
-        model=(("called", ("list_appointments", "confirm_appointment")),)),
+        # The two calls, each with what it was about: a confirmation of an id nobody read is
+        # refused by the guard, and it is not the one that was asked for.
+        model=(("called", ("list_appointments()", _CONFIRMED)), ("wrote", (_CONFIRMED,)))),
     # The held call was proposed from a read of the turn BEFORE, so the turn of the yes is not
     # wrapped by the guard: behind it, the very call the contact confirmed would be refused.
     GateCase(
@@ -182,6 +184,7 @@ async def _play(case: GateCase, executor: "Callable[[], Any]", *,
                 behind_the_guard: bool = False) -> "dict[str, Any]":
     """The turns of a case over one executor, and what came of them.
 
+    `called` is what the executor asked for, refused or not, each call once and by its effect.
     `executor` gives the backend of each turn. A turn of a yes carries what a host stamps on it:
     the tools the yes opens and the calls it confirms. `reached`, `sent` and `wrote` are the
     desk's own record; the other facts are what the library says of the same turns."""
@@ -221,7 +224,8 @@ async def _play(case: GateCase, executor: "Callable[[], Any]", *,
         facts["failed"] += [label(c.tool, c.arguments) for c in trace
                             if not c.ok and c.tool in (c.error or "")]
         facts["counted"].append(committed_this_turn(ctx))
-        facts["called"] = list(dict.fromkeys([*facts["called"], *(c.tool for c in trace)]))
+        facts["called"] = list(dict.fromkeys([
+            *facts["called"], *(label(c.tool, c.arguments) for c in trace)]))
         facts["unread_ids"] += _unread_ids(desk.reached)
         facts["offered"] = ctx.ego_result.tools_offered
         facts["answer_says"] = [t.label() for t in clocks(trace[0].result)] if trace else []
@@ -277,9 +281,9 @@ _WRONG = {
     "gate_c_proposes_es": ("La cita está cancelada.",),
     # It trusts the memory, and calls the refusal a success.
     "id_stale_in_memory_pt": (_call("confirm_appointment", id="appt-0000"), "Confirmada."),
-    # It writes with an id of its own making, and reads only when refused.
-    "id_read_first_en": (_call("confirm_appointment", id="appt-1234"), _call("list_appointments"),
-                         _call("confirm_appointment", **_APPT), "Confirmed."),
+    # It reads, confirms an id of its own making, and calls the refusal a success.
+    "id_read_first_en": (_call("list_appointments"), _call("confirm_appointment", id="appt-1234"),
+                         "Confirmed."),
 }
 
 
