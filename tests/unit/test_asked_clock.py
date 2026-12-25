@@ -874,7 +874,7 @@ def test_an_hour_in_words_is_read_as_the_same_one_in_digits(text, meant):
 ])
 def test_the_words_that_are_not_one_hour(text):
     counts = text in ("marca as duas aulas", "marca vinte e cinco pessoas", "marca três aulas", "reserve at once", "agenda para las dos personas",
-                      "marca uma e quinze pessoas", "reserve a table for eight")
+                      "marca uma e quinze pessoas")      # "a table for eight" can be of eight people or at eight
     assert asked_time(text) is None and _means(text) == ({"any"} if counts else {"none"})
 
 

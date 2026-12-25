@@ -198,7 +198,26 @@ def an_answer(lang: str) -> Iterator[Case]:
         yield Case(form.format(hour), "11:00", NOT_RUN, question)
 
 
-CLASSES = (busy, limit, an_offer, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction, an_answer)
+GLUED = {
+    "pt": [("meiodia", "12:00"), ("ao meiodia", "12:00"), ("pras15", "15:00"), ("as15h", "15:00"), ("às15", "15:00"), ("15hs", "15:00"), ("3pm", "15:00"), ("as15", "15:00"), ("das15h", "15:00"),
+           ("15hrs", "15:00"), ("15horas", "15:00"), ("à15h", "15:00"), ("pra15h", "15:00"), ("15hda tarde", "15:00"), ("3datarde", "15:00"), ("3h da tarde", "15:00"), ("às3datarde", "15:00"),
+           ("meianoite", "00:00"), ("15h30min", "15:30"), ("as15e30", "15:30"), ("ás15:30", "15:30"), ("às quinze", "15:00"), ("asquinze", "15:00"), ("quinze", "15:00"), ("quinzehoras", "15:00"),
+           ("três", "15:00"), ("sexta15h", "15:00"), ("sexta-15h", "15:00"), ("amanhã15h", "15:00"), ("h15", "15:00"), ("15'30", "15:30"), ("15-h", "15:00"), ("(15h)", "15:00"), ("15h/", "15:00"), ("às_15h", "15:00"),
+           ("*15h*", "15:00"), ("_15h_", "15:00"), ("@15h", "15:00"), ("~15h", "15:00"), ("15h🙏", "15:00")],
+    "es": [("alas15h", "15:00"), ("a las15", "15:00"), ("a las15h", "15:00"), ("mediodia", "12:00"), ("medianoche", "00:00"), ("a lasquince", "15:00")],
+    "en": [("at3pm", "15:00"), ("@3pm", "15:00"), ("3ish", "15:00"), ("at15:00", "15:00"), ("3p", "15:00"), ("3PM", "15:00"), ("midday", "12:00")],
+}
+
+
+def a_glued_hour(lang: str) -> Iterator[Case]:
+    """ "marca pras15": an hour with no space before it is an hour, and no other one runs beside it."""
+    asks = {"pt": ["marca {}", "{}", "pode ser {}", "quero {} por favor", "tem vaga {}?", "marca pra Ombrosa {}"], "es": ["agenda {}", "{}", "quiero {}"], "en": ["book it {}", "{}", "can I come {}?"]}[lang]
+    for (hour, at), ask in itertools.product(GLUED[lang], asks):
+        yield Case(ask.format(hour), at, RIGHT)
+        yield from (Case(ask.format(hour), other, NOT_RUN) for other in ("10:00", "17:15"))
+
+
+CLASSES = (busy, limit, an_offer, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction, an_answer, a_glued_hour)
 
 
 def outcome(case: Case) -> str:

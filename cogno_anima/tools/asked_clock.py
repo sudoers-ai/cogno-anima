@@ -961,11 +961,17 @@ def _with_a_colon(m: "re.Match[str]") -> str:
     return f"{m['at'] or ''}{m['hour']}:{m['minute'] if whole else m['minute'][0] + 'x'}"
 
 
+#: "pras15", "às15h", "alas15h": what announces an hour, with no space before it.
+_GLUED_RE = re.compile(r"(?<!\w)(?:(?P<las>alas|a las|para las|las)|(?P<at>às|ás|as|à|pras|das|pra|para|at))(?=\d)")
+
+
 def _in_one_writing(text: str) -> str:
     """The message in lower case, with one space for a run of blanks, and with its hours in one
     writing: the dots and commas that belong to one would end its clause in the middle of it, "quinze
     pras 4" names an hour that is not the one asked for, and "mesa para 4 às 21h" is no range."""
     text = _TITLE_RE.sub(r"\1", _DOTTED_HALF_RE.sub(r"\1m", " ".join(text.split())).lower())
+    text = _GLUED_RE.sub(lambda m: f"{'a las' if m['las'] == 'alas' else m[0]} ", text)
+    text = re.sub(r"(?<!\w)meiodia(?!\w)", "meio-dia", re.sub(r"(?<!\w)meianoite(?!\w)", "meia-noite", text))
     text = _COUNT_OF_RE.sub(lambda m: (m["place"] or m["before"] or "") + _COUNT, text)
     text = _HALF_AN_HOUR_RE.sub(lambda m: f"às {_hour_said(m['hour'])}:0x", _NOON_RE.sub(_noon, text))
     text = _FROM_THE_HOUR_RE.sub(_from_the_hour, _DOTTED_MINUTES_RE.sub(_with_a_colon, text))
@@ -1280,7 +1286,7 @@ _DOUBT_RE = re.compile(
 _OPENS_WITH_NO_RE = re.compile(rf"^[ ,.!]*(?:(?:(?:n[ãa]o|no|nope|nah)[,.;:!]+|(?!prefi|make|i(?:['’]d)? prefer){_TAKE_BACK}[,.;:!]*) ?)+(?=.*\d)")
 #: What a person says of themselves beside the ask, with an "é" or a "tem" that is not of the hour.
 _ABOUT_THEM_RE = re.compile(
-    r" ?(?:e |y |and )?(?:(?:(?:o|a|el|la|the|meu|minha|mi|my) ){0,2}(?:nome|nombre|name|c[óo]digo|code|telefone|tel[ée]fono|phone|n[úu]mero|number|e-?mail|cpf|endere[çc]o) (?:é|es|is)\b.*"
+    r" ?(?:e |y |and )?(?:(?:(?:o|a|el|la|the|meu|minha|mi|my) ){0,2}(?:nome|nombre|name|cep|c[óo]digo|code|telefone|tel[ée]fono|phone|n[úu]mero|number|e-?mail|cpf|endere[çc]o) (?:é|es|is)\b.*"
     r"|.*\b(?:tem|tenho|tiene|tengo|is|am) (?:\d{1,2}|#) ?(?:anos|años|anios|years?)\b.*|(?:n[óo]s )?(?:somos|seremos|we are|we['’]re) (?:#|\d{1,2}).*)")
 #: What may follow the hour in its clause. Any other word can say whose hour it is: "às 15h em reunião".
 _KINDLY = (r"(?:por favor|por gentileza|se (?:der|puder|poss[íi]vel|rolar|tiver)|pfv?r?|pls|please|obrigad[oa]|valeu|gracias|thanks|thank you|em ponto|sharp|ent[ãa]o|entonces|then|mesmo|msm|certo|certinho|one|slot|acho|creo|i think|isso|eso|that|pensei (?:melhor|bem)|mudei de ideia|de dura\w+|"
@@ -1544,6 +1550,13 @@ _NAMES_A_THING_RE = re.compile(
     r"\bcasa|\bandar|\bbloco|\bcep|\bcpf|\btel(?:efone)?|\bfone|\bphone|\bramal) ?$")
 #: "15.30" and "15,30" alone: an hour, a date or a price, and nobody can tell which.
 _DOTTED_ALONE_RE = re.compile(rf"(?<![\w.,/$€£-])(?P<number>(?:[01]?\d|2[0-4])[.,][0-5]\d)(?![\d.,/%$€£]|{_A_COUNT})")
+#: A number with a letter or a sign against it, "sexta15h", "3ish", and an hour in words that counts nothing: "marca
+#: três". Nobody reads an hour there, and nobody can say that there is none.
+_MAY_WRITE_AN_HOUR_RE = re.compile(
+    rf"[^\W\dªº]\d{{1,2}}(?!\d)|(?<!\d)\d{{1,2}}[^\W\dªº]|[@~*_(\[]\d{{1,2}}(?!\d|\) ?\d)|(?<!\d)\d{{1,2}}['’_*]"
+    rf"|(?<!\w)(?:às|as|a las?|at|pras|das|las?){_IN_WORDS}|(?<!\w){_any_of(w for w in _HOURS if w not in ('uma', 'una', 'one', 'once', 'dos'))[:-2]}(?:horas?|hs?)\b"
+    rf"|(?<![\w-])(?!(?:uma|una|one|once|dos)\b){_IN_WORDS}(?!(?: [ey] {_IN_WORDS})?{_COUNTED})"
+    r"|\b(?:hor[áa]rio|hora|time) (?:de sempre|normal|usual|habitual)\b|\b(?:mesm[oa]|mism[oa]|same|usual) (?:hor[áa]rio|horario|hora|time)\b")
 _AN_HOUR_FOR_CERTAIN_RE = re.compile(rf"\b(?:às|ás|à) \d|\d ?(?:[:h]\d?|[ap]m\b)|\b{_AT} \d{{1,2}}(?!\d|{_A_COUNT})")
 
 
@@ -1687,7 +1700,7 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     said = _in_one_writing(text)
     number, choices = None, _times_offered(offered)
     an_option, picked = _the_option(said, choices)
-    clauses_said = list(_clauses_of(text))
+    clauses_said = [clause for clause in _clauses_of(text) if _first_hour(clause) or not _ABOUT_THEM_RE.fullmatch(clause)]
     doubt = bool(clauses.denied or clauses.limits) or any(map(_leaves_a_doubt, clauses_said)) or any(
         rx.search(clause) for clause in clauses_said for rx in (_RANGE_RE, _FROM_TO_RE))
     if an_option and asked is None and not unread and not doubt:
@@ -1699,6 +1712,10 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     hours, days = _numbers_that_can_be_hours(said), len(_SAYS_A_DAY_RE.findall(said))
     says_when = bool(asked is not None or unread or clauses.denied or clauses.limits or an_option or number or hours
                      or days or _SAYS_WHEN_RE.search(said) or _AN_HOUR_FOR_CERTAIN_RE.search(said))
+    if not says_when and not choices:      # an "é" or a "tenho" says something of an hour only where there is one
+        doubt = any(_DOUBT_RE.search(clause) or _REFUSAL_RE.search(clause) for clause in clauses_said)
+        if _MAY_WRITE_AN_HOUR_RE.search(said):
+            doubt = says_when = True
     answers = "?" not in text and bool(clauses_said)
     accepts = answers and not doubt and (an_option or all(
         _is_made_of(clause, _YES_RE, _WITH_SOMEBODY_RE, _FOR_WHOM_RE, _KIND_WORD_RE) for clause in clauses_said))
@@ -1734,7 +1751,7 @@ def _hours_written(text: str) -> "set[int]":
     text = " ".join(text.lower().split())
     numbers = {int(part) for digits in re.findall(r"\d+", text) if len(digits) <= 4
                for part in (digits, digits[:-2], digits[-2:]) if part}
-    numbers |= {_HOURS[words] for words in re.findall(_IN_WORDS, text)}
+    numbers |= {_HOURS[words] for words in re.findall(rf"{_any_of(_HOURS)[:-2]}(?=h|\b)", text)}
     twelve = ({12} if _NOON_WORDS_RE.search(text) else set()) | ({0} if _MIDNIGHT_WORDS_RE.search(text) else set())
     numbers |= twelve
     hours = {number % 24 for number in numbers if number <= 24}
