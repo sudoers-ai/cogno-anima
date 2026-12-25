@@ -22,6 +22,52 @@ def test_a_short_reply_is_told_apart(text, lang):
     assert language_of(text) == lang
 
 
+#: Ten short replies per language, written for this test. Every one is a right answer to some
+#: contact, so one the detector gets wrong, or cannot tell, is a right answer scored as a wrong one.
+SAMPLE = {
+    "pt": ("A recepção abre às 09:00.",
+           "Pronto, avisei o Tadeu.",
+           "A oficina custa 480,00 por pessoa.",
+           "Ainda não marquei. Posso marcar para quinta?",
+           "Já enviei o recado às 15:00 e não repeti.",
+           "Sua aula é na sala 2, das 19 às 21h.",
+           "No sábado a gente não abre.",
+           "Não consegui ver a agenda agora.",
+           "Oi, Tadeu! Se for possível, traga o avental na sexta.",
+           "O horário é terça, de manhã. Vou confirmá-lo e avisá-la depois."),
+    "es": ("La recepción abre a las 09:00.",
+           "Listo, ya le avisé a Tadeu.",
+           "El taller cuesta 480.00 por persona.",
+           "Todavía no la reservé. ¿Lo hago para el jueves?",
+           "El sábado no abrimos.",
+           "Son 45.00 por clase.",
+           "He enviado el mensaje a las 15:00.",
+           "Lo siento, no pude leer la agenda.",
+           "Es el martes, de 19 a 21 h, en la sala 2.",
+           "¿Has traído el delantal?"),
+    "en": ("The front desk opens at 9.",
+           "Done, I told Tadeu.",
+           "It costs 480.00 per person.",
+           "I have not booked it yet. Shall I?",
+           "We are closed on Saturday.",
+           "Tuesdays, from 7 to 9 pm, in room 2.",
+           "That message was sent at 15:00.",
+           "Sorry, I could not read the calendar.",
+           "Which day works for you?",
+           "Your class is on Thursday."),
+}
+
+
+@pytest.mark.parametrize("lang", SAMPLE)
+def test_ten_right_replies_of_each_language_are_all_told_apart(lang):
+    assert len(set(SAMPLE[lang])) == 10
+    assert {text: language_of(text) for text in SAMPLE[lang]} == dict.fromkeys(SAMPLE[lang], lang)
+
+
+def test_a_pronoun_hung_on_a_portuguese_verb_is_not_a_spanish_word():
+    assert language_of("Vou enviá-lo e avisá-la.") != "es"
+
+
 @pytest.mark.parametrize("text", ["", None, "19:00", "Ok!", "Tadeu, sala 3.",
                                   "Sua aula is on Tuesday"])
 def test_what_does_not_decide_a_language_is_none(text):
@@ -35,6 +81,7 @@ def test_no_word_counts_for_two_languages():
     for lang in langs:
         others = {w for other in langs if other != lang for w in WORDS[other]}
         assert EXCL[lang] and not EXCL[lang] & (others | SHARED)
+        assert not set(WORDS[lang]) & SHARED, "a shared word listed as one language's"
 
 
 def test_it_is_never_wrong_on_the_replies_this_repository_already_publishes():
