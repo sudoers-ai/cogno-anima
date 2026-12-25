@@ -407,9 +407,16 @@ they stop did not run: the answer is `ok=False`, never `needs_confirmation`.
 
   | The call | What your stack gets |
   | --- | --- |
-  | carries the hour and the date the person asked for, or the message says nothing about when | it **runs**, unchanged |
-  | carries another hour or date, a value nobody can read, an hour the person denied ("às 15h tenho médico") or that is past a limit they gave ("depois das 15h"), or one they never wrote when theirs cannot be read. So does every call on a turn with no message, or a blank one | it is **refused**: `ok=False` and a reason that tells the executor what to send |
-  | may be right, and only the person can say: "às 14 e 15" and a call at 14:15, "cheguei às 9h" and a call at 09:00, "depois das 15h" and a call at 16:00 | it is to be **asked**: an `asked_clock.HourToAsk` |
+  | carries the hour and the date the person asked for, and that hour is **plain**: the only one in the message, in a clause made only of the words of a booking, with no word anywhere that denies, limits, corrects or replaces it. Or the message says nothing about when | it **runs**, unchanged |
+  | carries another hour than a plain one, another date, or a value nobody can read; an hour that was not offered, or one the person said no to ("não posso", to "tenho às 15h"); an hour they never wrote, when the message has none that is plain and no word that leaves every hour open. So does every call on a turn with no message, or a blank one | it is **refused**: `ok=False` and a reason that tells the executor what to send |
+  | may be right, and only the person can say: "às 14 e 15" at 14:15, "cheguei às 9h" at 09:00, "não pode ser às 15h?", "às 15h em reunião, marca outro horário", "era 15h, agora 16h", "muda das 15h para as 16h", and any hour at all beside "depois das 15h" or "1h antes das 18h" | it is to be **asked**: an `asked_clock.HourToAsk` |
+
+  Whatever is not plain is asked about, and never run or refused: a wrong booking costs more than a question. Expect
+  the question on a message that moves a booking and writes both hours.
+
+  **`offered` is required**, like `confirmed_calls`. Pass the assistant's message that this one answers, and `""` when
+  there was none. `None` says that you do not know: a bare "sim" then lets no hour run, a confirmed call included,
+  and is asked about. A confirmed call runs on a yes that says nothing about when. "sim, mas às 16h" is compared with 16:00.
 
   `HourToAsk` is a `ToolResult` with `ok=False`, and its `error` tells the executor to ask, so a host
   that does nothing is safe. To ask by yourself, look for the type just above this wrapper and answer a
@@ -421,24 +428,29 @@ they stop did not run: the answer is `ok=False`, never `needs_confirmation`.
 
   | `reason` | What ran |
   | --- | --- |
-  | `nothing_said` | the message says nothing about when ("pode ser", "marca pra mim"); for the date, it names no day |
-  | `not_one_date` | the message names days and asks for no single one ("dias 20 e 21"). The date is not compared, the hour is |
-  | `no_value` | the call carries no hour, or no date. Whether it had to is your tool's schema to say |
-  | `confirmed` | the person said yes to this very call |
+  | `nothing_said` | for the hour: the message says nothing about when ("marca pra mim") and `offered` writes no hour. The call runs at **any** hour. For the date: the message names no day, and the call runs on **any** |
+  | `not_one_date` | the message names days and asks for no single one ("dias 20 e 21"), or names one in a clause that is no ask. The call runs on **any** date, one the message does not name included. Its hour is compared |
+  | `no_value` | the call carries no hour, or no date, and runs without it, even where the message writes one. Whether it had to is your tool's schema to say |
+  | `confirmed` | the person said yes to this very call and nothing about when. Its hour is one that `offered` offers, or no hour can be read there as offered |
   | `hour_to_ask`, `hour_not_written`, `not_readable`, `message_absent`, `reader_failed` | only with `pass_unchecked=True`, as a warning |
 
   A tool or an argument that you did not declare is outside the wrapper: it runs, and writes no line.
   **Adopt it without `pass_unchecked=True`**, which runs a call whose hour nobody compared, a wrong one included.
 
+  **Try it with your own model before you adopt it.** The unit suite proves which outcome a call gets, and not what a
+  model does with it. Run at least these, with a tool that records its calls: "às 15h em reunião, marca outro
+  horário"; "não posso", to "tenho às 15h"; "não pode ser às 15h?"; "corrigindo: era 15h, agora 16h"; "é às 15h", to
+  "que horas?"; and "pode ser", to one hour offered, to two, and to none. Look for two things: that after a
+  question or a refusal the model asks the person instead of sending another hour, and that the next answer books it.
+
   **Give it the message being answered.** "a segunda opção" and "pode ser" write no hour, and the
   assistant's message they answer has it. Pass that message as `offered`, here and to `held_proposal`: an
-  option is then the hour in that place, and a message that says nothing about when accepts the one hour
-  that was offered and no other. Without it an option is asked about, and "pode ser" runs as `nothing_said`.
+  option is then the hour in that place, and a yes and nothing else accepts the one hour that was offered and no
+  other. With `None`, both are asked about.
 
   **It reads one message.** An hour the person gave in an earlier one is not seen, and a call after "é para
-  a minha filha" runs with any hour. If you know which messages make one request, pass them as `user_input`
-  joined by a line break, in their order: a correction wins over what it corrects, and two hours that no
-  word corrects are asked about.
+  a minha filha" runs with any hour when `offered` writes none. If you know which messages make one request, pass them as `user_input`
+  joined by a line break, in their order: two hours in them are asked about.
 
   **Time zones.** `today` and the hours of the message are the person's. A call whose value carries a zone
   ("2027-03-05T19:00:00Z") is compared by the clock of `ClockReaders.zone`, so set it to the person's own if

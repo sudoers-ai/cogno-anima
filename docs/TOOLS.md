@@ -77,17 +77,15 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   tool**: it does not end the turn, and any other call, a write included, still runs after it. `terminal_tools` is the caller's
   catalog and has no default. Fresh per turn. Import from `cogno_anima.tools.terminal_once`.
 - **`AskedClockDispatcher` + `divergence`/`held_proposal`** (`tools/asked_clock.py`) — a declared
-  write runs with the ONE hour and the ONE date the person asked for, or it does not run. The
-  message is read clause by clause, and only a booking ask that names a single point counts: a scheduling
-  verb, a wish, a question or an order with only the words of a booking before the hour (`tem vaga amanhã às
-  16h?`, `can I come at 4pm`, `ponme a las 16`), or a clause that opens with the hour. An hour that is
-  something else's is written and not asked for (`a loja fecha às 16h`, `quero estar em casa às 16h`). One the
-  person is busy with, denies or wants to avoid (`às 15h tenho médico`, `menos às 15h`) refuses a call at that
-  hour and no other. One after `depois das`, `antes de`, `a partir de` or `até`, an event between the two
-  included (`depois da reunião das 15h`), is a limit: a call on the wrong side is refused, and one that respects it
-  is asked about. The last hour said wins where it takes the
-  first one back (`às 15, aliás 16`, `às 15, não, 16`, `at 3, I mean 4`), and so does the last date. An hour that is denied is not the one
-  asked for: `às 15 não, só às 16` asks for 16:00, and `às 15 não` for none. An hour written with minutes is read
+  write runs with the ONE hour and the ONE date the person asked for, or it does not run. **Only a PLAIN
+  hour runs a call, and whatever is not plain is asked about**: a wrong hour that runs books the wrong time, a
+  right one that is refused blocks the person, and a question costs one message. An hour is plain when it is the
+  only one in the message, when its clause is a booking ask made only of the words of a booking (a list: `às 15h
+  em reunião`, `a loja fecha às 16h` and `quero estar em casa às 16h` have a word that is not on it), and when no word
+  of the message, in any clause, denies, limits, corrects or replaces an hour (`não pode ser às 15h?`, `menos às 15h`,
+  `depois das 15h`, `corrigindo: era 15h, agora 16h`, `outro horário`). A message with two hours is asked about
+  whichever one it seems to settle on (`às 15, aliás 16`, `muda das 15h para as 16h`). Dates keep their own rule: the last
+  one said wins where it takes the first one back. An hour written with minutes is read
   whole (`15h30`, `15:30h`, `15h30min`, `às 15.30`, `3:30 p.m.`, `3:30 da tarde`) or not at all, never as the hour
   without them. Minutes in words or apart are read too (`15h e meia`, `às 15 30`, `às 9 e 15`, `quinze pras 4`,
   `a las 4 menos cuarto`, `half past 3`), and so is an hour in words (`às oito e quinze`, `15 para as
@@ -99,23 +97,28 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   what it counts (`mesa para 4 às 21h`, `sala 3`, `table for 4`). An hour of 1 to 12 agrees with a call for either half of the
   day (`às 3:30` with 03:30 and 15:30) unless the message says which (`da tarde`, `de la tarde`, `in
   the afternoon`, `pm`), and then only with that one. All of it in Portuguese, Spanish and English. An answer
-  is read the same way (`16h`, `a das 16h`), a message that is one number runs a call at that hour and no other,
-  and `offered`, the assistant's message being answered, gives the hours of `a segunda opção` and `pode ser`. One
+  is read the same way (`16h`, `é às 16h`, `a das 16h`), and a message that is one number runs a call at that hour and no
+  other. `offered`, the assistant's message being answered, gives the hours of `a segunda opção` and `pode ser`: a yes
+  and nothing else runs the one hour offered, a no and nothing else (`não posso`) refuses it, and what is neither
+  (`vou pensar`) is asked about. It has no default: `""` says that there was no such message, and `None` that the
+  caller does not know, which lets no hour run on a bare `sim`. One
   message is read, not the conversation. A call value with a time zone is compared in `ClockReaders.zone`, and
   cannot be read without it. One predicate, two
   doors: at EXECUTE the call is refused recoverably with both values in the reason (a call the
-  person confirmed passes, once); at the HOLD the call never reaches `execute`, so `held_proposal`
+  person confirmed passes, once, on a yes that says nothing about when; `sim, mas às 16h` is compared); at the
+  HOLD the call never reaches `execute`, so `held_proposal`
   says the difference before the proposal. The caller brings everything that is its own, with no
   default: which writes and which arguments (`ClockArguments`), how a date is read (`ClockReaders`),
   today in the person's zone, and the sentences the person reads (`DivergenceWording`). **What could
   not be compared did not agree**: a reader that raises, or a value nobody can read in the call,
   refuses the call (`CLOCK_NOT_COMPARED`) and makes the hold door say `DivergenceWording.unchecked`.
   **Three outcomes at EXECUTE.** The call RUNS when it agrees, or when the message says nothing about when.
-  It is REFUSED when it differs, when a value of it cannot be read, when the message is absent or blank, when its
-  hour is denied, past a limit or not among the offered ones, and, where nobody can read one hour asked for
-  in the MESSAGE (`às 14 e 15`, `sexta de manhã`), when the call's hour is none of the numbers the person wrote,
-  in digits or in words (`HourNotWritten`, `HOUR_NOT_WRITTEN`): a call at 10:00 is not what they asked
-  for, whatever that is. It is to be ASKED when its hour is one of them, or respects the limits they gave (`HourNotRead`): the result is a
+  It is REFUSED when the message asks for a plain hour and it carries another, when its date differs, when a value of
+  it cannot be read, when the message is absent or blank, when the person says no to what was offered or the
+  hour is not among the offered ones, and, where the message asks for no plain hour and has no word that leaves
+  every hour open, when the call's hour is none of the numbers the person wrote, in digits or in words
+  (`HourNotWritten`, `HOUR_NOT_WRITTEN`): a call at 10:00 is not what `às 14 e 15` asks for, whatever that is. It is to be ASKED when its hour is one of them, or when a word says no, gives a limit or measures from another
+  hour (`1h antes das 18h`, `das 14h às 16h`), whatever its hour is (`HourNotRead`): the result is a
   `HourToAsk`, a `ToolResult` with `ok=False` and nothing executed whose `error` tells the executor to
   ask the person, and whose type lets the host ask by itself instead, with a proposal of its own
   (`needs_confirmation=True`) that can offer `call_time`. The hold door says `unchecked` for both.

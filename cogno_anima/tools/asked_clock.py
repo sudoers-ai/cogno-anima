@@ -11,33 +11,34 @@ asks for and compares them with the arguments of a write the host declared.
   agrees with the message. One with another hour or another date is REFUSED recoverably
   (``ok=False``, no side effect, both values in the reason), so the executor corrects itself. One
   whose hour only the person can settle comes back to be ASKED (:class:`HourToAsk`), and does not
-  run either. A call the person already confirmed passes: they saw its values and said yes to them.
+  run either. A call the person already confirmed runs on a yes that says nothing about when: they saw its
+  values. A yes with an hour of its own ("sim, mas às 16h") is compared like any other message.
 * **Hold** — :func:`held_proposal`. A write that is held for confirmation never reaches
   ``execute``, so its proposal is where the difference is said. The two causes cannot be told
   apart there (the executor chose the wrong value, or the one asked for was taken and another is
   being offered), and naming both values is right for either.
 
-**What counts as the value asked for.** The message is read clause by clause, and only a clause
-that is a BOOKING ASK counts: one with a scheduling verb ("marca", "agenda", "pode ser"), one with a
-wish, a question or an order where only the words of a booking stand before the hour ("tem vaga amanhã
-às 16h?", "can I come at 4pm", "ponme a las 16"), or one that opens with a time or a date. Every other
-hour is about something else, or can be, and no call runs because of it: "a loja fecha às 16h", "quero
-estar em casa às 16h". The hours that are not the one asked for have a role of their own:
+**The rule.** An hour runs a call only when it is PLAIN, and whatever is not plain is asked about: a wrong hour
+that runs books the wrong time, a right one that is refused blocks the person, and a question costs one message.
+Plain means all of this:
 
-* **denied**: the person is busy then, cannot, will not or wants another ("às 15h tenho médico", "às 15
-  não dá", "menos às 15h", "at 3pm I have class"). A call at that hour is refused, and no other call is
-  refused because of it. What follows can say the hour instead ("às 15 não, só às 16");
-* **a limit**: the hour after "depois das", "antes de", "a partir de" or "até", the one of an event between
-  the two included ("depois da reunião das 15h"). A call on the wrong side is refused. One that respects
-  every limit is asked about, since nobody asked for that hour. "a partir das 15h" and "até as 15h" admit
-  15:00 itself, "depois das" and "antes das" do not;
-* **the one it leaves**: "muda das 15h para as 16h" asks for 16:00.
+* the message writes ONE hour, and no other number of it can be one. "às 15h, aliás 16h", "às 15 ou 16" and
+  "muda das 15h para as 16h" write two, and are asked about whichever one the message seems to settle on;
+* a clause that is a BOOKING ASK has it: one with a scheduling verb ("marca", "agenda", "pode ser"), a wish, a
+  question or an order ("tem vaga amanhã às 16h?", "can I come at 4pm", "ponme a las 16"), or one that opens with
+  a time or a date;
+* that clause is made only of the words of a booking. They are a list, and a word that is not on it can make the
+  hour somebody else's: "a loja fecha às 16h", "quero estar em casa às 16h", "às 15h em reunião";
+* no word of the message denies, limits, corrects or replaces an hour: "não", "exceto", "ocupado", "depois das",
+  "antes de", "até", "outro horário", "corrigindo". It does not matter which clause has the word, nor what it is about.
 
-A value that a later clause takes back does not count either: "às 15, aliás 16", "às 15, não, 16" and
-"at 3, I mean 4" ask for the last one said, and so does a message that is only a correction ("na
-verdade 16h", "corrigindo: 16h"). Neither does a value that is not a point: a bound, an
-approximation, an alternative, a range, several days, a quantity ("remarca as 2 consultas"). What is
-left must be exactly ONE hour, or ONE date.
+With a plain hour, a call at that hour runs and any other is refused. With one that is not plain, a call at an hour
+the message writes is asked about. So is any call at all where a word says no, gives a limit or measures from
+another hour, because the right one can then be an hour nobody wrote ("1h antes das 18h", "das 14h às 16h").
+
+A date has a rule of its own, and corrections count there: the last day said wins where it takes the first one
+back. A value that is not a point does not count: a bound, an approximation, an alternative, a range, several days,
+a quantity ("remarca as 2 consultas"). What is left must be exactly ONE date.
 
 * The comparison is by hour AND minute. An hour of 1 to 12 with no word for its half of the day has
   both readings ("às 3" agrees with ``03:00`` and ``15:00``, "3:30" with ``03:30`` and ``15:30``).
@@ -62,15 +63,20 @@ left must be exactly ONE hour, or ONE date.
 
 **An answer to a question** is read by the same reader: "16h", "às 4", "a das 16h". A message that is one
 number ("16", "quatro mesmo") lets a call at that hour run and refuses any other. It is not said to
-DIFFER from it, because it could be a day. "a segunda opção" and "pode ser" write no hour. The message they answer has it, and the
-caller can give it: ``offered``, the assistant's last message. With it, an option is the hour in that place;
-a message that says nothing about when accepts the one hour that was offered; with several offered the call
-is asked about when it is one of them, and in any case a call at an hour that was not offered is refused.
-Without ``offered``, an option is asked about and "pode ser" is a message that says nothing.
+DIFFER from it, because it could be a day. "a segunda opção" and "pode ser" write no hour. The message they
+answer has it, and the caller brings it: ``offered``, the assistant's last message. With an hour in it:
+
+* a yes and nothing else ("pode ser", "sim, por favor") runs a call at the one hour that was offered, is asked
+  about when several were, and refuses a call at any other. An option is the hour in that place;
+* a no and nothing else ("não posso", "no thanks") refuses the call;
+* what is neither ("vou pensar", "quanto custa?", "não tem problema") is asked about.
+
+``offered=""`` says that the assistant wrote nothing before this message, and ``None`` that the caller does not
+know. The second is the stricter one: a message that says nothing about when then runs no hour, and is asked about.
 
 **One message is read, and not the conversation.** An hour the person gave in an EARLIER message is not
 seen. A caller that knows which messages make one request can pass them joined by a line break, in their
-order: the last hour asked for by a correction wins, and two that no word corrects are asked about.
+order. Two hours in them are asked about.
 
 The hour is read in Portuguese, Spanish and English, and so are the words that ask for it. All of it is
 data, and nothing in it is shown to anybody. A form the reader does not know ("na hora do almoço") is an
@@ -83,7 +89,7 @@ the request.
 each value (``declared``: a tool that is not there is never compared, and none is guessed from a
 name). How a date is read (:class:`ClockReaders`: relative days, week days and written months need
 a calendar and a language, and a host already has one reader for them). Today, by the clock of the
-person's own zone. And, for the hold door, the sentences (:class:`DivergenceWording`).
+person's own zone. The calls the person confirmed, and the message they answer (``offered``). And, for the hold door, the sentences (:class:`DivergenceWording`).
 
 **A comparison that cannot be made is not an agreement.** When a reader raises, or the message asks
 for a value and nobody can read the one in the call, the execute door refuses the call and the hold
@@ -101,12 +107,15 @@ hold door says ``unchecked`` for all of them, because there a person reads the v
 **What runs with no comparison, and all of it.** Each writes a line in the log,
 ``event=asked_clock_passed_unchecked``, with the class of the reason and never a word of the message:
 
-* ``nothing_said``: the message says nothing about when ("pode ser", "marca pra mim"), and no ``offered``
-  message has an hour. It is the only way the HOUR of a call runs uncompared. The DATE of a call runs when the message names no day;
+* ``nothing_said``: for the hour, the message says nothing about when ("marca pra mim"), and the assistant's message,
+  which the caller brought, writes no hour. The call runs at ANY hour. For the date, the message names no day, and
+  the call runs on any;
 * ``not_one_date``: the message names days and asks for no single one ("dias 20 e 21"), or names one in a
-  clause that is no ask. The date of the call is not compared, its hour is;
-* ``no_value``: the call carries no hour, or no date. Whether it had to is the tool's schema to say;
-* ``confirmed``: the person said yes to this very call;
+  clause that is no ask. The call runs on ANY date, one the message does not name included. Its hour is compared;
+* ``no_value``: the call carries no hour, or no date, and runs without it, even where the message writes one.
+  Whether the call had to carry it is the tool's schema to say;
+* ``confirmed``: the person said yes to this very call, in a message that says nothing about when, and its hour is
+  one the assistant's message offered, or no hour can be read there as offered;
 * ``hour_to_ask``, ``hour_not_written``, ``not_readable``, ``message_absent`` and ``reader_failed``:
   only with ``pass_unchecked=True``, which runs everything this module could not compare.
 
@@ -1751,8 +1760,8 @@ def _hours_written(text: str) -> "set[int]":
 
 def asked_time(text: str) -> Optional[_Time]:
     """The ONE ``(hour, minute)`` the message asks for, or ``None``: none, two, a value that is
-    not a point, one that belongs to another clause, or one that cannot be read for certain
-    (:func:`divergence` tells that last case from the others).
+    not a point, one that belongs to another clause, one that is not plain (the module says what is), or one that
+    cannot be read for certain (:func:`divergence` tells those last cases from the others).
 
     The pair remembers whether the message said the half of the day, and :func:`meant_times` reads
     that from it: pass it on as it came, not a copy."""
@@ -1995,8 +2004,8 @@ def divergence(tool: str, arguments: Any, text: str, *, today: date,
     ``None`` means that the parts agree or that there was nothing to compare, and each declared part
     nobody compared writes one line in the log with its reason:
 
-    * ``nothing_said``: the message names no hour, no day and no part of one. For the date it is that
-      the message names no day;
+    * ``nothing_said``: neither the message nor ``offered`` says anything about when. For the date it is
+      that the message names no day;
     * ``not_one_date``: the message names days and asks for no single one ("dias 20 e 21");
     * ``no_value``: the call carries none there. Whether it had to is the tool's schema to say.
 
@@ -2004,8 +2013,8 @@ def divergence(tool: str, arguments: Any, text: str, *, today: date,
     hour asked for can be read, it raises :class:`HourNotWritten` for a call whose hour the person never
     wrote and :class:`HourNotRead` for one to ask about. A value of the call that nobody can read raises
     :class:`ClockUnreadable`, and so does a message that is not there. Another part that already differs is
-    said instead of any of them. ``offered`` is the assistant's message that ``text`` answers, for one that
-    takes up an hour without writing it. ``pass_unchecked=True`` (the literal) takes all of these as agreeing, and
+    said instead of any of them. ``offered`` is the assistant's message that ``text`` answers: ``""`` when
+    there was none, and ``None`` when nobody knows, which asks about a message that says nothing about when. ``pass_unchecked=True`` (the literal) takes all of these as agreeing, and
     logs each.
     """
     found, passed = _compared(tool, arguments, text, today=today, declared=declared, readers=readers,
@@ -2116,8 +2125,9 @@ class AskedClockDispatcher:
     ``user_input`` is the message of THIS turn. A turn with none (``None``, ``""``, blanks) has nothing
     to compare a write with, and refuses every declared one the person did not confirm.
     ``confirmed_calls`` are the calls the person said yes to on it, as
-    :func:`~cogno_anima.tools.confirm_args.held_calls` returns them. Each of those passes once,
-    compared by ``canonical`` (:func:`~cogno_anima.tools.confirmed_calls.take_confirmed`).
+    :func:`~cogno_anima.tools.confirm_args.held_calls` returns them. Each of those is recognised once,
+    by ``canonical`` (:func:`~cogno_anima.tools.confirmed_calls.take_confirmed`), and runs when the message says
+    nothing about when. A yes that does is compared, and so is one to a message that offered another hour.
 
     When the comparison cannot be made the call is refused with ``unchecked_refusal``. When the message
     says when and no hour asked for can be read in it, a call whose hour the person never wrote is refused
@@ -2126,8 +2136,9 @@ class AskedClockDispatcher:
     arms it. Every declared call that runs with no comparison writes a line in the log (the module says
     which those are).
 
-    ``offered`` is the assistant's message that ``user_input`` answers. Leave it out when there is none, or
-    when it is not known: "a segunda opção" is then asked about.
+    ``offered`` is the assistant's message that ``user_input`` answers, and it has no default: ``""`` when there
+    was none, and ``None`` when it is not known. A bare "sim" then lets no hour run, not even that of a call the
+    person confirmed, and is asked about.
     """
 
     def __init__(

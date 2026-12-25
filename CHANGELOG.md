@@ -14,20 +14,23 @@
   Any other tool still runs after it.
 - **`cogno_anima.tools.asked_clock`**: `AskedClockDispatcher` and `held_proposal`. A declared write runs
   with the one hour and the one date the person asked for. At execute a call has three outcomes. It
-  **runs** when it agrees. It is **refused** when it carries another value, one that cannot be read, an hour
-  the person denied ("às 15h tenho médico") or that is past a limit they gave ("depois das 15h"), or,
-  where nobody can read one hour asked for in the message ("às 14 e 15", "sexta de manhã"), an hour that is
-  none of the numbers the person wrote. It is to be **asked** when its hour is one of those: the result is a
-  `HourToAsk`, nothing ran, and the host or the executor asks the person. A blank message is no message, and
-  refuses. Every part that runs with no comparison writes `asked_clock_passed_unchecked` with a closed
-  `reason`: the message says nothing about when, names no single day, the call carries no value, or the
-  person confirmed it; `pass_unchecked=True` adds the rest. At the hold, the proposal says the
-  difference. The hour is read in Portuguese, Spanish and English, in digits or in words, whole
+  **runs** when it carries a plain hour: the only one in the message, in a clause made only of the words of a
+  booking, with no word that denies, limits, corrects or replaces it. It is **refused** when it carries another hour
+  than a plain one, another date, a value that cannot be read, an hour that was not offered or that the person said
+  no to ("não posso"), or one that is none of the numbers they wrote. Everything else is to be **asked**
+  ("às 14 e 15", "não pode ser às 15h?", "às 15h em reunião, marca outro horário", "era 15h, agora 16h", "1h
+  antes das 18h"): the result is a `HourToAsk`, nothing ran, and the host or the executor asks the person. A
+  blank message is no message, and refuses. Every part that runs with no comparison writes
+  `asked_clock_passed_unchecked` with a closed `reason`: the message says nothing about when, names no single day, the
+  call carries no value, or the person confirmed it; `pass_unchecked=True` adds the rest. At the hold, the proposal
+  says the difference. The hour is read in Portuguese, Spanish and English, in digits or in words, whole
   ("15:30h", "3.30 p.m.", "às 9 e 15", "15 para as oito", "las ocho menos cuarto", "half past seven") or
-  not at all. The last one said wins ("às 15, aliás 16", "na verdade 16h"). A length, the day of a month and
+  not at all. Two hours in one message are asked about, and so is a message that moves a
+  booking from one to the other. A length, the day of a month and
   a count of people ("mesa para 4 às 21h") are not hours. With no word for its half of the day, an hour up
-  to 12 has both readings. `offered` takes the assistant's message being answered ("a segunda opção"), and
-  `ClockReaders.zone` the person's time zone, for a call value that carries one.
+  to 12 has both readings. `offered`, the assistant's message being answered ("a segunda opção", "pode ser"), is
+  required, like the confirmed calls: `""` says there was none, and `None`, not known, lets no hour run on a bare
+  "sim". `ClockReaders.zone` takes the person's time zone, for a call value that carries one.
 
   The three are opt-in wrappers, imported by their own path. No prompt moved by a byte.
 - **`types.executions_of(ctx)`**: every execution record of the turn, once each, in the order of time
