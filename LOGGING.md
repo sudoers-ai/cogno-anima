@@ -37,7 +37,7 @@ reference host documents its side in its own `LOGGING.md`.
 - **WARNING** — 63 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
-- **INFO** — 28 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
+- **INFO** — 30 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
   `id`, `ego`), the EGO's `start` and each `step`, the cumulative drift, the scope verdict, the
   judge's approval, the voice, and what a tool wrapper decided.
 - **DEBUG** — 2 calls: a retry the EGO loop blocked (`blocked_retry`) and the NER's domains
@@ -127,9 +127,11 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.stages.scope_options` | `scope_options_failed` (`error`) | WARNING | the option selector's call raised; the refusal stands |
 | `cogno_anima.stages.scope_options` | `scope_options` (`outcome`, `offered`, `discarded`, `covered_unsupported`) | INFO | the option selector answered |
 | `cogno_anima.scope_table` | `scope_table_truncated` (`dropped`, `named`, `probed`, `cap`) | WARNING | the turn offers more tools than the scope guard's table names; once per set of dropped tools per process |
-| `cogno_anima.tools.asked_clock` | `asked_clock_check_failed` (`tool`, `error`) | WARNING | a declared write could not be compared with the hour or date the message asks for: a reader raised, or a value could not be read. The execute door refused the call, or ran it when the hour not read is the message's (`error=HourNotRead`) or the caller armed `pass_unchecked`; the hold door said the caller's `unchecked` sentence |
+| `cogno_anima.tools.asked_clock` | `asked_clock_check_failed` (`tool`, `error`) | WARNING | a declared write could not be compared with the hour or date the message asks for: a reader raised, or a value could not be read. The execute door refused the call; the hold door said the caller's `unchecked` sentence |
 | `cogno_anima.tools.asked_clock` | `asked_clock_divergence_named` (`tool`, `part`) | INFO | a held write carries another hour or date than the one asked for, and its proposal says both |
-| `cogno_anima.tools.asked_clock` | `asked_clock_refused_at_execute` (`tool`, `part`) | INFO | a write with another hour or date than the one asked for was refused before it ran |
+| `cogno_anima.tools.asked_clock` | `asked_clock_hour_to_ask` (`tool`) | INFO | nobody can read the message's hour for certain and the call's may be the one meant: the call did not run, and its result (`HourToAsk`) says to ask the person |
+| `cogno_anima.tools.asked_clock` | `asked_clock_passed_unchecked` (`tool`, `error`) | WARNING | the caller armed `pass_unchecked` and a value nobody compared was taken as agreeing: one line for each. `error` says why it was not compared (`HourNotRead`, `HourNotWritten`, `ClockUnreadable`, or the class a reader raised); `tool=-` is `day_is_grounded`, which is given no tool |
+| `cogno_anima.tools.asked_clock` | `asked_clock_refused_at_execute` (`tool`, `part`) | INFO | a write with another hour or date than the one asked for was refused before it ran. `part=hour_not_written`: nobody can read the message's hour for certain, and the call's is none of the numbers in the message |
 | `cogno_anima.tools.composite` | `tool_name_collision` (`name`) | WARNING | two sources offer a tool of the same name; the first one wins |
 | `cogno_anima.tools.confirm_args` | `confirm_args_too_many` (`tool`, `n`) | WARNING | a proposal named more confirmation arguments than the recorder keeps; they are dropped |
 | `cogno_anima.tools.confirmed_calls` | `confirmed_call_refused` (`tool`, `reason=not_the_confirmed_call`) | INFO | on the confirmation turn, a confirmed tool was called with other arguments, or a second time; it was refused |
@@ -154,8 +156,8 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.write_policy` | `deescalation_mask_degraded` (`offered_unclassified`) | WARNING | a tool of a frustrated turn could not be classified (no policy, a policy that raised, an answer that is no boolean): it was not offered, or, under the unsafe option `offer_unclassified`, it was |
 | `cogno_anima.utils` | `truncated_response` (`stage`, `attempt`, `attempts`, `chars`) | WARNING | a JSON stage's reply arrived cut mid-stream and the call is made again; `stage` is the stage that asked |
 
-`judge_pre_enforced` is emitted from two places with the same fields, and
-`asked_clock_check_failed` from three. Each has one row.
+`judge_pre_enforced`, `asked_clock_check_failed` and `asked_clock_refused_at_execute` are emitted
+from two places each, with the same fields. Each has one row.
 
 A line of a stage opens with `stage=<name>`: `noumeno`, `ner`, `id`, `ego`, `drift`,
 `superego` (the option selector and the scope guard's tool table log as `stage=superego`, each
@@ -278,7 +280,7 @@ There is no class for text, and no digest is logged today.
 | `offered_unclassified` | count | a boolean: the turn was offered a tool nobody classified, which may write |
 | `ok` | count | a boolean |
 | `outcome` | closed | the selector's outcome, or the pre-judge's (`executed`, `held`, `executed_fail_open`) |
-| `part` | closed | which value differs from the one asked for: `hour`, `date` or `hour_and_date` |
+| `part` | closed | which value differs from the one asked for: `hour`, `date` or `hour_and_date`; `hour_not_written` when the hour asked for could not be read |
 | `path` | closed | `native` or `text` |
 | `persona` | name | the host's persona label, cut at 40 characters, control characters removed |
 | `pii_risk` | closed | the PII risk level |

@@ -26,6 +26,8 @@ from cogno_anima.tools import ToolPolicyDispatcher
 from cogno_anima.tools import asked_clock as ac
 from cogno_anima.tools.asked_clock import (
     CLOCK_NOT_COMPARED,
+    HOUR_NOT_WRITTEN,
+    HOUR_TO_ASK,
     AskedClockDispatcher,
     ClockArguments,
     ClockReaders,
@@ -33,6 +35,8 @@ from cogno_anima.tools.asked_clock import (
     Divergence,
     DivergenceWording,
     HourNotRead,
+    HourNotWritten,
+    HourToAsk,
     asked_date,
     asked_hour,
     asked_time,
@@ -248,26 +252,98 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
 ])
 def test_an_hour_with_minutes_nobody_can_read_is_not_an_hour_nobody_asked_for(text):
     assert asked_time(text) is None and asked_hour(text) is None
-    with pytest.raises(HourNotRead):
-        _differs(RENT, _call(at="15:00"), text)
-    assert _differs(RENT, _call(at="15:00"), text, pass_unchecked=True) is None
+    for at in ("15:00", "06:41"):
+        with pytest.raises((HourNotRead, HourNotWritten)):
+            _differs(RENT, _call(at=at), text)
+        assert _differs(RENT, _call(at=at), text, pass_unchecked=True) is None
+        assert _held(_call(at=at), text).startswith("confira a hora — ")
+        source = _Source()
+        assert not _run(_gate(source, text), RENT, _call(at=at)).ok and source.calls == []
     assert _differs(RENT, {"day": "2027-03-05"}, text) is None      # the call carries no hour
     assert _differs("close_pier", _call(), text) is None            # nor does the tool declare one
-    assert _run(_gate(_Source(), text), RENT, _call(at="15:00")).ok      # no hour could agree with it
-    assert _held(_call(at="15:00"), text).startswith("confira a hora — ")
 
 
-def test_only_the_messages_hour_is_let_through_and_the_rest_is_compared(caplog):
+#: What somebody writes, an hour they may mean, and one they do not.
+_NOT_CERTAIN = [
+    # pt
+    ("marca às 15 e 30", "15:30", "10:00"), ("marca às 15 e 30", "15:00", "16:00"), ("marca às 3 e pouco", "15:10", "09:00"),
+    ("marca às 15h20 de novembro", "15:20", "14:00"), ("marca 15 pras 4", "15:45", "10:00"), ("marca 15 para as oito", "07:45", "10:00"),
+    ("marca às oito e sete", "20:07", "10:00"), ("reserva para 4 às 6", "18:00", "09:00"), ("às 15, não 16", "16:00", "10:00"),
+    ("marca às 3 da noite", "03:00", "20:00"), ("marca dez para o meio-dia", "11:50", "15:00"), ("às 15, aliás 16 ou 17", "17:00", "10:00"),
+    ("marca às vinte e três ou não às vinte e um e 5, marca às vinte e duas e 7", "22:07", "10:00"),
+    # es
+    ("agenda a las 15 y 30", "15:30", "10:00"), ("agenda a las 2 de la noche", "02:00", "20:00"), ("agenda diez para las ocho", "07:50", "15:00"),
+    # en
+    ("reserve at half seven", "18:30", "10:00"), ("reserve five to eight", "19:55", "10:00"), ("reserve at 3 and 20", "15:20", "10:00"),
+    ("reserve quarter to 12pm", "11:45", "15:00"), ("reserve at 15 30 may I come", "15:30", "10:00"),
+]
+
+
+@pytest.mark.parametrize("text,may_be,is_not", _NOT_CERTAIN)
+def test_only_an_hour_the_person_wrote_is_asked_about_and_neither_runs(text, may_be, is_not):
+    source = _Source()
+    gate = _gate(source, text)
+    with pytest.raises(HourNotRead) as read:
+        _differs("open_gate", _call(at=may_be), text)
+    with pytest.raises(HourNotWritten):
+        _differs("open_gate", _call(at=is_not), text)
+    assert read.value.call_time == may_be and str(read.value) == ""
+    asked, refused = _run(gate, "open_gate", _call(at=may_be)), _run(gate, "open_gate", _call(at=is_not))
+    assert isinstance(asked, HourToAsk) and (asked.error, asked.call_time) == (HOUR_TO_ASK, may_be)
+    assert not isinstance(refused, HourToAsk) and refused.error == HOUR_NOT_WRITTEN
+    for result in (asked, refused):
+        assert (result.ok, result.side_effect, result.needs_confirmation, result.output) == (False, False, False, "")
+    assert source.calls == []
+
+
+@pytest.mark.parametrize("text", sorted({text for text, _may_be, _is_not in _NOT_CERTAIN}))
+def test_no_hour_of_the_day_runs_when_nobody_can_read_the_messages(text, caplog):
+    source = _Source()
+    gate = _gate(source, text)
+    for hour in range(24):
+        for minute in (0, 30, 45):
+            assert not _run(gate, "open_gate", _call(at=f"{hour:02d}:{minute:02d}")).ok
+    assert source.calls == [] and "asked_clock_passed_unchecked" not in caplog.text
+
+
+def test_the_two_outcomes_are_told_apart_in_the_log_and_by_the_callers_sentences(caplog):
+    caplog.set_level(logging.INFO)
+    gate = _gate(_Source(), "marca às 15 e 30", ask_refusal="which one?", not_written_refusal="not that one")
+    assert _run(gate, RENT, _call("15:30")).error == "which one?"
+    assert _run(gate, RENT, _call("10:00")).error == "not that one"
+    assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
+        "event=asked_clock_hour_to_ask tool=rent_kayak",
+        "event=asked_clock_refused_at_execute tool=rent_kayak part=hour_not_written"]
+
+
+def test_the_opt_out_runs_what_nobody_compared_and_writes_one_line_for_each(caplog):
+    source = _Source()
+    gate = _gate(source, "marca às 15 e 30", pass_unchecked=True)
+    for at, error in (("15:30", "HourNotRead"), ("10:00", "HourNotWritten"), ("de tarde", "ClockUnreadable")):
+        caplog.clear()
+        assert _run(gate, RENT, _call(at)).ok
+        assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
+            f"event=asked_clock_passed_unchecked tool=rent_kayak error={error}"]
+    caplog.clear()
+    loud = [(RENT, "16:00", "marca às 16"), (RENT, 0, "marca às 16"), ("read_tides", 0, "marca às 16"), (RENT, None, "marca às 16")]
+    for tool, at, text in loud:
+        assert _run(_gate(source, text, pass_unchecked=True), tool, _call(at)).ok
+    assert caplog.text.count("event=asked_clock_passed_unchecked") == 1      # the 0 it takes for no value
+    assert _run(_gate(source, "marca às 16", pass_unchecked=True), RENT, "at 16").ok
+    assert day_is_grounded("logo", "marca amanhã", [], readers=READERS, pass_unchecked=True)
+    assert caplog.text.count("event=asked_clock_passed_unchecked") == 3
+
+
+def test_the_date_is_compared_before_anybody_is_asked_about_the_hour(caplog):
     text = "marca 18/3 às 15 e 30"
     source = _Source()
     gate = _gate(source, text)
-    assert _run(gate, RENT, _call(day="2027-03-18")).ok
-    assert "error=HourNotRead — the call runs, not compared" in caplog.text
-    assert "18/03 (day/month)" in _run(gate, RENT, _call(day="2027-03-19")).error
-    # the date of the call cannot be read, and another call could be: that one is refused as before
+    assert isinstance(_run(gate, RENT, _call("15:30", "2027-03-18")), HourToAsk)
+    assert "18/03 (day/month)" in _run(gate, RENT, _call("15:30", "2027-03-19")).error
+    # the date of the call cannot be read, and another call's could be
     assert _run(gate, RENT, _call(day="logo")).error == CLOCK_NOT_COMPARED
     assert _run(_gate(source, text, readers=BROKEN), RENT, _call()).error == CLOCK_NOT_COMPARED
-    assert len(source.calls) == 1
+    assert source.calls == []
 
 
 def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():
@@ -1063,7 +1139,7 @@ def test_a_call_that_could_not_be_compared_is_refused(readers, arguments, text, 
 def test_a_check_that_raised_is_logged_when_the_call_runs_too(caplog):
     gate = _gate(_Source(), "marca amanhã às 16", readers=BROKEN, pass_unchecked=True)
     assert _run(gate, RENT, _call()).ok
-    assert "error=RuntimeError — the call runs, not compared" in caplog.text
+    assert "event=asked_clock_passed_unchecked tool=rent_kayak error=RuntimeError" in caplog.text
     assert "Ombrosa" not in caplog.text
 
 
