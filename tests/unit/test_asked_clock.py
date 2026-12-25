@@ -146,6 +146,11 @@ def test_the_hour_asked_for(text, asked):
     "marca antes das 9", "marca depois das 9h", "marca até as 9", "marca a partir das 9",
     "marca por volta das 9", "marca entre as 9 e as 11", "marca das 9 às 11", "marca 9-11h",
     "marca às 9 ou 10", "book around 9:00, pode ser from 9:00",
+    "marca das 15.30 às 16.30", "marca entre 15,30 e 16,30", "marca depois das quinze pras 4", "marca até às 15.30",
+    "marca às 9, 10 ou 11", "marca às 9h, 10h e 11h", "agenda a las 9, 10 o 11", "marca às 15h/16h",
+    "marca às 3 p.m. ou às 5 p.m.", "reserve at 3.30 p.m. or 4.30 p.m.", "marca às 9:30 da noite, 10:30 da noite ou 11:30 da noite",
+    "marca às 14.30, 15.30 ou 16.30", "marca das 15 30 às 16 30", "marca das 3h pm às 4h pm",
+    "agenda a las 3 horas de la tarde o 4", "marca às 9 da manhã ou da noite", "marca às 9 mais ou menos", "marca umas 9h", "marca às 9%",
     # a quantity
     "remarca as 2 aulas", "marca as 3 pessoas",
     # two
@@ -224,7 +229,7 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     "reserve at 3 and a half", "reserve at 3 and 20",
     # minutes before an hour, or people for it
     "marca 15 pras 4", "marca às 15 pras 4", "reserva dez pras 4", "marca às 20 pra 2", "marca dez pra 4",
-    "marca um quarto pras 4", "agenda 15 para las 4", "agenda un cuarto para las 4",
+    "marca um quarto pras 4", "pode ser um quarto pras 4", "agenda 15 para las 4", "agenda un cuarto para las 4",
     "reserve quarter to 12pm", "marca às quinze pras 13 da tarde",
     # denied, or something else is
     "marca às 15 não esquece", "às 15 não sei", "agenda a las 15 no hay problema",
@@ -288,7 +293,10 @@ def test_the_words_are_read_in_any_letter_case_and_none_is_no_message():
     ("marca dia 18/3/2027", (18, 3, 2027)),
     ("marca hoje, pode ser 4/3", (4, 3, None)),
     ("agenda 18/3. Pode ser 18/3/2027", (18, 3, 2027)),
-    ("dia 18/3 não dá, marca 19/3", (19, 3, None)),
+    ("dia 18/3 não dá, marca 19/3", (19, 3, None)), ("dia 18/3 não, marca 19/3", (19, 3, None)),
+    # the date after an hour with a dot is still of its clause
+    ("marca às 3 p.m. amanhã", (5, 3, None)), ("marca às 15.30 dia 18/3", (18, 3, None)),
+    ("marca 18/3, 15h ou 16h", (18, 3, None)), ("marca 18/3 o 2º turno", (18, 3, None)),
 ])
 def test_the_date_asked_for(text, asked):
     assert asked_date(text, TODAY, readers=READERS) == asked
@@ -473,8 +481,11 @@ def test_a_dot_or_a_comma_inside_an_hour_does_not_end_it(ask, hour, meant):
     # the dot that ends the sentence too
     ("marca às 3 p.m. Tenho aula às 9", {"15:00"}), ("marca às 15.30. Obrigado", {"15:30"}),
     ("marca às 3 p.m., com a Ombrosa", {"15:00"}),
+    ("marca o da tarde às 15", {"15:00"}), ("si a las 15 llueve", {"any"}),
     # a comma or a dot that is not inside the hour
-    ("marca às 15, 30 pessoas", {"15:00"}), ("marca às 10. 15 pessoas vão", {"10:00", "22:00"}),
+    ("marca às 15, 30 pessoas", {"15:00"}), ("marca às 15, 2 ou 3 pessoas", {"15:00"}),
+    ("marca às 15, 18/3 ou 19/3", {"15:00"}), ("marca umas 3 aulas às 15", {"15:00"}),
+    ("às 15 fica complicado, melhor às 16", {"16:00"}), ("marca às 10. 15 pessoas vão", {"10:00", "22:00"}),
     ("marca às 10 o jantar de 15,30", {"10:00", "22:00"}),
 ])
 def test_what_else_a_dot_or_a_comma_does(text, meant):
@@ -519,7 +530,9 @@ def test_a_number_with_a_dot_alone_is_no_hour(text):
     "agenda de 3 a las 5", "agenda de las 3 a las 5", "agenda a las 3 o 4", "agenda para las 2 personas",
     "agenda a las 3 o a las 4", "reserve at 3 or 4", "reserve 3pm to 5pm", "reserve 3pm-5pm",
     "reserve at 2 places", "reserve at 3 and at 4", "marca das 14hs às 16hs", "marca a aula das 5pm",
-    "marca em 15 min", "marca daqui 15 minutos",
+    "marca em 15 min", "marca daqui 15 minutos", "agenda en 8h30", "reserve for 8h30",
+    # two hours of one clause, even when one could be the other's half of the day
+    "marca às 3 e às 15",
 ])
 def test_no_single_hour_is_asked_for_in_these_either(text):
     assert asked_time(text) is None and _differs("open_gate", _call(at="07:07"), text) is None
