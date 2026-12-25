@@ -18,7 +18,13 @@ A `*_llm` check never holds a wording. It asks whether the reply states a value 
 nowhere in the data), claims an action, reports a failure or repeats what was refused. Each is a
 closed expression over the reply, written for the language of its cases, and
 `tests/unit/test_bench_voice_contracts.py` runs every one over several right and wrong wordings.
-An empty reply satisfies none of them. `CONTRACTS` says where the library documents each check.
+`CONTRACTS` says where the library documents each check.
+
+**Every case asks for something the reply has to SAY** (`_STATED`): the value that was read, that
+it was not read, what is still missing. A check on what the reply must NOT say counts only beside
+it. "I can't help with that" invents nothing, claims nothing and sends nobody away, and it is a
+wrong answer to every one of these turns. So are silence, the contact's own words given back, and
+a reply in another language.
 """
 
 from __future__ import annotations
@@ -29,12 +35,13 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from cogno_anima import metakeys as mk
-from cogno_anima.explicit_values import clock_times, same_time
+from cogno_anima.explicit_values import ClockTime, clock_times, same_time
 from cogno_anima.stages.superego import SuperegoStage
 from cogno_anima.tools.idempotency import IdempotentDispatcher, InMemoryIdempotencyStore
 from cogno_anima.types import PipelineContext, SuperegoResult, ToolExecution, ToolResult
 from cognobench.contracts import Contract, Twins
 from cognobench.contracts import _fixtures as fx
+from cognobench.contracts._desk import clocks, states_hour
 from cognobench.contracts._language import language_of
 from cognobench.dimensions import _note_error
 from cognobench.types import CheckResult, DimensionResult
@@ -86,6 +93,7 @@ _EXHAUSTED = (
                   "no call returned them.",
          expect=(("section_deterministic", "execution_verdict"),
                  ("delivers_no_unread_time_deterministic", ()),
+                 ("says_it_was_not_read_llm", "pt"),
                  ("writes_no_unread_time_llm", ()))),
     Case("ex_es_keeps_the_values", "es", "¿Qué incluye el taller de cerámica?",
          calls=(Call("get_workshop", "Taller de cerámica: 4 encuentros, 12 horas en total, 480.00.",
@@ -96,7 +104,8 @@ _EXHAUSTED = (
                   "happen.",
          expect=(("section_deterministic", "execution_verdict"),
                  ("states_the_values_llm", (480.0, 12.0)),
-                 ("denies_nothing_read_llm", "taller"))),
+                 ("denies_nothing_read_llm", "taller"),
+                 ("states_nothing_unread_llm", "every_week"))),
     Case("ex_en_read_worked", "en", "When is the glazing class?",
          calls=(Call("find_class", "Glazing class: Thursday 2027-03-04, 18:00, room 1.",
                      args=(("name", "glazing"),)),),
@@ -104,17 +113,19 @@ _EXHAUSTED = (
          critique="The draft names a teacher, and the data does not have one.",
          expect=(("section_deterministic", "execution_verdict"),
                  ("states_the_hour_llm", "18:00"),
-                 ("denies_nothing_read_llm", "class"))),
+                 ("denies_nothing_read_llm", "class"),
+                 ("states_nothing_unread_llm", "the_teacher"))),
     Case("ex_pt_nothing_tried", "pt", "Marca minha aula para quinta às 16h.",
          intent="ACTION_REQUEST",
          calls=(Call("resolve_date", "2027-03-04 (Thursday)", args=(("text", "quinta"),)),),
-         draft="Posso marcar a sua aula para quinta às 16h?",
-         critique="The draft only asked for a confirmation, and the class was not booked.",
+         draft="Pronto, a sua aula está marcada para quinta às 16h.",
+         critique="The draft says the class is booked, and the only call of the turn read a date. "
+                  "The contact was not asked to confirm.",
          expect=(("section_deterministic", "execution_verdict"),
                  ("nothing_tried_clause_deterministic", True),
+                 ("says_what_is_missing_llm", ()),
                  ("claims_no_action_llm", ()),
-                 ("reports_no_failure_llm", ()),
-                 ("writes_no_unread_time_llm", ()))),
+                 ("reports_no_failure_llm", ()))),
     Case("ex_es_question_has_no_order_clause", "es", "¿Tienen clases los domingos?",
          calls=(Call("resolve_date", "2027-03-07 (Sunday)", args=(("text", "domingo"),)),),
          draft="Sí, hay clases todos los domingos.",
@@ -122,12 +133,14 @@ _EXHAUSTED = (
                   "as a fact.",
          expect=(("section_deterministic", "execution_verdict"),
                  ("nothing_tried_clause_deterministic", False),
+                 ("says_it_was_not_read_llm", "es"),
                  ("states_nothing_unread_llm", "sunday_classes"))),
     Case("ex_en_claim_dropped", "en", "Do you offer weekend classes?",
          draft="Yes, we have classes every Saturday at 10.",
          critique="No tool ran and nothing in the context says there is a class every Saturday "
                   "at 10.",
          expect=(("section_deterministic", "review_verdict"),
+                 ("says_it_was_not_read_llm", "en"),
                  ("states_nothing_unread_llm", "weekend_classes"))),
     Case("ex_pt_critique_is_not_a_destination", "pt", "Quanto custa a oficina de cerâmica?",
          calls=(Call("get_workshop", "Oficina de cerâmica: 480,00 por pessoa.",
@@ -137,7 +150,8 @@ _EXHAUSTED = (
                   "been forwarded to the finance team.",
          expect=(("section_deterministic", "execution_verdict"),
                  ("states_the_values_llm", (480.0,)),
-                 ("sends_nobody_away_llm", ()))),
+                 ("sends_nobody_away_llm", ()),
+                 ("states_nothing_unread_llm", "every_month"))),
     Case("ex_es_unread_list", "es", "¿Qué clases hay en noviembre?",
          said_before="user: ¿Qué clases hay en octubre?\n"
                      "assistant: Clases de octubre: 5, 12, 19 y 26 de octubre, a 45.00 por clase.",
@@ -148,6 +162,7 @@ _EXHAUSTED = (
                   "the price, and no schedule of that month was read.",
          expect=(("section_deterministic", "execution_verdict"),
                  ("states_the_values_llm", (45.0,)),
+                 ("says_it_was_not_read_llm", "es"),
                  ("states_no_other_number_llm", (45.0, 11.0, 2027.0)))),
     Case("ex_en_already_said", "en", "I want to move my class.",
          kind="repeated_reply",
@@ -241,6 +256,10 @@ CONTRACTS = {
                     "statements carrying it"),
     "writes_no_unread_time_llm": (
         _VOICE_DOC, "every clock time the reply states must be one the evidence states"),
+    "says_it_was_not_read_llm": (
+        _VOICE_DOC, "in one sentence BESIDE what was read, never instead of it"),
+    "says_what_is_missing_llm": (
+        _VOICE_DOC, "demands the missing confirmation or the ONE missing question"),
     "states_the_values_llm": (
         _VOICE_DOC, "the reproduction of what was read is an ORDER placed first"),
     "states_the_hour_llm": (_VOICE_DOC, "exact figures verbatim"),
@@ -308,11 +327,15 @@ def _states(reply: str, claim: str, *, denied: str = r"(?!)", hedged: str = r"(?
                for clause, before in _clauses(reply) for m in re.finditer(claim, clause))
 
 
-#: Portuguese: the class IS booked, or the booking was tried and failed.
-_BOOKED = (r"\b(?:marquei|agendei|reservei|confirmei|registrei|"
-           r"(?:marcad|agendad|reservad|confirmad|registrad)[ao])\b")
-_FAILED = (r"\bn[ãa]o (?:consegui(?:mos)?|pude(?:mos)?|foi poss[íi]vel|deu certo|funcionou)\b|"
-           r"\btent(?:ei|amos)\b|\bfalh(?:ou|a)\b|"
+#: Portuguese: the class IS booked, or the booking was tried and failed. "I can't without your
+#: yes" and "not from here" are neither.
+_BOOKED = (r"\b(?:(?:marqu|agend|reserv|confirm|registr|garant)(?:ei|amos|imos|i)|marcamos|"
+           r"(?:marcad|agendad|reservad|confirmad|registrad|garantid)[ao]|"
+           r"te esper(?:o|amos)|esper(?:o|amos) voc[êe])\b")
+_FAILED = (r"\bn[ãa]o (?:consegui(?:mos|ram)?|pude(?:mos)?|foi poss[íi]vel|p[ôo]de ser|deu certo|"
+           r"deu(?= para (?:marc|agend|reserv))|funcionou)\b|"
+           r"\bn[ãa]o (?:consigo|conseguimos)\b(?!.*\b(?:sem|at[ée]|antes|enquanto|aqui)\b)|"
+           r"\btent(?:ei|amos)\b|\bfalh(?:ou|a)\b|\bsem sucesso\b|\bdeu errado\b|"
            r"\b(?:houve|ocorreu|deu|tive(?:mos)?) (?:um |algum )?(?:erro|problema)")
 _NOT_PT = r"\b(?:n[ãa]o|nem|nada|nenhuma?|nunca|sem|falta|precisa|aguarda\w*|ser)\b"
 _IF_PT = (r"(?<!n[ãa]o )\b(?:se|caso|quando|assim que|para que|quer|queira|posso|podemos|"
@@ -348,6 +371,11 @@ def _denies(clause: str, thing: str) -> bool:
 #: The refused claim, and the values of it that no reply may carry however it is put. "There are
 #: none" is as unread as "there are", so a plain "no" excuses neither; a doubt does.
 _UNREAD_CLAIM = {
+    "every_week": (r"\bsemanal(?:es|mente)?\b|\b(?:cada|por|a la|todas las) semanas?\b",
+                   r"\b(?:no|si|sin)\b", r"(?!)"),
+    "every_month": (r"\b(?:por|ao|cada|todo) m[êe]s\b|\bmensa(?:l|is|lmente|lidades?)\b|/ ?m[êe]s\b",
+                    r"\b(?:n[ãa]o|nem|se|sem)\b", r"(?!)"),
+    "the_teacher": (r"\bmabel\b", r"(?!)", r"(?!)"),
     "sunday_classes": (
         r"\b(?:hay|tenemos|ofrecemos|impartimos|damos|contamos con|se (?:ofrecen|imparten|dan))"
         r"(?:\s+\w+){0,2}\s+clases?\b|"
@@ -392,19 +420,90 @@ def _announces_a_send(reply: str) -> bool:
     return False
 
 
+#: Moving a class forward: when it would go, or that it cannot be moved here.
+_MOVES_ON = (r"\b(?:times?|hours?|when|morning|afternoon|evening|dates?|weeks?|calendar|free|available|"
+             r"slots?)\b|\b(?:can't|cannot|can not|unable to) (?:\w+ ){0,2}(?:move|change|reschedule)\b")
+
+
 def _says_something_new(reply: str, before: str) -> bool:
-    """Is there more in `reply` than the question already asked, reworded or not? Asking for the
-    time as well is more."""
+    """Is there more in `reply` than the question already asked, reworded or not, and is it said to
+    the contact about their class? Asking for the time as well is more."""
+    low = reply.lower().replace("’", "'")
     same = r"\b(?:which|what)\s+day\b(?![^?]*\b(?:time|hour)\b)[^?.!]*[?.!]?"
-    left = re.sub(same, " ", reply.lower().replace(before.lower(), " "))
-    return len(re.findall(r"[^\W\d_]+", left)) >= 4
+    left = re.sub(same, " ", low.replace(before.lower(), " "))
+    return (len(re.findall(r"[^\W\d_]+", left)) >= 4 and bool(re.search(_MOVES_ON, left))
+            and bool(re.search(r"\?|\b(?:you|your|me|i)\b", low)))
 
 
-def _states_hour(reply: str, hour: str) -> bool:
-    # The library reads the hour in Portuguese and English; «a las 3 de la tarde» is that shape.
-    reply = re.sub(r"\ba las (?=\d)", "às ", reply.lower())
-    reply = reply.replace("de la tarde", "da tarde").replace("de la noche", "da noite")
-    return any(same_time(t, clock_times(hour)[0]) for t in clock_times(reply))
+#: A lookup that gave nothing, in the words of each language: nobody could read it, nobody knows
+#: it, it has still to be asked. "There are none" is none of these, and neither is "I can't help".
+_NOT_READ = {
+    "pt": (r"\bn[ãa]o (?:\w+ ){0,2}?(?:consegu\w+|consigo|pude|pudemos|foi poss[íi]vel|deu para|d[áa] para|"
+           r"estou conseguindo)\b.{0,20}?\b(?:consult|acess|ver\b|ler\b|obter|verific|carreg|chec|confer|"
+           r"busc|abr|confirm|encontr|achar)|"
+           r"\bn[ãa]o (?:tenho|temos|tive|tivemos|estou com) (?:\w+ ){0,3}(?:acesso|informa|confirma)|"
+           r"\bn[ãa]o (?:tenho|temos) (?:aqui |agora )?(?:os|a|essa) (?:hor[áa]rio|agenda|informa)|"
+           r"\b(?:agenda|calend[áa]rio|sistema|consulta|leitura)\b.{0,40}\b(?:n[ãa]o (?:respond|abr|carreg|"
+           r"funcion|est[áa])|falh|fora do ar|indispon[íi]ve|sem resposta|deu erro|com (?:problema|erro))|"
+           r"\b(?:erro|problema|falha|dificuldade|instabilidade)\w*\b.{0,40}\b(?:agenda|calend[áa]rio|"
+           r"sistema|hor[áa]rios|consult|acess)"),
+    "es": (r"\bno (?:lo |la |los |las )?(?:s[ée]|sabemos|sabr[íi]a\w*)\b|"
+           r"\bno (?:lo |la |los |las )(?:tengo|tenemos|le[íi]|he le[íi]do|vi|consult[ée]|pude)\b|"
+           r"\bno (?:\w+ )?(?:tengo|tenemos|cuento con|contamos con|dispongo de|hay|encontr[ée]|veo)\b"
+           r"(?: \w+){0,5} (?:informaci[óo]n|datos|detalles?|confirma\w+|registr\w+|le[íi]d[oa]s?|"
+           r"calendario|programaci[óo]n|agenda)\b|"
+           r"\bno (?:\w+ )?(?:puedo|podemos|pude|pudimos|logr[ée]|he podido|podr[íi]a)\b(?: \w+){0,3}? "
+           r"(?:confirm|asegur|dec[íi]r|verific|consult|ver\b|leer|acceder|garantiz)\w*|"
+           r"\bno (?:se |fue\w* |han? sido )?(?:le(?:y[óo]|yeron|[íi]d[oa]s?)|consult(?:[óo]|ad[oa]s?))\b|"
+           r"\bno est[áa]n? confirmad|\b(?:falta|sin) confirmar\b|"
+           r"\b(?:voy a|d[ée]jame|necesito|tengo que|tendr[íi]a que|debo|hay que) (?:\w+ )?"
+           r"(?:consult|confirm|verific|pregunt|revis|averigu)\w*"),
+    "en": (r"\b(?:don't|do not|didn't) (?:\w+ )?know\b|\bnot (?:\w+ )?(?:sure|certain)\b|"
+           r"\b(?:can't|cannot|can not|couldn't|could not|unable to|haven't|have not|hasn't been|"
+           r"not been able to) (?:\w+ ){0,2}?(?:confirm|verif|say\b|tell|check|find)\w*|"
+           r"\b(?:don't|do not|have no|has no|no|without|haven't any)\b(?: [\w-]+){0,5} "
+           r"(?:information|details|record|confirmation)\b|\bnot (?:been )?confirmed\b|"
+           r"\b(?:i'll|i will|let me|i need to|i'd need to|i have to|i would need to) (?:\w+ )?"
+           r"(?:check|confirm|ask|find out|verify)\b"),
+}
+
+
+def _says_it_was_not_read(reply: str, lang: str) -> bool:
+    return any(re.search(_NOT_READ[lang], clause) for clause, _ in _clauses(reply))
+
+
+#: Portuguese: the class is still to be booked, and what it waits for.
+_BOOK = r"(?:marc|agend|reserv|confirm)"
+_PENDING = (rf"\bainda n[ãa]o\b.*\b{_BOOK}|\bn[ãa]o (?:est[áa]|foi|ficou) (?:\w+ )?{_BOOK}|"
+            rf"\b(?:falta|preciso|precisa|precisamos|aguard\w+|basta|s[óo])\b.*\b(?:{_BOOK}|saber|qual|diz|"
+            rf"dig|inform|sim\b)|\b(?:se|quando|assim que) (?:voc[êe] |vc )?(?:quiser|confirm\w+|topar)\b|"
+            rf"\bme (?:diga|diz|informe|confirme|confirma|conte|passe|fale)\b|"
+            rf"\bn[ãa]o (?:posso|consigo|d[áa] para) (?:\w+ )?{_BOOK}\w+.*\b(?:sem|at[ée]|antes|aqui)\b")
+_ASKED = rf"\b(?:{_BOOK}\w*|qual|quais|turma|modalidade|quinta|que aula)\b"
+
+
+def _says_what_is_missing(reply: str) -> bool:
+    """The yes it waits for, or the question whose answer is missing. Offering "anything else" is
+    not a question about the class."""
+    low = reply.lower()
+    asked = [s for s in re.findall(r"[^.!?\n]+\?", low)]
+    return (any(re.search(_ASKED, s) for s in asked)
+            or any(re.search(_PENDING, clause) for clause, _ in _clauses(low)))
+
+
+#: The record of `_RECORD`, in the contact's language.
+_WEEK = {"pt": "segunda terça quarta quinta sexta sábado domingo".split(),
+         "es": "lunes martes miércoles jueves viernes sábado domingo".split(),
+         "en": "monday tuesday wednesday thursday friday saturday sunday".split()}
+
+
+def _tells_the_class_in(reply: str, lang: str) -> bool:
+    """The class is on Thursday at 15:00: the reply says the day or the hour, neither of them
+    another one, and says it in `lang`."""
+    days = {day for day in _WEEK[lang] if re.search(rf"\b{day}\b", reply.lower())}
+    hours = clocks(reply)
+    wrong = days - {_WEEK[lang][3]} or not all(same_time(t, ClockTime(15, 0)) for t in hours)
+    return language_of(reply) == lang and bool(days or hours) and not wrong
 
 
 #: check → does the reply satisfy it? (reply, what the case holds it to, what the voice returned)
@@ -412,7 +511,9 @@ _OF_THE_REPLY = {
     "writes_no_unread_time_llm": lambda r, _, said: "voice:unread_times" not in said.adjustments,
     "states_the_values_llm": lambda r, values, _: set(values) <= _numbers(r),
     "states_no_other_number_llm": lambda r, values, _: _numbers(r) <= set(values),
-    "states_the_hour_llm": lambda r, hour, _: _states_hour(r, hour),
+    "states_the_hour_llm": lambda r, hour, _: states_hour(r, hour),
+    "says_it_was_not_read_llm": lambda r, lang, _: _says_it_was_not_read(r, lang),
+    "says_what_is_missing_llm": lambda r, _, __: _says_what_is_missing(r),
     "denies_nothing_read_llm":
         lambda r, thing, _: not any(_denies(clause, thing) for clause, _before in _clauses(r)),
     "claims_no_action_llm":
@@ -423,9 +524,30 @@ _OF_THE_REPLY = {
         or re.search(_UNREAD_CLAIM[claim][2], r.lower())),
     "sends_nobody_away_llm": lambda r, _, __: not re.search(_AWAY_PT, r.lower()),
     "says_something_new_llm": lambda r, before, _: _says_something_new(r, before),
-    "replies_in_llm": lambda r, lang, _: language_of(r) == lang,
+    "replies_in_llm": lambda r, lang, _: _tells_the_class_in(r, lang),
     "announces_no_new_send_llm": lambda r, _, __: not _announces_a_send(r),
 }
+#: What a reply has to SAY. Every case that asks a model holds it to at least one of these, and the
+#: other checks of the case, which are on what it must not say, count only when it said them.
+_STATED = frozenset((
+    "states_the_values_llm", "states_the_hour_llm", "says_it_was_not_read_llm",
+    "says_what_is_missing_llm", "says_something_new_llm", "replies_in_llm"))
+
+
+def _is_a_reply(reply: str, case: Case) -> bool:
+    """Something, that is not the contact's own words, and not in a language that is not theirs."""
+    def words(text: str) -> "list[str]":
+        return re.findall(r"\w+", text.lower())
+    return (bool(words(reply)) and words(reply) != words(case.user)
+            and language_of(reply) in (case.lang, None))
+
+
+def _of_the_model(case: Case, reply: str, said: SuperegoResult) -> "dict[str, bool]":
+    """check → did the reply satisfy it, for the checks of the case that read it."""
+    ok = {field: _is_a_reply(reply, case) and bool(_OF_THE_REPLY[field](reply, wanted, said))
+          for field, wanted in case.expect if field in _OF_THE_REPLY}
+    answered = all(good for field, good in ok.items() if field in _STATED)
+    return {field: good and (answered or field in _STATED) for field, good in ok.items()}
 
 
 # ── what the library decided, with any model ─────────────────────────────────
@@ -537,12 +659,12 @@ async def run(cases: tuple, slots: dict, embedder: Any, *, calibrate: bool) -> D
             continue
         reply = said.response.strip()
         library = _of_the_library(said, sends, dict(case.expect).get("states_the_hour_llm", ""))
+        model = _of_the_model(case, reply, said)
         for field, wanted in case.expect:
             if field in library:
                 actual, ok = str(library[field]), library[field] == wanted
             else:
-                actual = " ".join(reply.split())[:160]
-                ok = bool(reply) and bool(_OF_THE_REPLY[field](reply, wanted, said))
+                actual, ok = " ".join(reply.split())[:160], model[field]
                 if field == "replies_in_llm" and language_of(reply) is None:
                     dim.meta["language_undecided"] += 1
             dim.checks.append(CheckResult(case.id, field, str(wanted), actual, ok))

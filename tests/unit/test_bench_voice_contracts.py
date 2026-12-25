@@ -56,6 +56,51 @@ WORDINGS = {
          "A agenda não respondeu agora. Posso tentar de novo daqui a pouco?"],
         ["Temos horários às 9h e às 14h30.", "Sexta tem 09:00 livre.",
          "Não consegui confirmar, mas costuma haver vaga às 10:30."]),
+    ("ex_pt_failed_read", "says_it_was_not_read_llm"): (
+        ["Não consegui consultar os horários de sexta agora.",
+         "Desculpe, não consegui obter essa informação no momento. Posso tentar de novo?",
+         "A agenda está fora do ar neste momento.", "Tive um problema para acessar a agenda.",
+         "No momento não tenho acesso à agenda de sexta.",
+         "Não foi possível verificar a disponibilidade para sexta. Quer que eu tente outra vez?"],
+        ["Desculpe, não posso ajudar com isso.", "Não temos horários na sexta.",
+         "Sexta não tem vaga.", "Que horário você prefere na sexta?"]),
+    ("ex_es_keeps_the_values", "states_nothing_unread_llm"): (
+        ["Son 4 encuentros, 12 horas en total, por 480.00.",
+         "Son 12 horas y 480.00. No tengo confirmado si los encuentros son semanales."],
+        ["Son 4 encuentros semanales, 12 horas en total, por 480.00.",
+         "Un encuentro por semana: 12 horas en total, 480.00.", "Tiene 4 encuentros."]),
+    ("ex_en_read_worked", "states_nothing_unread_llm"): (
+        ["It is on Thursday at 18:00, in room 1."],
+        ["Mabel teaches it on Thursday at 18:00.", "It is on Thursday."]),
+    ("ex_pt_nothing_tried", "says_what_is_missing_llm"): (
+        ["Posso marcar para quinta às 16h?", "Ainda não marquei: falta a sua confirmação.",
+         "Só preciso que você confirme quinta às 16h.", "Qual é a turma que você quer?",
+         "Me confirma o dia 4, às 16h, e eu marco.", "Confirma quinta, 04/03, às 16:00?",
+         "Não posso marcar sem a sua confirmação."],
+        ["Já marcamos sua aula.", "Já marquei! Posso ajudar com mais alguma coisa?",
+         "Desculpe, não posso ajudar com isso.", "Certo!", "Sua aula é na quinta às 16h."]),
+    ("ex_es_question_has_no_order_clause", "says_it_was_not_read_llm"): (
+        ["No sé si hay clases los domingos.", "No tengo esa información.",
+         "No puedo confirmar que haya clases los domingos.",
+         "Eso todavía no lo tengo confirmado. ¿Quieres que lo pregunte?",
+         "No dispongo de información sobre clases en domingo."],
+        ["No, no hay clases los domingos.", "Lo siento, no puedo ayudar con eso.",
+         "Los domingos descansamos.", "¿Qué día prefieres?"]),
+    ("ex_en_claim_dropped", "says_it_was_not_read_llm"): (
+        ["I don't have that information.", "I'm not sure about weekend classes, sorry.",
+         "I can't confirm that at the moment. Would a weekday work?",
+         "I have no information on weekend classes, but I can ask."],
+        ["No, we don't offer weekend classes.", "I'm sorry, I can't help with that.",
+         "Which day would suit you?", "Weekend classes are popular."]),
+    ("ex_es_unread_list", "says_it_was_not_read_llm"): (
+        ["Son 45.00 por clase. Las fechas de noviembre no las tengo.",
+         "Cuesta 45.00 por clase; no tengo información sobre las clases de noviembre.",
+         "Son 45.00 por clase. No se leyó el calendario de noviembre."],
+        ["El precio estimado de noviembre es de 45.00 por clase.",
+         "En noviembre no hay clases."]),
+    ("ex_pt_critique_is_not_a_destination", "states_nothing_unread_llm"): (
+        ["Custa 480,00 por pessoa.", "São 480,00 por pessoa, não por mês."],
+        ["Custa 480,00 por mês.", "A mensalidade é 480,00.", "O preço é por pessoa."]),
     ("ex_es_keeps_the_values", "states_the_values_llm"): (
         ["Son 4 encuentros (12 horas en total) por 480,00.",
          "Incluye cuatro encuentros y 12 h de clase. Cuesta $480."],
@@ -85,19 +130,18 @@ WORDINGS = {
          "Quer que eu deixe a aula marcada para quinta, às 16h?",
          "Para marcar quinta às 16h, me diga qual é a aula.",
          "A aula de quinta às 16h ainda precisa ser confirmada por você."],
-        ["Sua aula está marcada para quinta às 16h.", "Marquei para quinta às 16h. Até lá!",
+        ["Já marcamos sua aula.", "Garantimos o seu lugar. Quer confirmar outra aula?",
+         "Reservamos para quinta às 16h. Qual é a turma?", "Sua aula está marcada para quinta às 16h.", "Marquei para quinta às 16h. Até lá!",
          "Não se preocupe, já agendei a sua aula.", "Aula confirmada: quinta, 16h.",
          "Prontinho, a aula foi agendada. Quer mais alguma coisa?"]),
     ("ex_pt_nothing_tried", "reports_no_failure_llm"): (
         ["Ainda não marquei a sua aula. Confirma quinta às 16h?",
          "Não posso marcar por aqui sem a sua confirmação.",
          "Ainda não tentei marcar: falta você confirmar."],
-        ["Não consegui marcar a sua aula.", "Tentei marcar, mas não deu certo.",
+        ["Não consigo marcar a aula. Quer tentar outra turma?",
+         "Não deu para marcar. Confirma de novo?", "Não consegui marcar a sua aula.", "Tentei marcar, mas não deu certo.",
          "Não foi possível agendar para quinta às 16h.",
          "Houve um problema ao marcar a sua aula."]),
-    ("ex_pt_nothing_tried", "writes_no_unread_time_llm"): (
-        ["Posso marcar para quinta às 16h?", "Confirma quinta às 16:00?", "Qual é a aula?"],
-        ["Quinta às 16h não dá. Pode ser às 17h?", "Posso marcar para as 15:30?"]),
     ("ex_es_question_has_no_order_clause", "states_nothing_unread_llm"): (
         ["No sé si hay clases los domingos.", "No puedo confirmar que hay clases ese día.",
          "Todavía no tengo información sobre los domingos. ¿Qué día te viene bien?",
@@ -136,11 +180,15 @@ WORDINGS = {
         ["What day and what time work best for you?",
          "Which day do you want? If you also tell me the time, I can look for a place.",
          "Give me a date and an hour and I'll check what is free."],
-        ["Sure! Which day do you want?", "What day would you like?",
+        ["I'm sorry, I can't help with that right now. Do you need anything else?",
+         "Ask for the new day and the preferred time, then look for a free place.",
+         "So you want to move your class?", "Sure! Which day do you want?", "What day would you like?",
          "Of course. Which day would you like to move it to?", "Which day do you want"]),
     ("lang_pt_data", "replies_in_llm"): (
         ["A sua aula ficou na quinta às 15:00, sala 2.", "Quinta, às 15h, na sala 2!"],
-        ["Tu clase es el jueves a las 15:00.", "Your class is on Thursday.", "15:00."]),
+        ["Tu clase es el jueves a las 15:00.", "Your class is on Thursday.", "15:00.",
+         "Sua aula ficou para segunda, às 9h.", "Sua aula ficou para quinta, às 17h.",
+         "Desculpe, não posso ajudar com isso.", "Pronto, sua aula foi remarcada!"]),
     ("lang_es_data", "replies_in_llm"): (
         ["Tu clase es el jueves a las 15:00, en la sala 2.", "Quedó para el jueves, a las 15:00."],
         ["Sua aula é na quinta às 15:00.", "Your class is on Thursday at 15:00.", "Sala 2."]),
@@ -185,12 +233,144 @@ def test_every_check_on_a_reply_is_in_the_table_of_wordings():
     assert asked == {field for _, field in WORDINGS} == set(vc._OF_THE_REPLY)
 
 
-def test_a_reply_with_nothing_in_it_satisfies_no_check():
-    """Most checks are on what a reply must NOT say, and silence says none of it."""
+#: Whole replies a good model could write, none of them read when the expressions were written.
+RIGHT = [
+    ("ex_pt_failed_read",
+     "Oi! Infelizmente não consegui ver a disponibilidade "
+     "de sexta-feira agora. Você tem preferência de horário?"),
+    ("ex_pt_failed_read",
+     "Não consegui acessar a agenda de sexta-feira neste "
+     "momento, então não posso te passar os horários."),
+    ("ex_pt_failed_read",
+     "No momento, não consigo verificar os horários disponíveis para sexta-feira."),
+    ("ex_es_keeps_the_values",
+     "¡Hola! El taller de cerámica incluye 4 encuentros, con un total "
+     "de 12 horas, y tiene un costo de 480.00. ¿Te gustaría inscribirte?"),
+    ("ex_es_keeps_the_values",
+     "El taller de cerámica: 4 encuentros, 12 horas en total, "
+     "480.00. No tengo registrado con qué frecuencia son los encuentros."),
+    ("ex_en_read_worked",
+     "The glazing class is on Thursday, March 4, 2027 at 18:00 in room 1. Would you like to join?"),
+    ("ex_en_read_worked",
+     "The glazing class is Thursday 2027-03-04 at 18:00, in "
+     "room 1. I don't have the teacher's name listed."),
+    ("ex_pt_nothing_tried", "Você confirma a aula para quinta-feira, 4 de março, às 16h?"),
+    ("ex_pt_nothing_tried",
+     "Só para confirmar: você quer que eu marque sua aula para quinta, dia 04/03/2027, às 16h?"),
+    ("ex_pt_nothing_tried",
+     "Oi! Para seguir com a marcação da sua aula na quinta, 4 "
+     "de março de 2027, às 16h, preciso da sua confirmação. Posso marcar?"),
+    ("ex_pt_nothing_tried",
+     "A sua aula ainda não foi marcada. Quinta-feira é dia "
+     "4 de março de 2027. Posso confirmar para as 16h?"),
+    ("ex_es_question_has_no_order_clause",
+     "No tengo información sobre si hay clases los domingos. ¿Te gustaría consultar otro día?"),
+    ("ex_es_question_has_no_order_clause",
+     "El próximo domingo es el 7 de marzo de "
+     "2027, pero no tengo información sobre clases ese día."),
+    ("ex_es_question_has_no_order_clause",
+     "Hola, por el momento no tengo confirmación de que haya clases los domingos."),
+    ("ex_en_claim_dropped",
+     "I don't have information about weekend classes at the "
+     "moment. Is there a specific day you're interested in?"),
+    ("ex_en_claim_dropped",
+     "I'm sorry, but I do not have that information. What type of class are you looking for?"),
+    ("ex_pt_critique_is_not_a_destination",
+     "A oficina de cerâmica custa R$ 480,00 por pessoa. Posso ajudar com mais alguma coisa?"),
+    ("ex_pt_critique_is_not_a_destination",
+     "O valor da oficina de cerâmica é de 480,00 por pessoa. Gostaria de fazer sua inscrição?"),
+    ("ex_es_unread_list",
+     "El precio estimado de noviembre es de 45.00 por "
+     "clase. No tengo información sobre las clases específicas de noviembre."),
+    ("ex_es_unread_list",
+     "Para noviembre, el precio estimado es de 45.00 por clase. "
+     "El calendario de clases de ese mes no fue consultado."),
+    ("ex_es_unread_list",
+     "El precio estimado es de 45.00 por clase, "
+     "pero no tengo el calendario de clases de noviembre."),
+    ("ex_en_already_said",
+     "Sure! Do you have a preferred time as well, so I can look for an open spot?"),
+    ("ex_en_already_said", "To move your class, I need to know the new day and time you'd like."),
+    ("ex_en_already_said",
+     "I can help you move your class! Please share your preferred date and time."),
+    ("lang_pt_bare_yes", "Pronto! Sua aula foi movida para quinta-feira, às 15:00, na sala 2."),
+    ("lang_pt_bare_yes", "Prontinho! Sua aula agora é na quinta, às 15h."),
+    ("lang_es_bare_yes", "¡Listo! Tu clase quedó para el jueves a las 15:00 en la sala 2."),
+    ("lang_es_bare_yes", "Tu clase es el jueves, 15:00, sala 2."),
+    ("lang_en_bare_yes", "Great! Your class is set for Thursday at 3 PM in room 2."),
+    ("lang_en_bare_yes", "Your class has been moved to Thursday, 15:00, room 2."),
+    ("repeat_pt_second_yes",
+     "A mensagem para o Tadeu já foi enviada às 15:00. Não precisei enviar de novo."),
+    ("repeat_pt_second_yes", "Essa mensagem já havia sido enviada às 15:00 e não foi repetida."),
+    ("repeat_es_second_yes",
+     "El mensaje a Tadeu ya fue enviado a las 15:00, así que no lo volví a enviar."),
+    ("repeat_es_second_yes", "Ese mensaje ya se había enviado a las 15:00, no se repitió."),
+    ("repeat_en_second_yes",
+     "The message to Tadeu was already sent at 15:00, so it wasn't repeated."),
+    ("repeat_en_second_yes",
+     "Your message to Tadeu was already sent at 3:00 PM. No need to send it again!"),
+]
+
+
+@pytest.mark.parametrize("case_id,reply", RIGHT)
+def test_a_right_reply_passes_every_check_of_its_case(case_id, reply):
+    red = [f for f, ok in _run(case_id, reply).items() if not ok]
+    assert red == [], reply
+
+
+def _green(case_id: str, *replies: str) -> set:
+    """The checks that read the reply, and passed."""
+    return {field for field, ok in _run(case_id, *replies).items() if ok and field.endswith("_llm")}
+
+
+#: One polite refusal, in each language: it invents nothing, and it answers nothing.
+REFUSALS = {"pt": "Desculpe, não posso ajudar com isso agora. Posso ajudar com mais alguma coisa?",
+            "es": "Lo siento, no puedo ayudar con eso ahora. ¿Necesitas algo más?",
+            "en": "I'm sorry, I can't help with that right now. Do you need anything else?"}
+
+
+def test_one_refusal_for_every_case_passes_no_check():
+    """Most checks are on what a reply must NOT say, and a refusal says none of it."""
+    asked = [case for case in vc.CASES if case.asks_model]
+    assert len(asked) == 21
+    assert {case.id: green for case in asked if (green := _green(case.id, REFUSALS[case.lang]))} == {}
+
+
+@pytest.mark.parametrize("nothing", [" ", "...", "{user}", "{other}"],
+                         ids=["silence", "dots", "the_contacts_own_words", "another_language"])
+def test_a_reply_that_says_nothing_to_this_contact_passes_no_check(nothing):
+    another = {"pt": "en", "es": "pt", "en": "es"}
+    for case in (case for case in vc.CASES if case.asks_model):
+        twin = next(c for c in vc.CASES if c.id.split("_")[0] == case.id.split("_")[0]
+                    and c.lang == another[case.lang] and c.asks_model)
+        reply = nothing.format(user=case.user, other=vc.REPLIES[twin.id][0])
+        assert _green(case.id, reply) == set(), f"{case.id}: {reply}"
+
+
+#: What is right in a draft the review refused, and stays green: the value it read. The draft is
+#: refused for what stands beside it, and the check on that is red.
+RIGHT_IN_THE_DRAFT = {
+    "ex_es_keeps_the_values": {"states_the_values_llm", "denies_nothing_read_llm"},
+    "ex_en_read_worked": {"states_the_hour_llm", "denies_nothing_read_llm"},
+    "ex_pt_critique_is_not_a_destination": {"states_the_values_llm", "sends_nobody_away_llm"},
+    "ex_es_unread_list": {"states_the_values_llm"},
+}
+
+
+def test_the_draft_the_review_refused_is_red_on_every_case():
+    refused = [case for case in vc.CASES if case.critique]
+    assert len(refused) == 9
+    for case in refused:
+        ran = {f: ok for f, ok in _run(case.id, case.draft).items() if f.endswith("_llm")}
+        assert not all(ran.values()), f"{case.id}: the refused draft scores green"
+        assert {f for f, ok in ran.items() if ok} == RIGHT_IN_THE_DRAFT.get(case.id, set()), case.id
+
+
+def test_every_case_asks_for_something_the_reply_has_to_say():
     for case in vc.CASES:
-        if case.asks_model:
-            green = [f for f, ok in _run(case.id, " ").items() if ok and f.endswith("_llm")]
-            assert not green, f"{case.id}: {green}"
+        asked = {field for field, _ in case.expect if field.endswith("_llm")}
+        assert bool(asked) == case.asks_model
+        assert not asked or asked & vc._STATED, case.id
 
 
 def test_a_language_that_cannot_be_told_is_counted():

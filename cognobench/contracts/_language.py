@@ -24,7 +24,8 @@ WORDS = {
           "pelos pelas com em e ou quando onde qual quais quem depois obrigado obrigada oi olá quer "
           "posso consigo conseguimos consegui enviei marquei terça terças quarta quinta sexta aula "
           "aulas turma turmas horário horários dia mensagem recepção oficina estúdio nenhum nenhuma "
-          "mensagens pessoa custa desculpe avisei gente vou marcar".split(),
+          "mensagens pessoa custa desculpe avisei gente vou marcar "
+          "neste nesta deste desta".split(),
     "es": "es fue será sería quedó queda hay tiene tienen tienes tenemos tenía usted ustedes él "
           "ella ellos ellas yo nosotros tú tu tus mi mis su sus nuestro nuestra nuestros nuestras "
           "ese esa esos esas eso esto sí ya todavía aún ahora aquí hoy mañana ayer también hasta "
