@@ -76,7 +76,7 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   write runs with the ONE hour and the ONE date the person asked for, or it does not run. The
   message is read clause by clause, and only a booking ask that names a single point counts; none,
   two, a bound, a range or a refused value compare nothing. An hour written with minutes is read
-  whole (`15h30`, `15:30h`, `15h30min`, `3:30pm`, `3:30 da tarde`) or not at all, never as the hour
+  whole (`15h30`, `15:30h`, `15h30min`, `às 15.30`, `3:30 p.m.`, `3:30 da tarde`) or not at all, never as the hour
   without them: one that contradicts the word beside it or has two readings (`3:30 da noite`), or
   whose minutes are in words (`às 3 e meia`), could not be compared. `1h30min` with no `às` before
   it is a length of time, and no hour. An hour of 1 to 12 agrees with a call for either half of the

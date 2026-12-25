@@ -31,7 +31,9 @@ exactly ONE hour, or ONE date; none or two, and there is nothing to compare.
   Where the word contradicts the hour or leaves two readings ("15h da manhã", "3 da noite"), the
   message asks for an hour nobody could read.
 * An hour written with minutes is read whole ("3:30 da tarde", "3:30pm", "15:30h", "15h30min") or
-  not at all. Where the minutes are in words ("às 3 e meia"), nobody could read it either. A length
+  not at all. "15.30" and "15,30" are hours beside "às", a unit or a word for the half of the day,
+  and "p.m." does not end the clause; "marca 15.30" could be a price or a date, and asks for nothing.
+  Where the minutes are in words ("às 3 e meia"), nobody could read it either. A length
   of time ("uma aula de 1h30min") is not an hour.
 * A date is compared by day and month, and by year only when the message writes one.
 
@@ -159,8 +161,8 @@ CLOCK_NOT_COMPARED = (
     "refused again, stop and tell the user it was not done.")
 
 # ── the reading ──────────────────────────────────────────────────────────────────────────────
-#: Clause separators. A message reaches these patterns in lower case and with ONE space wherever it
-#: had a run of blanks, so a long run costs its length and not the square of it.
+#: Clause separators. A message reaches these patterns through :func:`_in_one_writing`: in lower
+#: case and with ONE space for a run of blanks, so a long run costs its length and not its square.
 _CLAUSE_SPLIT_RE = re.compile(r"[.?!;,]+| (?:mas|porém|porem|pero|but) ")
 
 #: A scheduling verb makes a clause a booking ask.
@@ -248,20 +250,50 @@ _RANGE_RE = re.compile(
     rf"|\b(?:das|de las) \d{{1,2}}(?:[:h]\d{{2}})? ?(?:{_CLOSED}) (?:às|as|a las?) \d")
 #: Several days: "dias 20 e 21", "20 e 21/11".
 _DAYS_RE = re.compile(r"\bdias\b|\b\d{1,2} ?(?:a|até|ate|e|-|–) ?\d{1,2}/\d")
-#: An article before a quantity ("as 2 consultas", "para las 2 personas"), which the hour reader reads
-#: as "às 2". Only without the accent, and not before a word that can follow an hour.
-_COUNT_RE = re.compile(
-    r"\b(?:as|a las?|para las?|at) \d{1,2} (?!(?:h(?:oras?|ours?|rs?|s)?|amanh\w*|hoje|ent[ãa]o|"
+#: A word that cannot follow an hour, so that the number before it counts something.
+_COUNTED = (
+    r" (?!(?:h(?:oras?|ours?|rs?|s)?|amanh\w*|hoje|ent[ãa]o|"
     r"certo|mesmo|beleza|blz|obrigad\w*|valeu|pode|por|para|pra|pro|com|de|da|do|no|na|em|e|ou|"
     r"se|t[áa]|ok|tudo|d[ií]a|sim|à|a|pela|esta|y|o|con|en|el|del|hoy|ma[ñn]ana|gracias|[ap]m|"
     r"o['’]?clock|in|on|for|with|at|and|or|to|this|today|tomorrow|tonight|please|thanks|sharp|"
     r"segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)\b)[a-zà-ÿ]")
+#: An article before a quantity ("as 2 consultas", "para las 2 personas"), which the hour reader reads
+#: as "às 2". Only without the accent.
+_COUNT_RE = re.compile(rf"\b(?:as|a las?|para las?|at) \d{{1,2}}{_COUNTED}")
+
+#: "p.m.", "p. m." and "a.m" beside an hour. The last dot still ends the clause when nothing follows
+#: it, or a capital: "às 3 p.m. Obrigado".
+_DOTTED_HALF_RE = re.compile(
+    r"(?<=[\dhs])( ?)([ap]) ?\. ?m\b(?:\.(?= ?[^\sA-ZÀ-Ý]))?", re.IGNORECASE)
+#: "15.30" and "15,30", with what tells an hour from a price or a date: "às" before it, or a unit or
+#: the half of the day after it.
+_DOTTED_MINUTES_RE = re.compile(
+    rf"(?P<at>\b(?:{_AT}|das|de las|hor[áa]rio de) )?(?<![\w.,:/])(?P<hour>\d{{1,2}})[.,]"
+    r"(?P<minute>\d+)(?P<more>(?:[.,/]\d+)*)"
+    rf"(?=(?P<after> ?(?:h(?:oras?|ours?|rs?|s)?\b|[ap]m\b|{_PART}))?)"
+    rf"(?=(?P<other>{_COUNTED}| ?(?:reais\b|euros?\b|pesos\b|d[óo]lar|dollar|each\b|[€$%]))?)")
+
+
+def _with_a_colon(m: "re.Match[str]") -> str:
+    """"15.30" as "15:30". Where what follows the dot cannot be its minutes ("às 9,10,11", "às 15.5",
+    "às 10,15 pessoas"), it is left in a form that no hour has, and nobody reads it as one."""
+    if not (m["at"] or m["after"]):
+        return m[0]
+    whole = len(m["minute"]) == 2 and not m["more"] and not m["other"]
+    return f"{m['at'] or ''}{m['hour']}:{m['minute'] if whole else m['minute'][0] + 'x'}"
+
+
+def _in_one_writing(text: str) -> str:
+    """The message in lower case, with one space for a run of blanks, and without the dots and commas
+    that belong to an hour: they would end its clause in the middle of it."""
+    text = _DOTTED_HALF_RE.sub(r"\1\2m", " ".join(text.split())).lower()
+    return _DOTTED_MINUTES_RE.sub(_with_a_colon, text)
 
 
 def _ask_clauses(text: str) -> "list[str]":
     """The clauses that REQUEST a value: a booking ask, not refused, and a point."""
     found = []
-    for clause in _CLAUSE_SPLIT_RE.split(" ".join(text.lower().split())):
+    for clause in _CLAUSE_SPLIT_RE.split(_in_one_writing(text)):
         if not (_SCHEDULE_VERB_RE.search(clause) or _LED_RE.match(clause)):
             continue
         if any(rx.search(clause) for rx in (_REFUSAL_RE, _NOT_A_POINT_RE, _RANGE_RE, _DAYS_RE,

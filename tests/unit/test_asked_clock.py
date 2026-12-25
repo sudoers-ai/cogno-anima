@@ -203,6 +203,8 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     "marca às 9 de madrugada", "agenda a las 15 de la mañana", "agenda a las 2 de la noche",
     "reserve at 14 in the morning", "reserve at 3 at night", "reserve at 2 in the evening",
     # no such minute
+    "marca às 9.75", "marca às 15.5", "marca às 9,10,11", "marca às 15.10.2027", "marca às 10,15 pessoas",
+    "agenda a las 15,3", "reserve at 3.50 dollars",
     "marca às 9:75", "marca às 15:75h", "marca às 15:3", "marca às 15:305", "marca às 15h30min30",
     # minutes in words, or apart from the hour
     "marca às 3 e meia", "marca às 3 e meia da tarde", "marca às 15h e meia",
@@ -366,6 +368,42 @@ def test_whatever_joins_it_to_the_hour_the_word_leaves_one_reading(ask, part, ho
 ])
 def test_the_half_of_the_day_in_the_three_languages(text, meant):
     assert _means(text) == meant
+
+
+@pytest.mark.parametrize("ask", ["marca às", "marca as", "marca pras", "às", "agenda a las", "a las",
+                                 "reserva para las", "reserve at", "at"])
+@pytest.mark.parametrize("hour,meant", [
+    ("15.30", {"15:30"}), ("15,30", {"15:30"}), ("3.30", {"03:30", "15:30"}), ("15.30h", {"15:30"}),
+    ("9,05", {"09:05", "21:05"}), ("15.00", {"15:00"}), ("3.30pm", {"15:30"}), ("3:30 p.m.", {"15:30"}),
+    ("3:30 p. m.", {"15:30"}), ("3 p.m.", {"15:00"}), ("3h p.m", {"15:00"}), ("3:30 a.m.", {"03:30"}),
+    ("3.30 P.M.", {"15:30"}), ("12.30 a. m.", {"00:30"}),
+])
+def test_a_dot_or_a_comma_inside_an_hour_does_not_end_it(ask, hour, meant):
+    assert _means(f"{ask} {hour}") == _means(f"{ask} {hour} com a Ombrosa") == meant
+
+
+@pytest.mark.parametrize("text,meant", [
+    ("marca às 3.30 da tarde", {"15:30"}), ("marca 3,30 da tarde", {"15:30"}), ("marca 15.30h", {"15:30"}),
+    ("agenda a las 3,30 de la tarde", {"15:30"}), ("reserve at 3.30 in the afternoon", {"15:30"}),
+    ("3:30 p.m.", {"15:30"}), ("marca a das 15.30", {"15:30"}),
+    # the dot that ends the sentence too
+    ("marca às 3 p.m. Tenho aula às 9", {"15:00"}), ("marca às 15.30. Obrigado", {"15:30"}),
+    ("marca às 3 p.m., com a Ombrosa", {"15:00"}),
+    # a comma or a dot that is not inside the hour
+    ("marca às 15, 30 pessoas", {"15:00"}), ("marca às 10. 15 pessoas vão", {"10:00", "22:00"}),
+    ("marca às 10 o jantar de 15,30", {"10:00", "22:00"}),
+])
+def test_what_else_a_dot_or_a_comma_does(text, meant):
+    assert _means(text) == meant
+
+
+@pytest.mark.parametrize("text", [
+    # a price, a date or an amount, or nobody can tell
+    "marca 15.30", "marca 15,30", "marca dia 15.10", "agenda o jantar de 15,30", "marca uma aula de 1,5h",
+    "agenda una clase de 2,5 horas", "reserve it for 2.5 hours",
+])
+def test_a_number_with_a_dot_alone_is_no_hour(text):
+    assert asked_time(text) is None and _differs("open_gate", _call(at="07:07"), text) is None
 
 
 @pytest.mark.parametrize("text", [
