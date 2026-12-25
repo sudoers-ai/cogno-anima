@@ -181,15 +181,16 @@ def test_no_call_is_at_a_level_the_policy_does_not_name():
 
 def test_the_stage_of_a_line_is_the_stage_of_its_logger():
     """``stage=`` is not a field of the table, so it is held here: a stage's line says the
-    stage its logger is named for, the option selector says ``superego``, a tool wrapper says
-    none, and the one helper that logs on a stage's behalf takes it as an argument."""
+    stage its logger is named for, the option selector and the scope guard's tool table say
+    ``superego``, a tool wrapper says none, and the one helper that logs on a stage's behalf
+    takes it as an argument."""
     for call in CALLS:
         tail = call.logger.rsplit(".", 1)[-1]
         if call.logger.startswith("cogno_anima.tools."):
             assert call.stage == "", call
         elif call.logger == "cogno_anima.utils":
             assert call.stage.startswith("%"), call
-        elif call.logger == "cogno_anima.stages.scope_options":
+        elif call.logger in ("cogno_anima.stages.scope_options", "cogno_anima.scope_table"):
             assert call.stage == "superego", call
         else:
             assert call.stage == tail, call

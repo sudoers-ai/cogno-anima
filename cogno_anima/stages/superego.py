@@ -2544,6 +2544,13 @@ class SuperegoStage:
         tenant nothing they did not already have — the slot is their text either way — and it
         stays VISIBLE, because the inventory reports a duplicated header as two rows rather
         than merging them.
+
+        **The header ends where its last word does.** A line that goes on into a longer word
+        (``…on this turnover``) opens with the header's characters and is another line. It is the
+        same end the prompt guard reads (:func:`~cogno_anima.security.prompt_guard.defang_headers`),
+        and the two have to agree: the guard escapes a header in a third party's text and leaves such
+        a line as it is, so a slot that took it for the header would let that text name the tools.
+        Whatever else follows the header on its line (a colon, a count) is still the header's line.
         """
         at = -1
         start = 0
@@ -2551,9 +2558,10 @@ class SuperegoStage:
             i = scope_prompt.find(SCOPE_TOOL_TABLE_HEADER, start)
             if i < 0:
                 break
-            if i == 0 or scope_prompt[i - 1] == "\n":
-                at = i
             start = i + len(SCOPE_TOOL_TABLE_HEADER)
+            after = scope_prompt[start:start + 1]
+            if (i == 0 or scope_prompt[i - 1] == "\n") and not (after.isalnum() or after == "_"):
+                at = i
         if at < 0:
             return scope_prompt, ""
         table = scope_prompt[at:].rstrip()

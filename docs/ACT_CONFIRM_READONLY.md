@@ -143,6 +143,16 @@ declared destructive, while C can be raised by any skill on any call, with no po
 anywhere. And it supersedes A's trigger in practice — A guesses from how the user PHRASED the
 request and has no reader; C is a fact about what the skill found.
 
+**The rule that EVERY write asks is a host's, and there is a wrapper for it.**
+`cogno_anima.tools.WriteConfirmingDispatcher` answers `requires_confirmation` for each write its tables
+do not exempt, so B holds it. A tool that raises C is named there with the argument its proposal hands
+back: held by B it would never run, and C would never ask. `HesitantWriteDispatcher` is A narrowed to
+the writes: a tentative turn makes the exempt ones ask, and masks nothing. Both are in `docs/TOOLS.md`.
+**On a tentative turn a tool that raises C is still left to C, through the router as well**
+(`CompositeDispatcher.confirms_itself`): it reads and proposes on that turn, and the person's yes runs
+the call it proposed, once, and no other. Held by name instead, it would make no proposal, and the yes
+would replay a call that lacks what the proposal hands back.
+
 **What C promises.** A `True` is a promise that nothing was committed, and the core enforces it
 rather than trusting it: the call is recorded `ok=False`, and `committed_this_turn` requires
 `ok` **and** `side_effect`, so a proposal can never be counted as a write however the skill
@@ -178,6 +188,11 @@ on `02e1850` with a control).
 **B and C hold per CALL, not per turn** — they stop the LOOP, not the STEP. A step with two
 calls holds the one that asked and executes its sibling, so one turn can truthfully report both
 "I am holding this" and "I committed that".
+
+**Two limits a host has to know, both in `docs/TOOLS.md`.** B exists only when the object handed to the
+EGO has the whole policy protocol (§ *When a call runs without the question*). And `ego_confirmed` opens
+a tool by name, so within that turn a yes to one target lets the same tool run on another; passing
+`ego_confirmed_calls` alone does not (§ *A "yes" opens the tool, not the target*).
 
 ## Decisions taken (the original open points)
 

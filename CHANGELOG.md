@@ -1,9 +1,26 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read
+## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table; a write policy
 
 ### Added
 
+- **`cogno_anima.scope_table`**: the table of the turn's tools, rendered for the scope guard under
+  the header the core already owns. `build_tool_table(schemas, max_tools=…, max_desc=…, keep=…)`
+  gives the text and the two numbers that describe it (how many tools it names, how many the turn
+  offered). `scope_with_the_table` and `scope_with_the_room` append it, or a note about a group
+  conversation, to the scope slot, and leave an empty slot empty. Both limits are the caller's and
+  have no default; `keep` names the tools a cut never drops, and a cut is announced
+  (`event=scope_table_truncated`). A tool's name and description, and the note, are one line each and
+  go through the prompt guard; a long description is cut before it is filtered. No prompt of the core
+  moved, and no model was run. → `docs/stages/SUPEREGO_SCOPE.md`, `docs/PROMPT_GUARD.md`
+- **`cogno_anima.tools.write_policy`**: a write asks before it commits, by default.
+  `WriteConfirmingDispatcher` goes around a source, `HesitantWriteDispatcher` and
+  `DeEscalationDispatcher` around the composed dispatcher; `TurnSignals`, `signals_from_id` and
+  `delegation_record` are the turn's half. The package names no tool: which writes are exempt, which
+  never ask, which ask by themselves and which a frustrated turn still offers are arguments. With an
+  empty table every write asks. What a source says needs confirmation is held whatever the tables say,
+  even when the same source calls the tool a read, and a policy that raises or does not answer with a
+  boolean is read as the strict answer. → `docs/TOOLS.md`
 - **`cogno_anima.security.visible_text`**: `visible_text(text)` is the text without the characters no
   screen shows, and `visible(value)` the same over a JSON value. Letters, accents, spaces, line breaks
   and emoji stay byte for byte. For a host to apply where a text enters.
@@ -35,6 +52,10 @@
 
 ### Documentation
 
+- **`docs/TOOLS.md` says when a call runs without the question, and what a "yes" covers.** The executor's
+  gate exists only when the outermost dispatcher has the whole policy protocol, and `ego_confirmed` opens a
+  tool by name, on any target, for that turn. Each comes with what a host does about it. No behaviour
+  changed. → `docs/TOOLS.md`, `docs/ACT_CONFIRM_READONLY.md`
 - **`BENCHMARKS.md` says which numbers are citable.** The Scoreboard, the Cloud column and the
   NER slot table are labelled as what they are — single runs, dated, on the suite of their day,
   with the stale columns named. The page used to promise a median of three runs for every number.
@@ -42,6 +63,24 @@
 
 ### Fixed
 
+- **A tool that asks by itself runs after a tentative person's yes, through the router as well.**
+  `CompositeDispatcher` forwards `confirms_itself` to the source that owns the tool, so
+  `HesitantWriteDispatcher` above it leaves the tool to make its own proposal, and the yes replays the
+  call with what that proposal hands back. Only `True` from the source counts; anything else is held by
+  name, as before. → `docs/ACT_CONFIRM_READONLY.md`
+- **The scope guard finds the tool table by the whole header.** `SuperegoStage` cuts the slot at the last
+  line that opens with `SCOPE_TOOL_TABLE_HEADER`, and that line now has to end the header where its last
+  word ends, as the prompt guard does: a line that goes on into a longer word is not the table. Every
+  other slot splits as it did, and no prompt digest moved.
+- **`CompositeDispatcher` passes on every answer that a tool needs confirmation.** A source is asked by
+  member: one with `requires_confirmation` and no `is_mutating` has its answer passed on. And only
+  `False` from `source_requires_confirmation` says that the source did not mark a tool; an answer that is
+  no boolean says that it may have. Both changes only hold more: a source that answers with booleans, and
+  has the whole protocol or none of it, is read as before.
+- **`CompositeDispatcher` holds a call when the source does not say whether it needs confirmation.** With
+  the router alone, a source whose `requires_confirmation` answered `None` had its tool run without the
+  question. Only `False` lets the call through now, as for the finer predicate. A source that answers with
+  booleans, or has no such member, is read as before.
 - **A call that only proposes a write is not counted as a write.** A tool may run, commit nothing and
   ask first (`ToolResult.needs_confirmation`), and its result may still say `ok=True, side_effect=True`.
   `CommitRecordingDispatcher` recorded such a result as a commit, and `PreJudgeDispatcher` filed it as

@@ -107,6 +107,26 @@ message that carries structure. That needs a model, and none was run.
   path renders outside a fence, both ways, and enumerates by AST every read of the four fields
   in the three stage modules and every value the two builders interpolate.
 
+**The scope guard's slot has two entries of its own (`cogno_anima/scope_table.py`).** The slot is the
+host's text, and what these two functions append to it is a third party's:
+- **The tool table** (`build_tool_table`): a tool's name and description come from the source that
+  offers it, which may be a server somebody else runs. Each is visible text
+  (`security/visible_text.py`) on one line behind a `- `, so it opens no line of the prompt.
+- **The note about the room** (`scope_with_the_room`): the sentence is the host's and the room's name
+  is typed by its members. It is one line whatever it holds: every line break `str.splitlines()` knows
+  becomes a blank.
+- Both go through `defang_structure` with an end of their own. A tag that opens in a cut text has lost
+  its `>`, and the next one of the prompt would be its end, so the guard reads the text as if a `>` came
+  right after it: a tag that nothing ends is broken too.
+- **The note opens with no reserved header, not even one that goes on into a longer word**
+  (`# Tasks`). For the guard, and for the split that looks for the table in the slot, that is another
+  heading; the inventories compare the header's own characters. It gains the same backslash.
+- **The cut comes before the filters.** `visible_text` and the guard read one character at a time, so
+  they are handed four times what the line may hold, and only for the tools the table names.
+- `tests/unit/test_scope_table.py` plants every reserved header, tag and marker in a name, in a
+  description and in the note, in the prompt the stage builds, and counts the characters the filters
+  read. A text that imitates nothing is the same bytes.
+
 The reserved set is **derived**, never copied: `reserved_headers()` reads `_VOICE_BLOCKS`,
 `_JUDGE_BLOCKS`, `_SCOPE_BLOCKS` and the executor's `ego.EGO_BLOCKS` (whose header column
 `ego.PROMPT_HEADERS` is), and `reserved_markers()` reads `ego.EGO_MARKERS`. Each of those is pinned to its
