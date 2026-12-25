@@ -26,6 +26,15 @@ SLOTS = ("noumeno", "ner", "ego", "scope", "judge", "voice")
 PARTIAL_OPTIONS = ("stub", "mutate", "calibrate", "limit")
 
 
+def percent(correct: int, total: int) -> "float | None":
+    """`None` when nothing was measured: a zero there reads as a model that got everything wrong."""
+    return correct / total * 100.0 if total else None
+
+
+def _rounded(value: "float | None") -> "float | None":
+    return None if value is None else round(value, 1)
+
+
 def suite_key(dimension: str) -> str:
     """The key a scored dimension's suite is recorded under: the three `superego_*`
     dimensions share one case file, and every other dimension has its own."""
@@ -82,8 +91,8 @@ class DimensionResult:
         return sum(1 for c in self.checks if c.correct)
 
     @property
-    def accuracy(self) -> float:
-        return (self.correct_count / self.total * 100.0) if self.total else 0.0
+    def accuracy(self) -> float | None:
+        return percent(self.correct_count, self.total) if self.valid else None
 
     @property
     def failures(self) -> list[CheckResult]:
@@ -95,7 +104,7 @@ class DimensionResult:
             "valid": self.valid,
             "total": self.total,
             "correct": self.correct_count,
-            "accuracy": round(self.accuracy, 1),
+            "accuracy": _rounded(self.accuracy),
             "errors": len(self.errors),
         }
         if self.invalid_reason:
@@ -144,8 +153,8 @@ class BenchReport:
         return sum(d.correct_count for d in self.valid_dimensions)
 
     @property
-    def accuracy(self) -> float:
-        return (self.correct_count / self.total * 100.0) if self.total else 0.0
+    def accuracy(self) -> float | None:
+        return percent(self.correct_count, self.total)
 
     def to_dict(self, include_checks: bool = False) -> dict:
         return {
@@ -154,7 +163,7 @@ class BenchReport:
             "model": self.model,
             "config": self.config,
             "suites": self.suites,
-            "overall_accuracy": round(self.accuracy, 1),
+            "overall_accuracy": _rounded(self.accuracy),
             "total": self.total,
             "correct": self.correct_count,
             "invalid_dimensions": [d.name for d in self.invalid_dimensions],
@@ -184,7 +193,8 @@ def aggregate_runs(reports: list[BenchReport]) -> dict:
 
     Each dimension also carries what a citation needs (`cite.py`): ``scores``, one
     ``[correct, total]`` per valid run, and ``source``, the model, suite, date and clean tree
-    they share. A field the runs do NOT share is ``""``, which `cite` refuses (the tree is
+    they share. A dimension with no valid run, or with none of its checks scored, has ``None`` for
+    each of its numbers: nothing was measured. A field the runs do NOT share is ``""``, which `cite` refuses (the tree is
     refused by `report.render_markdown`, and ``tree_problem`` says why there is none).
     """
     dims: dict[str, dict] = {}
@@ -210,6 +220,7 @@ def aggregate_runs(reports: list[BenchReport]) -> dict:
         # decided a 1-of-2 split), and identical to compare.py's rule.
         stable_pass = sum(1 for v in results.values() if sum(v) * 2 > len(v))
         n_runs = len(slot["correct"])
+        measured = bool(results)
         out[name] = {
             "runs": n_runs,
             "invalid_runs": slot["invalid_runs"],
@@ -218,16 +229,15 @@ def aggregate_runs(reports: list[BenchReport]) -> dict:
             # dragged by the one bad draw a hosted provider hands you; a bare number of
             # any kind invites the reading this bench has already paid for twice — 47.6%
             # and 39.0%, same tree, same model, same day, read as a change.
-            "correct_median": (int(statistics.median(slot["correct"]))
-                               if slot["correct"] else 0),
-            "correct_min": min(slot["correct"]) if slot["correct"] else 0,
-            "correct_max": max(slot["correct"]) if slot["correct"] else 0,
-            "stable_correct": stable_pass,
+            "correct_median": int(statistics.median(slot["correct"])) if measured else None,
+            "correct_min": min(slot["correct"]) if measured else None,
+            "correct_max": max(slot["correct"]) if measured else None,
+            "stable_correct": stable_pass if measured else None,
             "unstable_checks": len(unstable),
             "unstable_detail": [f"{cid}::{fld}" for cid, fld in sorted(unstable)],
             # Conservative floor: never trust a difference smaller than 2 checks
             # even when the repeats happened to agree (n is small).
-            "noise_floor": max(len(unstable), 2),
+            "noise_floor": max(len(unstable), 2) if measured else None,
             "scores": slot["scores"],
             "source": _source(suite_key(name), slot["reports"]),
         }

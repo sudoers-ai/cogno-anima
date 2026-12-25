@@ -11,6 +11,13 @@ def _bar(pct: float, width: int = 24) -> str:
     return "█" * filled + "·" * (width - filled)
 
 
+def _score(accuracy: "float | None", correct: int, total: int) -> str:
+    """The bar, the percentage and the count, or that there is none of them."""
+    if accuracy is None:
+        return f"{'·' * 24} not measured"
+    return f"{_bar(accuracy)} {accuracy:5.1f}%  ({correct}/{total})"
+
+
 def render(report: BenchReport, show_failures: bool = True) -> str:
     lines: list[str] = []
     lines.append("")
@@ -50,16 +57,14 @@ def render(report: BenchReport, show_failures: bool = True) -> str:
         excl_note = (f"  [llm checks excluded from score: {excluded} — stub run]"
                      if excluded else "")
         lines.append(
-            f"  {dim.name:<15} {_bar(dim.accuracy)} "
-            f"{dim.accuracy:5.1f}%  ({dim.correct_count}/{dim.total})"
+            f"  {dim.name:<15} {_score(dim.accuracy, dim.correct_count, dim.total)}"
             + (f"  ⚠ {len(dim.errors)} errors" if dim.errors else "")
             + fb_note + split_note + excl_note
         )
 
     lines.append("-" * 60)
     lines.append(
-        f"  {'OVERALL':<15} {_bar(report.accuracy)} "
-        f"{report.accuracy:5.1f}%  ({report.correct_count}/{report.total})"
+        f"  {'OVERALL':<15} {_score(report.accuracy, report.correct_count, report.total)}"
         + ("  [excludes INVALID dims]" if report.invalid_dimensions else "")
     )
     if (report.config or {}).get("repeat_total", 1) in (None, 1) and report.total:
@@ -189,7 +194,11 @@ def render_aggregate(aggregate: dict) -> str:
              f"  {'dimension':<16} {'runs':>4} {'stable':>8} {'median [min–max]':>20} "
              f"{'unstable':>9} {'floor':>6}"]
     for name, s in aggregate.items():
-        n = s["checks"] or 1
+        if s["correct_median"] is None:
+            lines.append(f"  {name:<16} {s['runs']:>4}  not measured"
+                         + (f"  ⚠ {s['invalid_runs']} invalid runs" if s["invalid_runs"] else ""))
+            continue
+        n = s["checks"]
         span = (f"{s['correct_median']}/{s['checks']} "
                 f"[{s['correct_min']}–{s['correct_max']}]")
         lines.append(
