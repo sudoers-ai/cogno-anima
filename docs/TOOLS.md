@@ -81,10 +81,11 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   hour runs a call, and whatever is not plain is asked about**: a wrong hour that runs books the wrong time, a
   right one that is refused blocks the person, and a question costs one message. An hour is plain when it is the
   only one in the message, when its clause is a booking ask made only of the words of a booking (a list: `às 15h
-  em reunião`, `a loja fecha às 16h` and `quero estar em casa às 16h` have a word that is not on it), and when no word
+  em reunião`, `a loja fecha às 16h` and `quero estar em casa às 16h` have a word that is not on it) and at most one
+  thing that is booked before the hour (`reserva um táxi às 15h`, and not `um táxi pro voo às 15h`), and when no word
   of the message, in any clause, denies, limits, corrects or replaces an hour (`não pode ser às 15h?`, `menos às 15h`,
   `depois das 15h`, `corrigindo: era 15h, agora 16h`, `outro horário`). A message with two hours is asked about
-  whichever one it seems to settle on (`às 15, aliás 16`, `muda das 15h para as 16h`). Dates keep their own rule: the last
+  whichever one it seems to settle on (`às 15, aliás 16`), except `muda das 15h para as 16h` with no other word in it, which runs at 16:00 only. Dates keep their own rule: the last
   one said wins where it takes the first one back. An hour written with minutes is read
   whole (`15h30`, `15:30h`, `15h30min`, `às 15.30`, `3:30 p.m.`, `3:30 da tarde`) or not at all, never as the hour
   without them. Minutes in words or apart are read too (`15h e meia`, `às 15 30`, `às 9 e 15`, `quinze pras 4`,
@@ -100,7 +101,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   is read the same way (`16h`, `é às 16h`, `a das 16h`), and a message that is one number runs a call at that hour and no
   other. `offered`, the assistant's message being answered, gives the hours of `a segunda opção` and `pode ser`: a yes
   and nothing else runs the one hour offered, a no and nothing else (`não posso`) refuses it, and what is neither
-  (`vou pensar`) is asked about. It has no default: `""` says that there was no such message, and `None` that the
+  (`vou pensar`) is asked about, and so is a day with no hour (`sexta`, to `que dia?`). An hour given as taken, or beside a
+  question about another one (`às 15h já tem gente. Quer ver outro?`), is not offered. It has no default: `""` says that there was no such message, and `None` that the
   caller does not know, which lets no hour run on a bare `sim`. One
   message is read, not the conversation. A call value with a time zone is compared in `ClockReaders.zone`, and
   cannot be read without it. One predicate, two

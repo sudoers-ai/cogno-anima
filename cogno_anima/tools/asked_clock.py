@@ -23,12 +23,15 @@ that runs books the wrong time, a right one that is refused blocks the person, a
 Plain means all of this:
 
 * the message writes ONE hour, and no other number of it can be one. "às 15h, aliás 16h", "às 15 ou 16" and
-  "muda das 15h para as 16h" write two, and are asked about whichever one the message seems to settle on;
+  "troca as 15h por 16h" write two, and are asked about whichever one the message seems to settle on. One form is not:
+  "muda das 15h para as 16h", with no other word in it, runs a call at 16:00, and any other is not run;
 * a clause that is a BOOKING ASK has it: one with a scheduling verb ("marca", "agenda", "pode ser"), a wish, a
   question or an order ("tem vaga amanhã às 16h?", "can I come at 4pm", "ponme a las 16"), or one that opens with
   a time or a date;
-* that clause is made only of the words of a booking. They are a list, and a word that is not on it can make the
-  hour somebody else's: "a loja fecha às 16h", "quero estar em casa às 16h", "às 15h em reunião";
+* that clause is made only of the words of a booking, and of at most one thing that is booked before the hour
+  ("reserva um táxi às 15h"). The words are a list, and one that is not on it can make the
+  hour somebody else's: "a loja fecha às 16h", "quero estar em casa às 16h", "às 15h em reunião". So can a second
+  thing ("um táxi pro voo às 15h") and a clause beside a bare hour that asks for no booking ("às 15h, vou embora, marca pra mim");
 * no word of the message denies, limits, corrects or replaces an hour: "não", "exceto", "ocupado", "depois das",
   "antes de", "até", "outro horário", "corrigindo". It does not matter which clause has the word, nor what it is about.
 
@@ -69,7 +72,10 @@ answer has it, and the caller brings it: ``offered``, the assistant's last messa
 * a yes and nothing else ("pode ser", "sim, por favor") runs a call at the one hour that was offered, is asked
   about when several were, and refuses a call at any other. An option is the hour in that place;
 * a no and nothing else ("não posso", "no thanks") refuses the call;
-* what is neither ("vou pensar", "quanto custa?", "não tem problema") is asked about.
+* what is neither ("vou pensar", "quanto custa?", "não tem problema") is asked about;
+* an hour it gives as taken is not offered, and neither is any hour of a message that asks about another one: "quero",
+  to "às 15h já tem gente. Quer ver outro?", is asked about;
+* a day and no hour ("sexta", or "20" to "que dia?") is asked about at any hour, because the hour can be in an earlier message.
 
 ``offered=""`` says that the assistant wrote nothing before this message, and ``None`` that the caller does not
 know. The second is the stricter one: a message that says nothing about when then runs no hour, and is asked about.
@@ -257,7 +263,7 @@ class HourNotRead(ClockUnreadable):
         #: for no single one, ``no_hour_asked_for`` when a word of it says no, gives a limit or measures from
         #: another hour ("1h antes das 18h") and this hour is none that it writes, ``several_offered`` when the message accepts an offer of more than one,
         #: ``an_option`` when it picks one by its place and nobody knows the hours, ``not_an_answer`` when it is
-        #: neither a yes nor a no to what was offered, ``offer_not_known`` when it says nothing about when and the
+        #: neither a yes nor a no to what was offered, or answers with a day and no hour, ``offer_not_known`` when it says nothing about when and the
         #: caller did not bring the message that it answers.
         self.reason = reason
 

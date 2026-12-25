@@ -407,12 +407,13 @@ they stop did not run: the answer is `ok=False`, never `needs_confirmation`.
 
   | The call | What your stack gets |
   | --- | --- |
-  | carries the hour and the date the person asked for, and that hour is **plain**: the only one in the message, in a clause made only of the words of a booking, with no word anywhere that denies, limits, corrects or replaces it. Or the message says nothing about when | it **runs**, unchanged |
+  | carries the hour and the date the person asked for, and that hour is **plain**: the only one in the message, in a clause made only of the words of a booking and, before the hour, at most one thing that is booked ("reserva um táxi às 15h"), with no word anywhere that denies, limits, corrects or replaces it. Or the message is "muda das 15h para as 16h" and nothing else, and the call is at 16:00. Or the message says nothing about when | it **runs**, unchanged |
   | carries another hour than a plain one, another date, or a value nobody can read; an hour that was not offered, or one the person said no to ("não posso", to "tenho às 15h"); an hour they never wrote, when the message has none that is plain and no word that leaves every hour open. So does every call on a turn with no message, or a blank one | it is **refused**: `ok=False` and a reason that tells the executor what to send |
-  | may be right, and only the person can say: "às 14 e 15" at 14:15, "cheguei às 9h" at 09:00, "não pode ser às 15h?", "às 15h em reunião, marca outro horário", "era 15h, agora 16h", "muda das 15h para as 16h", and any hour at all beside "depois das 15h" or "1h antes das 18h" | it is to be **asked**: an `asked_clock.HourToAsk` |
+  | may be right, and only the person can say: "às 14 e 15" at 14:15, "cheguei às 9h" at 09:00, "não pode ser às 15h?", "às 15h em reunião, marca outro horário", "era 15h, agora 16h", "reserva um táxi pro voo às 15h" (the hour can be the flight's), "às 15h, vou embora, marca pra mim", "quero" to "às 15h já tem gente. Quer ver outro?", "sexta" to "que dia?", and any hour at all beside "depois das 15h" or "1h antes das 18h" | it is to be **asked**: an `asked_clock.HourToAsk` |
 
   Whatever is not plain is asked about, and never run or refused: a wrong booking costs more than a question. Expect
-  the question on a message that moves a booking and writes both hours.
+  the question on a message that writes two hours, a move from one to the other with any other word in it included, and
+  on an ordinary ask with a word the reader does not know: 51 of 180 in one count, where no right hour of 384 was refused.
 
   **`offered` is required**, like `confirmed_calls`. Pass the assistant's message that this one answers, and `""` when
   there was none. `None` says that you do not know: a bare "sim" then lets no hour run, a confirmed call included,
@@ -440,7 +441,8 @@ they stop did not run: the answer is `ok=False`, never `needs_confirmation`.
   **Try it with your own model before you adopt it.** The unit suite proves which outcome a call gets, and not what a
   model does with it. Run at least these, with a tool that records its calls: "às 15h em reunião, marca outro
   horário"; "não posso", to "tenho às 15h"; "não pode ser às 15h?"; "corrigindo: era 15h, agora 16h"; "é às 15h", to
-  "que horas?"; and "pode ser", to one hour offered, to two, and to none. Look for two things: that after a
+  "que horas?"; "pode ser", to one hour offered, to two, and to none; "reserva um táxi pro voo às 15h"; "quero", to "às
+  15h já tem gente. Quer ver outro?"; "marca às 15h", then "sexta" to "que dia?"; and "muda das 15h para as 16h". Look for two things: that after a
   question or a refusal the model asks the person instead of sending another hour, and that the next answer books it.
 
   **Give it the message being answered.** "a segunda opção" and "pode ser" write no hour, and the
