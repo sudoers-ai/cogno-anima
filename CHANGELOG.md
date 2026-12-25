@@ -14,16 +14,20 @@
   Any other tool still runs after it.
 - **`cogno_anima.tools.asked_clock`**: `AskedClockDispatcher` and `held_proposal`. A declared write runs
   with the one hour and the one date the person asked for. At execute a call has three outcomes. It
-  **runs** when it agrees. It is **refused** when it carries another value, one that cannot be read, or,
-  where nobody can read the hour of the message ("às 15 e 30"), an hour that is none of the numbers the
-  person wrote. It is to be **asked** when its hour is one of those: the result is a `HourToAsk`, nothing
-  ran, and the host or the executor asks the person. `pass_unchecked=True` is the only way to run a call
-  nobody compared, and writes `asked_clock_passed_unchecked` for each. At the hold, the proposal says the
+  **runs** when it agrees. It is **refused** when it carries another value, one that cannot be read, an hour
+  the person denied ("às 15h tenho médico") or that is past a limit they gave ("depois das 15h"), or,
+  where nobody can read one hour asked for in the message ("às 14 e 15", "sexta de manhã"), an hour that is
+  none of the numbers the person wrote. It is to be **asked** when its hour is one of those: the result is a
+  `HourToAsk`, nothing ran, and the host or the executor asks the person. A blank message is no message, and
+  refuses. Every part that runs with no comparison writes `asked_clock_passed_unchecked` with a closed
+  `reason`: the message says nothing about when, names no single day, the call carries no value, or the
+  person confirmed it; `pass_unchecked=True` adds the rest. At the hold, the proposal says the
   difference. The hour is read in Portuguese, Spanish and English, in digits or in words, whole
-  ("15:30h", "3.30 p.m.", "15h e meia", "15 para as oito", "las ocho menos cuarto", "half past seven") or
-  not at all. The last one said wins ("às 15, aliás 16"). A length, the day of a month and a count of
-  people ("mesa para 4 às 21h") are not hours. With no word for its half of the day, an hour up to 12 has
-  both readings.
+  ("15:30h", "3.30 p.m.", "às 9 e 15", "15 para as oito", "las ocho menos cuarto", "half past seven") or
+  not at all. The last one said wins ("às 15, aliás 16", "na verdade 16h"). A length, the day of a month and
+  a count of people ("mesa para 4 às 21h") are not hours. With no word for its half of the day, an hour up
+  to 12 has both readings. `offered` takes the assistant's message being answered ("a segunda opção"), and
+  `ClockReaders.zone` the person's time zone, for a call value that carries one.
 
   The three are opt-in wrappers, imported by their own path. No prompt moved by a byte.
 - **`types.executions_of(ctx)`**: every execution record of the turn, once each, in the order of time

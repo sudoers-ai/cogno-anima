@@ -407,20 +407,45 @@ they stop did not run: the answer is `ok=False`, never `needs_confirmation`.
 
   | The call | What your stack gets |
   | --- | --- |
-  | agrees with the message, or the message asks for no single value | it **runs**, unchanged |
-  | carries another hour or date, a value nobody can read, or an hour the person never wrote when theirs cannot be read | it is **refused**: `ok=False` and a reason that tells the executor what to send |
-  | may be right, and only the person can say: "às 15 e 30" and a call at 15:30 | it is to be **asked**: an `asked_clock.HourToAsk` |
+  | carries the hour and the date the person asked for, or the message says nothing about when | it **runs**, unchanged |
+  | carries another hour or date, a value nobody can read, an hour the person denied ("às 15h tenho médico") or that is past a limit they gave ("depois das 15h"), or one they never wrote when theirs cannot be read. So does every call on a turn with no message, or a blank one | it is **refused**: `ok=False` and a reason that tells the executor what to send |
+  | may be right, and only the person can say: "às 14 e 15" and a call at 14:15, "cheguei às 9h" and a call at 09:00, "depois das 15h" and a call at 16:00 | it is to be **asked**: an `asked_clock.HourToAsk` |
 
   `HourToAsk` is a `ToolResult` with `ok=False`, and its `error` tells the executor to ask, so a host
   that does nothing is safe. To ask by yourself, look for the type just above this wrapper and answer a
   proposal of your own (`ToolResult(output=<your question>, needs_confirmation=True, ok=False)`);
   `call_time` is the hour to offer.
 
-  **Adopt it without `pass_unchecked=True`.** That option runs a call whose hour nobody compared, a wrong
-  one included. If you must keep it for a while, count the `asked_clock_passed_unchecked` lines in your
-  log: each is one such call. The verbs that mark a booking ask are Portuguese: a message in Spanish or
-  English is compared when it shares one or opens with the hour. Hand `Divergence.asked_time` to
-  `meant_times` as it came: a copy forgets the half of the day.
+  **What it does not compare.** These calls run, and each uncompared part writes one
+  `asked_clock_passed_unchecked` line with its `reason` and never a word of the message. Count them by reason:
+
+  | `reason` | What ran |
+  | --- | --- |
+  | `nothing_said` | the message says nothing about when ("pode ser", "marca pra mim"); for the date, it names no day |
+  | `not_one_date` | the message names days and asks for no single one ("dias 20 e 21"). The date is not compared, the hour is |
+  | `no_value` | the call carries no hour, or no date. Whether it had to is your tool's schema to say |
+  | `confirmed` | the person said yes to this very call |
+  | `hour_to_ask`, `hour_not_written`, `not_readable`, `message_absent`, `reader_failed` | only with `pass_unchecked=True`, as a warning |
+
+  A tool or an argument that you did not declare is outside the wrapper: it runs, and writes no line.
+  **Adopt it without `pass_unchecked=True`**, which runs a call whose hour nobody compared, a wrong one included.
+
+  **Give it the message being answered.** "a segunda opção" and "pode ser" write no hour, and the
+  assistant's message they answer has it. Pass that message as `offered`, here and to `held_proposal`: an
+  option is then the hour in that place, and a message that says nothing about when accepts the one hour
+  that was offered and no other. Without it an option is asked about, and "pode ser" runs as `nothing_said`.
+
+  **It reads one message.** An hour the person gave in an earlier one is not seen, and a call after "é para
+  a minha filha" runs with any hour. If you know which messages make one request, pass them as `user_input`
+  joined by a line break, in their order: a correction wins over what it corrects, and two hours that no
+  word corrects are asked about.
+
+  **Time zones.** `today` and the hours of the message are the person's. A call whose value carries a zone
+  ("2027-03-05T19:00:00Z") is compared by the clock of `ClockReaders.zone`, so set it to the person's own if
+  a tool of yours takes such values. Without it they cannot be read, and the call is refused. A value with no
+  zone is taken as the person's clock; so is a `datetime` with none that your `when` returns.
+
+  Hand `Divergence.asked_time` to `meant_times` as it came: a copy forgets the half of the day.
 
 `tools_schema()` and the source's policy pass through unchanged. The refusal texts are read by the model
 and each one is a parameter.

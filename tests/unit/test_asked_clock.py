@@ -171,7 +171,7 @@ def test_no_single_hour_is_asked_for(text):
 @pytest.mark.parametrize("text,runs", [
     # nothing says when: a greeting, a count, a price, a code, a telephone, an ordinal
     *((text, True) for text in ("pode ser", "sim", "sim, com a Ombrosa", "ok, boa tarde", "marca na sala 3", "quero 2 vagas", "marca 1 aula",
-                                "R$ 50 de sinal, fechado", "50 reais tá bom", "meu telefone é (11) 90000-1234, pode marcar", "código 1234",
+                                "R$ 50 de sinal, fechado", "50 reais tá bom", "meu telefone é (11) 98888-7777, pode marcar", "código 1234",
                                 "a 3ª aula está ótima", "tenho 12 anos", "marca uma aula de violão", "100% de certeza")),
     # a day, a part of it, or a word that says when
     *((text, False) for text in ("marca na sexta", "marca dia 20", "marca de manhã", "marca mais tarde", "marca na hora do almoço",

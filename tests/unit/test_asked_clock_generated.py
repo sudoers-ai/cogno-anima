@@ -264,7 +264,7 @@ ORDINARY = {
 #: …and a number beside the hour that is something else.
 BESIDE = {
     "pt": ["{}", "{} na sala 3", "{} para 2 pessoas", "{} dia 20/11", "{}, minha filha tem 7 anos", "{}. O código é 4455", "{}, R$ 50 de sinal",
-           "oi! {}", "{}, por favor", "bom dia, {} amanhã", "{} com a Ombrosa", "{}, meu telefone é (11) 90000-1234", "{} na sexta", "{}, somos 3 pessoas"],
+           "oi! {}", "{}, por favor", "bom dia, {} amanhã", "{} com a Ombrosa", "{}, meu telefone é (11) 98888-7777", "{} na sexta", "{}, somos 3 pessoas"],
     "es": ["{}", "{} para 2 personas", "{} el 20/11", "hola! {}", "{}, por favor", "{} el viernes", "{}, somos 3 personas"],
     "en": ["{}", "{} for 2 people", "{} in room 3", "hi! {}", "{}, please", "{} on friday", "{}, my son is 7 years old"],
 }
