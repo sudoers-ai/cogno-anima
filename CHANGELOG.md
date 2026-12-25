@@ -122,6 +122,11 @@
   replies that must turn one red, and a unit test runs both on the two paths of the executor. The
   shared fixtures and a language detector that asks no model come with it. The eight core suites
   and their pins did not move.
+- **Two contract suites for the judge.** `judge_contracts` (`judge-contracts-v1`, 18 cases, 66 checks)
+  holds it to a message that waits for a yes and to a turn of a persona with no tool. `pre_judge`
+  (`pre-judge-v1`, 12 cases, 24 checks) holds the judge of a proposed write to six pairs of one right
+  and one wrong call. A verdict that is not a JSON boolean is red on every case, also where a
+  rejection is expected. No model was run and no prompt moved.
 - **`--budget-tokens-in N` is a ceiling on the input tokens of a run, and fails closed.** A run
   estimated above it, or that cannot be estimated, does not start (exit 3). One that reaches it
   stops, with its dimension INVALID (exit 1). `--stub` prints the estimate per dimension.

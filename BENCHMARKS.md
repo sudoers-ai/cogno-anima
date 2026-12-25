@@ -359,6 +359,7 @@ is *the best model for this slot*, and the answer differs by slot.
 | `ner` | `ner_model` |
 | `ego` | `ego_model` |
 | `superego` | `scope_model` · `judge_model` · `voice_model` |
+| `judge_contracts` · `pre_judge` | `judge_model`: a message held for a yes and a turn with no tool · a write before it runs. No run is recorded yet |
 | `conversations` | end to end — all of them together |
 | `id` · `drift` | **none.** Heuristic, no LLM: a model change cannot move them |
 

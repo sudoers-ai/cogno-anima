@@ -68,7 +68,18 @@ stub and is never made green by `--calibrate`. **Every case brings its red twin*
 (`twins(case)`): `tests/unit/test_bench_contracts.py` runs every suite on both executor paths
 with the right replies (all green) and the wrong ones (a `*_llm` red, the deterministic ones
 green), and a case that calls no model answers `None`. The runner marks a suite INVALID when a
-call failed and a stage answered for it. **A ceiling on spending is an option, and fails
+call failed and a stage answered for it.
+**The judge slot has two contract suites.** `judge_contracts` (18 cases): twelve messages held for
+a yes and six turns of a persona with no tool. `pre_judge` (12 cases): six pairs of proposed
+writes, one right and one wrong, read before they run. In both, `verdict_llm` is green only on a
+JSON boolean: the stage fails CLOSED, so a reply it could not read comes back "not approved", and
+scoring that as a rejection would pay a model for writing garbage. This is stricter than
+`superego_judge`, where such a reply passes a must-reject case. The other checks are what the judge
+was shown (criteria, section, each held text inside its own fence), with no model.
+`tests/unit/test_bench_judge_contracts.py` holds the numbers of a judge that is always right, always
+wrong, constant or unreadable, and compares each hand-made turn with the one the real `EgoStage`
+leaves.
+**A ceiling on spending is an option, and fails
 CLOSED**: `--budget-tokens-in N` estimates the run over the stub before it starts (exit 3, with
 nothing sent, when the estimate is above N or cannot be made), checks every call on both sides,
 and at N stops with the dimension INVALID (exit 1) and no further `--repeat`. `--stub` prints
