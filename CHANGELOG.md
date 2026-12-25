@@ -40,6 +40,10 @@
   `CommitRecordingDispatcher` recorded such a result as a commit, and `PreJudgeDispatcher` filed it as
   `committed: True`, on both the shadow and the enforced path. Neither does now. The confirmed call that
   follows is recorded as before.
+- **`IdempotencyRule(fail_closed=True)` refuses when the store's answer cannot be read.** A store that
+  answered `claim` with a state other than `CLAIMED`, `DONE` or `PENDING`, or with no claim at all, let
+  the call execute under either direction. It now takes the path of a store that raised: refused under
+  `fail_closed`, with the same result, event and hook, and executed otherwise.
 
 ## 0.1.33 — a no-goal follow-up after an abandonment stays ONGOING
 

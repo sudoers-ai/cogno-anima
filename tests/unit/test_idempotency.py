@@ -428,6 +428,52 @@ async def test_a_fail_closed_rule_refuses_when_the_store_is_down_and_does_not_ru
     assert "event=idempotency_store_unavailable" not in caplog.text
 
 
+class _Answers(InMemoryIdempotencyStore):
+    """A store that is UP and answers ``claim`` with whatever it was given."""
+
+    def __init__(self, said: object) -> None:
+        super().__init__()
+        self._said = said
+
+    async def claim(self, key, *, now, window_s):
+        return self._said
+
+
+@pytest.mark.parametrize("said", [
+    Claim(state="maybe"), Claim(state=""), Claim(state="CLAIMED"), Claim(state="claimed "),
+    Claim(state=None), Claim(state=True), None, {"state": CLAIMED}, CLAIMED,       # type: ignore
+], ids=["unknown", "empty", "upper case", "trailing blank", "none", "true", "no claim", "a mapping",
+        "a bare word"])
+async def test_a_fail_closed_rule_refuses_an_answer_outside_the_alphabet(said, caplog):
+    """An answer nobody can read is not "claimed": the check did not run, exactly as when the store
+    is down, and this rule said that a write without it must not go out."""
+    marks: list[str] = []
+    src = _Source()
+    guard = _guard(src, _Answers(said), _Clock(),
+                   rules={"notify_user": IdempotencyRule(window_s=1800, fail_closed=True)},
+                   on_unavailable=marks.append)
+    with caplog.at_level(logging.WARNING, logger="cogno_anima.tools.idempotency"):
+        r = await guard.execute("notify_user", MSG)
+    assert src.calls == [], "a fail-closed write ran without its repeat check"
+    # the same refusal a dead store gets, byte for byte: one direction, one sentence, one event
+    dead = await _guard(_Source(), _DeadStore("claim"), _Clock(),
+                        rules={"notify_user": IdempotencyRule(window_s=1800, fail_closed=True)}
+                        ).execute("notify_user", MSG)
+    assert r == dead and r.ok is False and r.side_effect is False
+    assert marks == ["claim"] and guard.store_unavailable == 1
+    assert "event=idempotency_refused_unavailable" in caplog.text
+    assert "event=idempotency_store_unavailable" not in caplog.text
+    assert "maybe" not in caplog.text, "the store's own word reached the log"
+
+
+async def test_control_a_fail_closed_rule_runs_on_the_one_answer_that_claims():
+    src = _Source()
+    r = await _guard(src, _Answers(Claim(state=CLAIMED)), _Clock(),
+                     rules={"notify_user": IdempotencyRule(window_s=1800, fail_closed=True)}
+                     ).execute("notify_user", MSG)
+    assert len(src.calls) == 1 and r.side_effect is True
+
+
 async def test_a_fail_OPEN_rule_is_the_default_and_still_runs_when_the_store_is_down():
     src = _Source()
     guard = _guard(src, _DeadStore("claim"), _Clock(),

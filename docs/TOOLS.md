@@ -70,7 +70,9 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   (2026-11-12): then a store it cannot reach makes the call REFUSE instead
   (`ok=False, side_effect=False`, `event=idempotency_refused_unavailable`, the contact told to
   retry via `closed_notice`/`default_closed_notice`), because a silently repeated financial entry
-  or appointment is worse than a retryable refusal. `rules` (which tools, which window, optionally
+  or appointment is worse than a retryable refusal. **An answer outside `CLAIMED`/`DONE`/`PENDING`
+  is a store that did not answer** and takes the same path in the same direction: executed by
+  default, refused under `fail_closed`. `rules` (which tools, which window, optionally
   which arguments, optionally `fail_closed`), `scope` (an empty one DISABLES the guard rather than
   merging contacts) and `notice`/`closed_notice` (the sentences in the tenant's language) are all
   injected — the caller's catalog. **What the guard does not offer is a way to repeat inside the
