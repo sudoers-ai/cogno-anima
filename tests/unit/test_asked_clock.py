@@ -706,7 +706,7 @@ def test_a_date_taken_back_leaves_one_written_date():
     # a length just before the hour is no end of a range
     ("marca uma aula de 1h às 15", {"15:00"}), ("marca uma aula de 1h30min às 15", {"15:00"}), ("marca por 2 horas às 9", {"09:00", "21:00"}),
     ("agenda una clase de 2 horas a las 21", {"21:00"}), ("reserve the room, for 10h at 9:30", {"09:30", "21:30"}),
-    ("marca uma aula de uma hora e meia às 15", {"15:00"}), ("marca de 1h às 3", {"any"}), ("marca de 9h às 11h", {"any"}),
+    ("marca uma aula de uma hora e meia às 15", {"15:00"}), ("marca a aula, dura 2h às 15", {"15:00"}), ("reserve 10 to 12", {"any"}), ("marca de 1h às 3", {"any"}), ("marca de 9h às 11h", {"any"}),
     # the unit between the hour in words and its minutes, and an hour of two words
     ("marca dez horas e meia da noite", {"22:30"}), ("agenda doce horas y media de la tarde", {"12:30"}),
     ("reserve at twenty two thirty", {"22:30"}),
@@ -718,7 +718,11 @@ def test_what_stands_between_the_words_of_an_hour_does_not_change_it(text, meant
 
 
 @pytest.mark.parametrize("text", ["às 15 não às 16", "marca às 16 e não às 15", "a las 3 no a las 4", "reserve at 4 not at 3",
-                                  "agenda trece menos diez de la noche", "reserve at 15 to 5am", "at half 4", "para 8 às 9h"])
+                                  "marca às 15 e às 16 não", "agenda a las 3 y a las 4 no", "reserve at 3 and at 4 no",
+                                  # taken back, and no other hour said
+                                  "às 8 da manhã, digo, da noite", "at 8 am, sorry, in the evening", "às 14h, melhor 30 minutos depois",
+                                  "às 14h, melhor mais tarde", "a las 14h, mejor más tarde", "at 3, actually an hour later",
+                                  "agenda trece menos diez de la noche", "reserve at 15 to 5am", "15 to 4", "at half 4", "para 8 às 9h"])
 def test_two_readings_of_one_breath_are_not_nothing(text):
     with pytest.raises((HourNotRead, HourNotWritten)):
         _differs("open_gate", _call(at="13:13"), text)
@@ -738,7 +742,7 @@ _HALF, _BOTH = {"20:00"}, {"08:00", "20:00"}
     ("marca às oito", _BOTH), ("marca às oito horas", _BOTH), ("às oito", _BOTH), ("marca pras oito", _BOTH), ("marca as oito", _BOTH),
     ("marca às oito da noite", _HALF), ("marca oito da noite", _HALF), ("marca às oito à noite", _HALF), ("marca às vinte", _HALF),
     ("marca às vinte e duas", {"22:00"}), ("marca às dezesseis", {"16:00"}), ("marca às vinte e três", {"23:00"}),
-    ("marca à uma", {"01:00", "13:00"}), ("marca uma da tarde", {"13:00"}), ("marca às duas e meia", {"02:30", "14:30"}),
+    ("marca às zero horas", {"00:00"}), ("agenda a las cero horas", {"00:00"}), ("marca à uma", {"01:00", "13:00"}), ("marca uma da tarde", {"13:00"}), ("marca às duas e meia", {"02:30", "14:30"}),
     ("marca às oito e quinze", {"08:15", "20:15"}), ("oito e quinze", {"08:15", "20:15"}), ("marca oito e meia da noite", {"20:30"}),
     ("marca às vinte e cinco", {"20:05"}), ("marca às vinte e duas e quinze", {"22:15"}), ("marca às quinze e trinta", {"15:30"}),
     ("marca às três e vinte e cinco da tarde", {"15:25"}), ("pode ser 8 e meia?", {"08:30", "20:30"}),

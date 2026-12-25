@@ -247,7 +247,7 @@ _COUNT = "#"
 _LED_RE = re.compile(
     r"^ ?(?:(?:amanh[ãa]|hoje|depois de amanh[ãa]|pode ser|por favor|pode|sim|ok|t[áa]|ent[ãa]o|"
     r"beleza|blz|(?:pasado )?ma[ñn]ana|hoy|puede ser|sí|vale|tomorrow|today|yes|please) )*"
-    rf"(?:(?:(?:uma?|una?|a|the) )?(?:{_PLACE} )?(?:(?:para|pra|for|of|de) )?{_COUNT} (?:{_PEOPLE} )?)?"
+    rf"(?:(?:(?:uma?|una?|a|the) )?(?:{_PLACE} )?(?:(?:para|pra|for|of|de|por|durante|dura) )?{_COUNT} (?:{_PEOPLE} )?)?"
     rf"(?:{_AT} \d|\d{{1,2}} ?[:h] ?\d{{2}}(?!\d)|\d{{1,2}} ?(?:h|[ap]m)\b|"
     r"(?:d[ií]a )?\d{1,2}/\d{1,2})")
 
@@ -285,8 +285,10 @@ _AND_NO_MORE_RE = re.compile(
 #: A negation right after the hour that does not end the clause: "às 15 não esquece", "às 15 não às 16".
 _NO_AFTER_RE = re.compile(r" (?:n[ãa]o|not)\b")
 
-#: Denied and affirmed in one breath, and nobody can tell which is which: "às 15 não às 16".
-_DENIED_AND_SAID_RE = re.compile(rf"\b{_AT} \d[^,.;]{{0,30}}? (?:n[ãa]o|no|not) (?:é )?{_AT} \d")
+#: Denied and affirmed in one breath, and nobody can tell which is which: "às 15 não às 16". Two hours
+#: in a clause that refuses are the same ("às 15 e às 16 não").
+_DENIED_AND_SAID_RE = re.compile(
+    rf"\b{_AT} \d[^,.;]{{0,30}}? (?:(?:n[ãa]o|no|not) (?:é )?{_AT} \d|(?:e|y|and) {_AT} \d[^,.;]{{0,30}}? (?:n[ãa]o|no|not) ?$)")
 
 #: Minutes in words, as they are said after an hour or before the next one.
 _NUMBERS = {"cinco": 5, "five": 5, "dez": 10, "diez": 10, "ten": 10, "quinze": 15, "quince": 15,
@@ -296,12 +298,12 @@ _NUMBERS = {"cinco": 5, "five": 5, "dez": 10, "diez": 10, "ten": 10, "quinze": 1
 _FRACTIONS = {"meia": 30, "media": 30, "half": 30, "cuarto": 15, "quarter": 15}
 #: The hours in words, by language: "at once" is not eleven o'clock.
 _HOURS_PT = {
-    "uma": 1, "duas": 2, "três": 3, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9,
+    "zero": 0, "uma": 1, "duas": 2, "três": 3, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9,
     "dez": 10, "onze": 11, "doze": 12, "treze": 13, "catorze": 14, "quatorze": 14, "quinze": 15, "dezesseis": 16,
     "dezasseis": 16, "dezessete": 17, "dezassete": 17, "dezoito": 18, "dezenove": 19, "dezanove": 19, "vinte": 20,
     "vinte e uma": 21, "vinte e um": 21, "vinte e duas": 22, "vinte e dois": 22, "vinte e três": 23, "vinte e tres": 23}
 _HOURS_ES = {
-    "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
+    "cero": 0, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
     "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15, "dieciséis": 16, "dieciseis": 16,
     "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veintiuna": 21, "veintiuno": 21,
     "veintidós": 22, "veintidos": 22, "veintitrés": 23, "veintitres": 23}
@@ -488,6 +490,10 @@ _DATE_OPENS_RE = re.compile(
     r"mi[ée]rcoles|jueves|viernes|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)")
 #: A number that is only a number, where an hour is expected: the 16 of "às 15, aliás 16".
 _BARE_NUMBER_RE = re.compile(rf" ?(?P<number>\d{{1,2}})(?![\w/:%ªº°]|[.,]\d|{_OF_A_MONTH}|{_COUNTED})")
+#: What changes the hour just said and says no other: "melhor 30 minutos depois", "digo, da noite".
+_MOVES_IT_RE = re.compile(
+    r" ?(?:(?:[^\W_]+ ){0,3}(?:antes|depois|mais (?:tarde|cedo)|despu[ée]s|m[áa]s (?:tarde|temprano)|later|earlier)"
+    rf"|{_PART}) ?$")
 _BARE_WORD_RE = re.compile(
     rf"(?P<lead>\b(?:{_TAKE_BACK} (?:é )?|(?:n[ãa]o|no|{_TAKE_BACK}), ?))(?P<hour>{_IN_WORDS})(?!{_OF_A_MONTH}|{_COUNTED})")
 #: The same words with no comma before them: "às 15 aliás 16".
@@ -598,8 +604,9 @@ def _from_the_hour(m: "re.Match[str]") -> str:
     if hour > 24 or (room and singular):
         return m[0]
     if digits and ((side == "to" and not spelt) or minutes not in (5, 10, 15, 20, 25)):
-        told = announced and (spelt or (m["at"] and minutes in (5, 10, 15, 20, 25)))
-        return f"às {hour}:0x" if told else m[0]      # "at 15 to 5am"
+        a_range = 0 < hour - int(words) <= 8 and not m["at"]      # "10 to 12", and never "at 15 to 5am"
+        told = announced if spelt else side == "to" and minutes in (5, 10, 15, 20, 25) and not a_range
+        return f"às {hour}:0x" if told else m[0]
     ordered = _VERB_BEFORE_RE.search(m.string[max(0, m.start() - 20):m.start()])
     counts = (digits and side != "past" and not m["left"] and (not spelt or (ordered and not announced))) or (
         singular and not announced and not (spelt and hour == 1)) or (
@@ -708,8 +715,9 @@ def _said_instead(rest: str, after_an_hour: bool) -> Optional[str]:
     hour = _HOUR_RE.match(rest, opens)
     if hour is not None and _time_of(hour, rest) != []:
         return rest
-    bound = after_an_hour and (_NOT_A_POINT_RE.match(rest, opens) or _RANGE_RE.match(rest, opens))
-    return _UNREADABLE if bound else None      # "às 15, melhor depois das 16"
+    other = after_an_hour and (_NOT_A_POINT_RE.match(rest, opens) or _RANGE_RE.match(rest, opens)
+                               or _MOVES_IT_RE.match(rest))
+    return _UNREADABLE if other else None      # "às 15, melhor depois das 16"
 
 
 def _ask_clauses(text: str) -> "list[tuple[str, bool]]":
@@ -729,8 +737,9 @@ def _ask_clauses(text: str) -> "list[tuple[str, bool]]":
         asks = bool(instead or _SCHEDULE_VERB_RE.search(clause) or _LED_RE.match(clause)
                     or (refused_before and _is_the_hour_instead(clause)))
         corrects = bool(led or taken_back)
-        has_hour = _clause_times(clause) != []
-        if refused and _DENIED_AND_SAID_RE.search(clause):
+        times = _clause_times(clause)
+        has_hour = times != []
+        if refused and (len(set(times or ())) > 1 or _DENIED_AND_SAID_RE.search(clause)):
             found.append((_UNREADABLE, bool(corrects)))
         no = _NO_AND_A_NUMBER_RE.match(clause)
         if no and hour_before and _BARE_NUMBER_RE.match(clause, no.end()):
