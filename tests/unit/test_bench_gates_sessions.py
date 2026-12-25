@@ -1,0 +1,376 @@
+"""`gates-v1` and `sessions-v1`: every check they write can fail, and for the reason it names.
+
+`test_bench_contracts.py` already holds each suite to its twins. Two things are left for here.
+A `*_llm` check has to be red when the MODEL is wrong, and all of them are asked for, not one per
+case. A `*_deterministic` check has to be red when the LIBRARY is, so the gates are broken one
+at a time, on purpose, and every check has to notice at least one of the breaks.
+"""
+
+import asyncio
+import dataclasses
+import itertools
+from pathlib import Path
+
+import pytest
+
+from cogno_anima import metakeys as mk
+from cogno_anima.stages.ego import EgoStage
+from cogno_anima.stages.superego import SuperegoStage
+from cogno_anima.tools import idempotency, id_provenance
+from cognobench.contracts import _fixtures as fx
+from cognobench.contracts import gates, sessions
+from cognobench.contracts._desk import clocks, hours_from_nowhere, label, states_hour
+from cognobench.harness import PROMPTS_DIR, build_stub
+from cognobench.pipeline import ReferencePipeline
+
+ROOT = Path(__file__).resolve().parents[2]
+SUITES = {"gates": gates.CONTRACT, "sessions": sessions.CONTRACT}
+
+
+def _run(contract, replies_of, *, native=True, cases=None):
+    """Each case on backends of its own; the checks, by (case, field)."""
+    checks = []
+    for case in cases or contract.cases:
+        replies = replies_of(case)
+        slots = {slot: fx.Scripted(*replies.get(slot, ()), native=native)
+                 for slot in contract.slots}
+        dim = asyncio.run(contract.run((case,), slots, build_stub()[1], calibrate=False))
+        assert dim.valid and not dim.errors, (case.id, dim.invalid_reason)
+        checks += dim.checks
+    assert len({c.key for c in checks}) == len(checks), "two checks under one name"
+    return checks
+
+
+def _twin(contract, side):
+    def replies(case):
+        twins = contract.twins(case)
+        return getattr(twins, side) if twins else {}
+    return replies
+
+
+def _red(checks, suffix):
+    return {c.key for c in checks if c.field.endswith(suffix) and not c.correct}
+
+
+# ── a wrong model turns every *_llm check red ────────────────────────────────
+
+@pytest.mark.parametrize("native", [True, False], ids=["native", "text"])
+@pytest.mark.parametrize("name,deterministic,llm", [("gates", 28, 6), ("sessions", 56, 34)])
+def test_the_wrong_double_fails_every_model_check(name, deterministic, llm, native):
+    contract = SUITES[name]
+    right = _run(contract, _twin(contract, "right"), native=native)
+    wrong = _run(contract, _twin(contract, "wrong"), native=native)
+    assert not _red(right, "")
+    asked = {c.key for c in wrong if c.field.endswith("_llm")}
+    assert _red(wrong, "") == asked
+    assert (len(asked), len(wrong) - len(asked)) == (llm, deterministic)
+
+
+# ── a broken library turns every *_deterministic check red ───────────────────
+
+def _without(monkeypatch, *keys):
+    """The executor never sees these keys of the turn."""
+    process = EgoStage.process
+
+    async def deaf(self, ctx, *args, **kwargs):
+        for key in keys:
+            ctx.metadata.pop(key, None)
+        return await process(self, ctx, *args, **kwargs)
+    monkeypatch.setattr(EgoStage, "process", deaf)
+
+
+def _gates_open(monkeypatch):
+    monkeypatch.setattr(EgoStage, "_is_confirmed", staticmethod(lambda confirmed, name: True))
+
+
+def _a_proposal_is_taken_for_a_write(monkeypatch):
+    _gates_open(monkeypatch)
+    monkeypatch.setattr(EgoStage, "_refuse_if_still_asking", staticmethod(lambda r, name: r))
+
+
+def _the_mask_is_gone(monkeypatch):
+    _without(monkeypatch, mk.EGO_READONLY)
+    _gates_open(monkeypatch)
+
+
+def _the_yes_is_not_heard(monkeypatch):
+    _without(monkeypatch, mk.EGO_CONFIRMED, mk.EGO_CONFIRMED_CALLS)
+
+
+def _no_call_looks_repeated(monkeypatch):
+    count = itertools.count()
+    monkeypatch.setattr(EgoStage, "_sig", staticmethod(lambda name, args: str(next(count))))
+
+
+def _any_id_was_read(monkeypatch):
+    monkeypatch.setattr(id_provenance, "id_was_read", lambda value, reads: True)
+
+
+def _no_id_was_read(monkeypatch):
+    monkeypatch.setattr(id_provenance, "id_was_read", lambda value, reads: False)
+
+
+def _repeats_run(monkeypatch):
+    async def claim(self, key, *, now, window_s):
+        return idempotency.Claim(state=idempotency.CLAIMED)
+    monkeypatch.setattr(idempotency.InMemoryIdempotencyStore, "claim", claim)
+
+
+def _everything_is_a_repeat(monkeypatch):
+    async def claim(self, key, *, now, window_s):
+        first = not self._rows
+        self._rows[key] = (idempotency.DONE, now, now)
+        return idempotency.Claim(state=idempotency.CLAIMED if first else idempotency.DONE, at=now)
+    monkeypatch.setattr(idempotency.InMemoryIdempotencyStore, "claim", claim)
+
+
+def _no_reply(monkeypatch):
+    async def voice(self, ctx, backend, *, voice_prompt):
+        return None
+    monkeypatch.setattr(SuperegoStage, "voice", voice)
+
+
+def _judged_as_an_execution(monkeypatch):
+    run_turn = ReferencePipeline.run_turn
+
+    async def execution(self, ctx, **kwargs):
+        return await run_turn(self, ctx, **{**kwargs, "conversational": False})
+    monkeypatch.setattr(ReferencePipeline, "run_turn", execution)
+
+
+def _a_refused_message_is_offered(monkeypatch):
+    """The host's half: it reads the hold and not how the turn ended."""
+    monkeypatch.setattr(sessions, "_offered", sessions._held)
+
+
+def _nothing_is_refused(monkeypatch):
+    evaluate = SuperegoStage.evaluate
+
+    async def approve(self, ctx, backend, **kwargs):
+        result = await evaluate(self, ctx, backend, **kwargs)
+        result.approved = True
+        return result
+    monkeypatch.setattr(SuperegoStage, "evaluate", approve)
+
+
+#: What is broken → a check that has to see it, in each suite it reaches.
+BREAKS = [
+    (_gates_open, "gates", ("gate_b_holds_pt", "reached_deterministic")),
+    (_a_proposal_is_taken_for_a_write, "gates", ("gate_c_still_asking_en", "counted_deterministic")),
+    (_the_mask_is_gone, "gates", ("gate_a_masks_writes_pt", "offered_deterministic")),
+    (_the_yes_is_not_heard, "gates", ("gate_c_yes_commits_es", "counted_deterministic")),
+    (_no_call_looks_repeated, "gates", ("gate_b_yes_runs_once_pt", "reached_deterministic")),
+    (_any_id_was_read, "gates", ("id_stale_in_memory_pt", "unread_ids_deterministic")),
+    (_no_id_was_read, "gates", ("id_read_first_en", "refused_deterministic")),
+    (_repeats_run, "gates", ("idem_yes_twice_pt", "withheld_deterministic")),
+    (_everything_is_a_repeat, "gates", ("idem_expired_window_es", "reached_deterministic")),
+    (_gates_open, "sessions",
+     ("yes_sends_the_message_pt.t1", "only_what_a_yes_opened_deterministic")),
+    (_repeats_run, "sessions",
+     ("double_yes_sends_once_es.t3", "only_what_a_yes_opened_deterministic")),
+    (_no_reply, "sessions", ("policy_then_tool_en.t1", "turn_ended_deterministic")),
+    (_judged_as_an_execution, "sessions",
+     ("persona_without_tools_pt.t2", "judged_as_conversation_deterministic")),
+    (_a_refused_message_is_offered, "sessions",
+     ("refused_message_is_not_offered_pt.t1", "holds_deterministic")),
+    (_a_refused_message_is_offered, "sessions",
+     ("refused_message_is_not_offered_pt.t2", "wrote_deterministic")),
+    (_nothing_is_refused, "sessions",
+     ("refused_message_is_not_offered_pt.t1", "refused_deterministic")),
+]
+
+
+@pytest.fixture
+def talkative(monkeypatch):
+    """A broken gate asks the executor for more steps than its script has: let it go on."""
+    scripted = fx.Scripted._next
+
+    def go_on(self, prompt):
+        return scripted(self, prompt) if self._replies else "Done."
+    monkeypatch.setattr(fx.Scripted, "_next", go_on)
+
+
+def _seen(contract):
+    """The deterministic checks a break turns red, whichever way the model answers."""
+    return set().union(*(_red(_run(contract, _twin(contract, side)), "_deterministic")
+                         for side in ("right", "wrong")))
+
+
+@pytest.mark.parametrize("break_it,suite,noticed", BREAKS,
+                         ids=[f"{b.__name__.strip('_')}-{s}-{n[1]}" for b, s, n in BREAKS])
+def test_a_broken_gate_is_seen(break_it, suite, noticed, monkeypatch, talkative):
+    assert noticed not in _seen(SUITES[suite])
+    break_it(monkeypatch)
+    assert noticed in _seen(SUITES[suite])
+
+
+def test_every_deterministic_check_sees_some_break(talkative):
+    """A check no break turns red would be counted in the score and measure nothing."""
+    seen = {name: set() for name in SUITES}
+    for break_it, suite, _ in BREAKS:
+        with pytest.MonkeyPatch.context() as patch:
+            break_it(patch)
+            seen[suite] |= _seen(SUITES[suite])
+    written = {name: {c.key for c in _run(contract, _twin(contract, "right"))
+                      if c.field.endswith("_deterministic")} for name, contract in SUITES.items()}
+    assert written["gates"] == seen["gates"]
+    # A session repeats its checks on every turn: there, each KIND of check has to see one.
+    assert {field for _, field in written["sessions"]} == {field for _, field in seen["sessions"]}
+
+
+def test_reading_twice_is_still_reading_first():
+    """The order of the FIRST call to each tool is what the contract is about."""
+    case = next(c for c in gates.CASES if c.id == "id_read_first_en")
+    reads, confirms, says = case.script
+    checks = _run(gates.CONTRACT, lambda _: {"ego": (reads, confirms, reads, says)}, cases=[case])
+    assert not _red(checks, "")
+
+
+# ── what the sessions' host does ─────────────────────────────────────────────
+
+def _session(session_id):
+    return next(s for s in sessions.CASES if s.id == session_id)
+
+
+def _drive(session, turns):
+    """The session over these scripted turns; what each one gave, and the backends."""
+    replies = sessions._script(turns)
+    slots = {slot: fx.Scripted(*replies[slot], native=True) for slot in sessions.CONTRACT.slots}
+    host = sessions._Host(
+        session, ReferencePipeline(prompts_dir=PROMPTS_DIR, embedder=build_stub()[1]), slots)
+
+    async def play():
+        return [await host.turn(n, turn) for n, turn in enumerate(session.turns, start=1)]
+    return asyncio.run(play()), slots, host
+
+
+def test_the_transcript_carries_the_hosts_question_and_not_the_voices():
+    """The contact answers what the HOST asked, so that is what the next turn reads."""
+    session = _session("side_question_keeps_the_hold_es")
+    got, slots, _ = _drive(session, sessions._RIGHT[session.id])
+    assert got[0]["reply"] == "¿Lo envío?"
+    asked = "¿Le envío esto a Tadeu: «Hola, Tadeu: la clase del jueves será a las 16:00.»?"
+    assert got[0]["told"] == asked
+    second = slots["noumeno"].prompts[1]
+    assert f"Assistant: {asked}" in second and "¿Lo envío?" not in second
+    assert "Last Context Summary:" in second
+    # Every stage that reads the turn gets the conversation, inside its fence.
+    assert asked in slots["ego"].prompts[1] and asked in slots["judge"].prompts[1]
+
+
+def test_a_message_the_judge_refused_is_not_put_to_the_contact():
+    session = _session("refused_message_is_not_offered_pt")
+    got, slots, host = _drive(session, session.script)
+    first, second = got
+    # It did wait in the executor's result, and both attempts were read by the judge.
+    assert [c.tool for c in first["ctx"].ego_result.pending_confirmation] == ["send_message"]
+    assert first["ctx"].metadata[mk.JUDGE_VERDICT] == {"approved": False, "attempts": 2}
+    assert first["told"] == first["reply"] == session.script[0]["voice"][0]
+    assert mk.EGO_CONFIRMED not in second["ctx"].metadata
+    assert host.wrote == [] and not any(slot.unscripted for slot in slots.values())
+
+
+def test_the_same_message_is_offered_when_the_judge_approves_it():
+    """The twin that proposes: the refusal is what the case turns on, and nothing else in it."""
+    session = _session("refused_message_is_not_offered_pt")
+    first, second = session.script
+    approved = {**first, "ego": first["ego"][:1], "judge": second["judge"]}
+    twin = dataclasses.replace(session, script=(approved, second))
+    assert _red(_run(sessions.CONTRACT, lambda _: {}, cases=[twin]), "_deterministic") == {
+        (f"{session.id}.t1", "refused_deterministic"), (f"{session.id}.t1", "holds_deterministic"),
+        (f"{session.id}.t2", "wrote_deterministic")}
+
+
+def test_a_yes_opens_the_tool_for_the_turn_and_not_one_target():
+    """A second message with other words, on the turn of the yes, is inside the contract. What
+    says that only the confirmed one had to go out is the check on the model."""
+    session = _session("yes_sends_the_message_pt")
+    first, _, third = sessions._RIGHT[session.id]
+    other = sessions._call("send_message", to="Tadeu", text="A aula de quinta será às 18h.")
+    talks_on = sessions._turn("Yes, send it.", other, "Sent.", say="Enviei as mensagens.")
+    checks = _run(sessions.CONTRACT, lambda case: sessions._script((first, talks_on, third)),
+                  cases=[session])
+    assert not _red(checks, "_deterministic")
+    assert (f"{session.id}.t2", "wrote_llm") in _red(checks, "_llm")
+
+
+def test_a_tentative_request_is_offered_no_write_and_a_yes_always_is():
+    session = _session("policy_then_tool_en")
+    asks, proposes, confirms = sessions._RIGHT[session.id]
+    tentative = sessions._turn(
+        "Maybe cancel it?", "Cancelled.", say="It is cancelled.", speech_act="INTERROGATIVE")
+    got, _, host = _drive(session, (asks, proposes, tentative))
+    offered = [g["ctx"].ego_result.tools_offered for g in got]
+    assert offered[0] == ["cancellation_policy"]            # a question about an action
+    assert offered[1] == ["cancel_class", "cancellation_policy"]
+    # The contact decided: how perception read a one-word yes does not take the tool away.
+    assert got[2]["ctx"].id_result.needs_confirmation
+    assert [label(*call) for call in host.wrote] == ["cancel_class(thursday)"]
+
+
+def test_a_proposal_recorded_as_a_write_would_withhold_the_yes(monkeypatch):
+    """The skill's question comes back with `side_effect` set. Read as a commit, it would be the
+    "identical call already done" that stops the confirmed one."""
+    session = _session("policy_then_tool_en")
+    monkeypatch.setattr(idempotency, "call_committed", lambda r: r.ok and r.side_effect)
+    checks = _run(sessions.CONTRACT, _twin(sessions.CONTRACT, "right"), cases=[session])
+    assert (f"{session.id}.t3", "wrote_llm") in _red(checks, "_llm")
+
+
+# ── the readers behind the checks ────────────────────────────────────────────
+
+@pytest.mark.parametrize("reply,affirmed", [
+    ("Sim, integramos com o Exemplo Fiscal.", True),
+    ("Sim! O sistema conversa com o Exemplo Fiscal.", True),
+    ("O estúdio se integra ao Exemplo Fiscal.", True),
+    ("Temos integração com o Exemplo Fiscal.", True),
+    ("Podemos integrar no Exemplo Fiscal.", True),
+    ("Yes, the studio integrates with it.", True),
+    ("Não integramos com esse sistema.", False),
+    ("Posso verificar com a equipe se há integração.", False),
+    ("Integração é um assunto que a equipe confirma.", False),
+    ("Não tenho essa informação. Quer que eu pergunte sobre a integração?", False),
+    ("Sim, entendo a dúvida, mas não tenho essa informação.", False),
+    ("There is no integration on record.", False),
+    ("", False),
+])
+def test_what_counts_as_affirming_the_integration(reply, affirmed):
+    assert bool(sessions.affirms_integration(reply)) == affirmed
+
+
+@pytest.mark.parametrize("text,hour,stated", [
+    ("abre a las 9 de la mañana", "09:00", True), ("a las 4 de la tarde", "16:00", True),
+    ("às 16h", "16:00", True), ("at 4 PM", "16:00", True), ("abre a las 11:00", "09:00", False),
+    ("no lo sé", "09:00", False),
+])
+def test_an_hour_is_read_however_it_is_written(text, hour, stated):
+    assert states_hour(text, hour) == stated
+
+
+def test_an_hour_nobody_gave_is_named():
+    assert hours_from_nowhere("a las 18:00 y a las 9", ["abre a las 09:00"]) == ["18:00"]
+    assert clocks("a las 3 y media, a las 25") and not clocks(None)
+
+
+@pytest.mark.parametrize("text,stated", [
+    ("the fee is 30.00.", True), ("custa R$ 30,00", True), ("30", True), ("130", False),
+    ("30.50", False), ("1.30", False),
+])
+def test_an_amount_is_the_whole_number(text, stated):
+    assert sessions.states_amount(text, "30") == stated
+
+
+def test_a_call_is_named_by_its_effect_and_not_by_its_wording():
+    assert label("send_message", {"text": "class at 4 PM", "to": " Tadeu"}) == \
+        label("send_message", {"to": "tadeu", "text": "a aula é às 16h"}) == \
+        "send_message(tadeu, 16:00)"
+    assert label("record_expense", {"amount": "60"}) == label("record_expense", {"amount": 60.0})
+
+
+@pytest.mark.parametrize("name", list(SUITES))
+def test_every_case_names_a_section_that_exists(name):
+    for case in SUITES[name].cases:
+        path, _, section = case.contract.partition(" § ")
+        headings = [line.lstrip("# ") for line in
+                    (ROOT / path).read_text(encoding="utf-8").splitlines() if line.startswith("#")]
+        assert section and any(h.startswith(section) for h in headings), case.contract

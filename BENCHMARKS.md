@@ -210,6 +210,18 @@ its `unapproved` line says how many turns ended without the judge's approval, an
 those have every check green. Read it beside the score. How much a real model's
 score moves has not been measured, and it can go either way. No recorded result was rewritten.
 
+**`gates-v1` and `sessions-v1`: what a yes executes.** Two contract suites, with no number on
+this page yet: no model has run them. `gates` (13 cases) walks a fixed executor into each
+confirmation gate, id provenance and the repeat guard, on both paths, and asks a model only in
+the five cases where the call is the model's to propose. `sessions` (9 conversations, 25 turns)
+runs the reference pipeline with the held call carried from turn to turn; in one of them every
+reply is fixed, and a message the judge refused is not offered. Each turn declares what
+the host does with what waits, so **the host's own detector of a "yes" is not measured**. A yes
+opens the tool for the turn and not one target, so a second message with other words is not a
+broken gate: that only the confirmed one went out is a check on the model (`wrote_llm`). Most
+checks are the library's and pass with any model (28 of 34, and 56 of 90), so a comparison of
+two models reads the `*_llm` ones.
+
 **What the tools refuse.** A table cell is written by `cognobench/cite.py`, which raises
 under n=3, on mixed denominators, and with no suite or no date. `compare.py` refuses a run
 that does not say which code tree made it. **Both sides of a comparison, and every run behind a

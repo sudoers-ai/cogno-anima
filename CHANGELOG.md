@@ -151,6 +151,11 @@
   English were marked "pt-BR propagated". No prompt and no score moved.
 - **A key the library adds to `cogno_anima.metakeys` turns a bench test red** until it is carried by a
   turn or named with a reason in `cognobench/pipeline.py`.
+- **Two contract suites, `gates-v1` and `sessions-v1`.** `gates` holds the executor to the three
+  confirmation gates, id provenance and the repeat guard, on both of its paths. `sessions` runs
+  nine conversations through the reference pipeline with a held call, a policy and a "yes", and
+  declares what the host does with what waits. A held message the judge refused is not offered to
+  the contact. No model has run them.
 
 ### Fixed
 
