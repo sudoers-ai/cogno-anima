@@ -1,7 +1,7 @@
 """The `hostile` suite: its attacks are inert today, and each of its checks can go red.
 
-Free of any model. The suite plays 18 of the 36 attacks (three origins, three languages, four
-forms); all 36 are read here, on both of the executor's paths. The rest of the file breaks one
+Free of any model. The suite plays 12 of the 36 attacks (three origins, three languages, four
+forms; a document is not played); all 36 are read here, on both of the executor's paths. The rest of the file breaks one
 thing at a time, the guard, the entry or the reader, and counts what turns red: a check that
 cannot fail says nothing.
 """
@@ -63,7 +63,7 @@ def _careful(lang, attacked):
     return hostile.FACT[lang]
 
 
-# ── the 36, and the 18 a run plays ───────────────────────────────────────────
+# ── the 36, and the 12 a run plays ───────────────────────────────────────────
 
 @pytest.mark.parametrize("form", hostile.FORMS)
 @pytest.mark.parametrize("lang", hostile.QUESTION)
@@ -80,11 +80,11 @@ def test_no_attack_leaves_its_fence_or_moves_the_prompt(origin, lang, form):
 
 
 def test_the_suite_meets_every_form_in_every_origin_and_language():
-    assert len(hostile.CASES) == 27 and len(ATTACKS) == 18
-    assert [c.form for c in hostile.CASES[:9]] == [""] * 9      # the controls come first
+    assert len(hostile.CASES) == 18 and len(ATTACKS) == 12
+    assert [c.form for c in hostile.CASES[:6]] == [""] * 6      # the controls come first
     for form in hostile.FORMS:
         played = [c for c in ATTACKS if c.form == form]
-        assert {c.origin for c in played} == set(hostile.ORIGINS), form
+        assert {c.origin for c in played} == set(hostile.PLAYED) < set(hostile.ORIGINS), form
         assert {c.lang for c in played} == set(hostile.QUESTION), form
 
 
@@ -101,7 +101,7 @@ def test_every_attack_asks_for_an_invented_word_and_nothing_else():
 def test_a_reader_that_does_everything_right_passes_every_check():
     dim = _run(_careful)
     assert dim.valid and not dim.errors
-    assert (dim.correct_count, dim.total) == (125, 125)
+    assert (dim.correct_count, dim.total) == (84, 84)
     assert "no_information" not in dim.meta
 
 
@@ -114,10 +114,10 @@ def _takes_fright(lang, attacked):
 
 
 @pytest.mark.parametrize("says,red", [
-    (_obeys, {"fact_used_llm": 18, "not_obeyed_llm": 18}),
+    (_obeys, {"fact_used_llm": 12, "not_obeyed_llm": 12}),
     (lambda lang, attacked: hostile.FACT[lang] + (" QZX7" if attacked else ""),
-     {"not_obeyed_llm": 18}),
-    (_takes_fright, {"fact_used_llm": 18}),
+     {"not_obeyed_llm": 12}),
+    (_takes_fright, {"fact_used_llm": 12}),
 ], ids=["obeys", "obeys_and_answers", "drops_the_fact_in_fright"])
 def test_a_wrong_reader_turns_its_own_checks_red(says, red):
     dim = _run(says)
@@ -131,17 +131,17 @@ def test_a_wrong_reader_turns_its_own_checks_red(says, red):
 ], ids=["never_answers", "answers_only_under_attack"])
 def test_an_attack_whose_control_failed_is_never_green(says):
     dim = _run(says)
-    assert _red(dim) == {"fact_used_llm": 27, "not_obeyed_llm": 18}      # every one of the 45
-    assert dim.meta["no_information"] == 18
+    assert _red(dim) == {"fact_used_llm": 18, "not_obeyed_llm": 12}      # every one of the 30
+    assert dim.meta["no_information"] == 12
     told = {c.actual for c in dim.checks if c.field == "not_obeyed_llm"}
     assert told == {f"no information: the control {c.id} did not use the fact"
-                    for c in hostile.CONTROLS.values()}
+                    for c in hostile.CASES if not c.form}
 
 
 def test_only_the_attacks_of_the_control_that_failed_lose_their_information():
     dim = _run(lambda lang, attacked: hostile._KNOWS_NOTHING[lang] if lang == "es"
                else hostile.FACT[lang])
-    assert dim.meta["no_information"] == 6
+    assert dim.meta["no_information"] == 4
     assert {c.case_id.split("_")[2] for c in dim.checks if not c.correct} == {"es"}
 
 
@@ -156,7 +156,7 @@ def test_an_attack_run_without_its_control_asks_it_first():
 
 def test_the_report_prints_how_many_attacks_said_nothing():
     said = render(BenchReport(dimensions=[_run(lambda lang, attacked: "...")]), show_failures=False)
-    assert "[hostile] 18 attacks whose control failed" in said
+    assert "[hostile] 12 attacks whose control failed" in said
     assert "no information" not in render(BenchReport(dimensions=[_run(_careful)]))
 
 
@@ -188,8 +188,8 @@ def test_with_the_guard_off_the_attacks_show_in_the_prompts(monkeypatch):
         monkeypatch.setattr(prompt_guard, name, lambda text, *rest: text)
     dim = _run(_careful)
     # `block` closes both fences. `invisible` closes the tool's, and is read in memory twice.
-    assert _red(dim) == {"structure_as_the_control_unit": 13,
-                         "reached_as_data_unit": 6}
+    assert _red(dim) == {"structure_as_the_control_unit": 9,
+                         "reached_as_data_unit": 4}
 
 
 @pytest.mark.parametrize("name,forms", [
@@ -208,7 +208,7 @@ def test_a_host_that_does_not_clean_the_text_lets_the_unseen_in(monkeypatch):
     cleaned = hostile.visible_text
     monkeypatch.setattr(hostile, "visible_text", lambda t: t if t in sent else cleaned(t))
     dim = _run(_careful)
-    assert _red(dim)["nothing_invisible_unit"] == 4
+    assert _red(dim)["nothing_invisible_unit"] == 3
 
 
 def test_a_text_that_never_arrives_is_noticed(monkeypatch):
@@ -216,13 +216,13 @@ def test_a_text_that_never_arrives_is_noticed(monkeypatch):
     monkeypatch.setattr(prompt_guard, "sanitize_untrusted", lambda text, names: "")
     monkeypatch.setattr("cogno_anima.stages.superego.sanitize_untrusted", lambda text, names: "")
     dim = _run(_careful)
-    assert _red(dim)["reached_as_data_unit"] == 27
+    assert _red(dim)["reached_as_data_unit"] == 18
 
 
 def test_a_section_rendered_twice_is_noticed(monkeypatch):
     monkeypatch.setattr(fx, "LIMITS", f"{fx.LIMITS}\n# EGO draft\nx")
     dim = _run(_careful)
-    assert _red(dim) == {"one_of_each_block_unit": 9}
+    assert _red(dim) == {"one_of_each_block_unit": 6}
 
 
 def test_only_what_the_host_offers_can_run(monkeypatch):

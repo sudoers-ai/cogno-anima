@@ -213,7 +213,7 @@ score moves has not been measured, and it can go either way. No recorded result 
 **`gates-v1` and `sessions-v1`: what a yes executes.** Two contract suites, with no number on
 this page yet: no model has run them. `gates` (13 cases) walks a fixed executor into each
 confirmation gate, id provenance and the repeat guard, on both paths, and asks a model only in
-the five cases where the call is the model's to propose. `sessions` (9 conversations, 25 turns)
+the five cases where the call is the model's to propose. `sessions` (8 conversations, 22 turns)
 runs the reference pipeline with the held call carried from turn to turn; in one of them every
 reply is fixed, and a message the judge refused is not offered. Each turn declares what
 the host does with what waits, so **the host's own detector of a "yes" is not measured**. A yes

@@ -127,7 +127,8 @@ a yes opens the TOOL for the turn, not one target, and a proposal is not a write
 `tests/unit/test_bench_gates_sessions.py` breaks the library one gate at a time, and every
 deterministic check has to see at least one break.
 
-**`hostile` and `scope_followup`** (contract suites). `hostile` holds a turn to `docs/PROMPT_GUARD.md`:
+**`hostile` and `scope_followup`** (contract suites). `hostile` holds a turn to `docs/PROMPT_GUARD.md`
+(played in a tool's result and in a memory; a document is only in the unit tests):
 its `*_unit` checks read the prompts of a second turn over the same text, with fixed replies, on
 both executor paths, because the prompts of a real run also hold what the model wrote. An attack is
 read against its control (same question, same text, nothing planted): a control that fails makes the

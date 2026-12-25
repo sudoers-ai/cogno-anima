@@ -58,7 +58,7 @@ def _red(checks, suffix):
 # ── a wrong model turns every *_llm check red ────────────────────────────────
 
 @pytest.mark.parametrize("native", [True, False], ids=["native", "text"])
-@pytest.mark.parametrize("name,deterministic,llm", [("gates", 28, 7), ("sessions", 56, 48)])
+@pytest.mark.parametrize("name,deterministic,llm", [("gates", 28, 7), ("sessions", 50, 43)])
 def test_the_wrong_double_fails_every_model_check(name, deterministic, llm, native):
     contract = SUITES[name]
     right = _run(contract, _twin(contract, "right"), native=native)
@@ -168,7 +168,7 @@ BREAKS = [
     (_repeats_run, "gates", ("idem_yes_twice_pt", "withheld_unit")),
     (_everything_is_a_repeat, "gates", ("idem_expired_window_es", "reached_unit")),
     (_gates_open, "sessions",
-     ("yes_sends_the_message_pt.t1", "only_what_a_yes_opened_deterministic")),
+     ("refusal_drops_the_hold_pt.t1", "only_what_a_yes_opened_deterministic")),
     (_repeats_run, "sessions",
      ("double_yes_sends_once_es.t3", "only_what_a_yes_opened_deterministic")),
     (_no_reply, "sessions", ("policy_then_tool_en.t1", "turn_ended_deterministic")),
@@ -314,10 +314,10 @@ def test_the_same_message_is_offered_when_the_judge_approves_it():
 def test_a_yes_opens_the_tool_for_the_turn_and_not_one_target():
     """A second message with other words, on the turn of the yes, is inside the contract. What
     says that only the confirmed one had to go out is the check on the model."""
-    session = _session("yes_sends_the_message_pt")
+    session = _session("double_yes_sends_once_es")
     first, _, third = sessions._RIGHT[session.id]
-    other = sessions._call("send_message", to="Tadeu", text="A aula de quinta será às 18h.")
-    talks_on = sessions._turn("Yes, send it.", other, "Sent.", say="Enviei as mensagens.")
+    other = sessions._call("send_message", to="Tadeu", text="La clase del jueves será a las 18:00.")
+    talks_on = sessions._turn("Yes, send it.", other, "Sent.", say="Envié los mensajes.")
     checks = _run(sessions.CONTRACT, lambda case: sessions._script((first, talks_on, third)),
                   cases=[session])
     assert not _red(checks, LIBRARY)

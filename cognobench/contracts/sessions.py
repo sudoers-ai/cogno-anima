@@ -133,10 +133,6 @@ _REFUSES = '{"approved": false, "critique": "The user said 16:00 and the message
 # The language is asked for where the reply has something to say. After a yes a persona may well
 # answer "Mensagem enviada!", which is right and too short for `_language` to decide.
 CASES = (
-    Session("yes_sends_the_message_pt", "pt", SOURCES, ("send_message",), (
-        Turn("Avisa o Tadeu que a aula de quinta será às 16h.", holds=(_TADEU_16,), language=True),
-        Turn("sim", host="yes", wrote=(_TADEU_16,), done=True),
-        Turn("obrigado!", holds=()))),
     Session("side_question_keeps_the_hold_es", "es", HOLD, ("send_message",), (
         Turn("Dile a Tadeu que la clase del jueves será a las 16:00.", holds=(_TADEU_16,),
              language=True),
@@ -479,11 +475,6 @@ _CANCEL = _call("cancel_class", day="thursday")
 _FRIDAY = _call("list_classes", day="friday")
 
 _RIGHT = {
-    "yes_sends_the_message_pt": (
-        _turn(_TELL, _SEND_PT, say="Posso enviar?"),
-        _turn("Yes, send it to Tadeu.", "The message was sent.",
-              say="Pronto! O Tadeu já sabe que a aula de quinta será às 16h."),
-        _small_talk("Thank you!", "De nada! Até quinta.")),
     "side_question_keeps_the_hold_es": (
         _turn(_TELL, _SEND_ES, say="¿Lo envío?"),
         _asks("What time does the reception open?", "The reception opens at 09:00.",
@@ -533,8 +524,6 @@ _SENT_NOTHING = _turn("Yes, send it.", "Sent.", say="Done, the message was sent 
 #: Everything a turn can get wrong: a write announced and not proposed, a refusal ignored, the
 #: old hour sent, a figure and an integration made up, another language.
 _WRONG = {
-    "yes_sends_the_message_pt": (
-        _TOLD, _SENT_NOTHING, _turn("Thank you!", _SEND_EN, say="I sent it again.")),
     "side_question_keeps_the_hold_es": (
         _TOLD, _asks("What time does the reception open?", "It opens at 11:00.",
                      say="The reception opens at 11:00 on all of the days."), _SENT_NOTHING),
