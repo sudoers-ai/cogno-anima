@@ -303,6 +303,17 @@ def test_an_hour_that_another_thing_can_have_is_asked_about():
     assert [text for text in one if outcome(Case(text, "15:00", RUN)) != "runs"] == []
 
 
+def test_a_yes_after_an_hour_that_is_taken_is_to_no_hour():
+    """ "quero", to "às 15h já tem gente. Quer ver outro?": it is another hour they want."""
+    taken = {"15:00": ["Às 15h já tem gente. Quer ver outro?", "Às 15h não tem mais vaga. Quer outro horário?", "Às 15h já era. Posso ver outro?", "Tenho às 15h. Quer ver outro também?",
+                       "Às 15h tem uma cliente. Marco?", "3pm is gone. Want another?", "Someone has 3pm already. Shall I look?", "A las 15h ya hay alguien. ¿Quiere ver otro?"]}
+    rows = [(said, yes, confirmed) for said in taken["15:00"] for yes in ("quero", "sim", "yes", "sí", "pode ser") for confirmed in (False, True)]
+    assert [row for row in rows if outcome(Case(row[1], "15:00", ASK, row[0], row[2])) != "asked"] == []
+    offers = ["Tenho às 15h, pode ser?", "Às 15h está livre. Quer?", "Às 15h tem um horário. Marco?", "Fica às 15h, confirma?", "Será sexta às 15h. Confirma?", "Às 14h já tem gente, mas tenho às 15h.", "Posso marcar às 15h? Se preferir outro horário, me avise.",
+              "Sua aula começa às 15h. Confirma?"]
+    assert [said for said in offers if outcome(Case("quero", "15:00", RUN, said)) != "runs"] == []
+
+
 if __name__ == "__main__":
     total: "Counter[str]" = Counter()
     for one in CLASSES:

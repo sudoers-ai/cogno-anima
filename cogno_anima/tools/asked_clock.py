@@ -1652,6 +1652,8 @@ class _Reading:
     accepts: bool = False
     #: Did the assistant's message write an hour that is not one of those offered for certain?
     unclear: bool = False
+    #: Did it say that one is taken, or ask about another? A yes is then to no hour of it.
+    taken: bool = False
 
     @property
     def says_nothing(self) -> bool:
@@ -1694,14 +1696,25 @@ def _numbers_that_can_be_hours(said: str) -> int:
 
 
 #: What the assistant says of an hour that is no longer there.
-_TAKEN_RE = re.compile(r"\b(?:ocupad|lotad|chei[oa]|preenchid|indispon|reservad|llen[oa]|busy|unavailable|booked|taken|full\b)")
+_TAKEN_RE = re.compile(
+    r"\b(?:ocupad|lotad|chei[oa]|preenchid|indispon|reservad|llen[oa]|busy|unavailable|booked|taken|full\b|tomad[oa]|esgot|agotad|comprometid|(?:est[áa]|estamos|agenda|tudo) fechad[oa]|cerrad[oa]|closed|gone\b|sold out|"
+    r"j[áa] (?:foi|era|foram|marcaram|pegaram|reservaram)|ya (?:hay|est[áa]|tiene|fue|no)\b|(?:fecham|abrim|cerram)os|closes?\b|opens?\b|"
+    rf"(?:t[êe]m|hay) (?!{_FREE}|s[óo]\b|mais\b|m[áa]s\b|{_PART}|{_NAMED_DAY})\w|"
+    r"n[ãa]o\b|sem\b|sin\b|nenhum|ningu[ée]m|nadie|nobody|someone|somebody|no (?:hay|tengo|tenemos|queda|longer|one|opening|slot|room|vacanc\w+)\b|not\b|already)|n['’]t\b")
+#: "Quer ver outro?": a yes to it is to another hour, whichever one the message writes.
+_ASKS_ABOUT_ANOTHER_RE = re.compile(
+    r"^(?! ?(?:se|caso|si|if|qualquer coisa)\b).*\b(?:n?outr[oa]s?|otr[oa]s?|another|others?|different|diferente|mais (?:tarde|cedo)|m[áa]s (?:tarde|temprano)|later|earlier|alternativ\w+|em vez|instead)\b")
 
 
 def _times_offered(text: Optional[str]) -> "tuple[_Time, ...]":
-    """The hours an assistant's message offers, in its order. None for the ones it says are taken or that are
-    the ends of a range, and none at all when one of them cannot be read for certain."""
+    """The hours an assistant's message offers, in its order. None for the ones it says are taken, or that are the
+    ends of a range, and none at all when one of them cannot be read for certain or when the message asks about another
+    hour ("quer ver outro?")."""
     offered: "list[_Time]" = []
-    for clause in _clauses_of(text) if isinstance(text, str) else ():
+    clauses = list(_clauses_of(text)) if isinstance(text, str) else []
+    if any(map(_ASKS_ABOUT_ANOTHER_RE.search, clauses)):
+        return ()
+    for clause in clauses:
         if _REFUSAL_RE.search(clause) or _TAKEN_RE.search(clause) or _RANGE_RE.search(clause) or _FROM_TO_RE.search(clause):
             continue
         beside = 0
@@ -1772,7 +1785,8 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
         _is_made_of(clause, _YES_RE, _WITH_SOMEBODY_RE, _FOR_WHOM_RE, _KIND_WORD_RE) for clause in clauses_said))
     declines = answers and not says_when and all(_is_made_of(clause, _NO_RE) for clause in clauses_said) and any(map(_SAYS_NO_RE.search, clauses_said))
     unclear = not choices and any(_first_hour(clause) or _numbers_that_can_be_hours(clause) for clause in _clauses_of(offered or ""))
-    return replace(reading, doubt=doubt, unclear=unclear, accepts=accepts, declines=declines, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
+    taken = unclear and any(rx.search(clause) for clause in _clauses_of(offered or "") for rx in (_TAKEN_RE, _ASKS_ABOUT_ANOTHER_RE))
+    return replace(reading, doubt=doubt, unclear=unclear, taken=taken, accepts=accepts, declines=declines, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
                    offered=choices, an_option=an_option)
 
 
@@ -2265,7 +2279,7 @@ class AskedClockDispatcher:
         if carried and not self._pass_unchecked:
             if self._offered is None:
                 raise HourNotRead(called, "offer_not_known")
-            if reading.offered and not any(time in meant_times(said) for said in reading.offered):
+            if reading.taken or (reading.offered and not any(time in meant_times(said) for said in reading.offered)):
                 raise HourNotRead(called, "not_an_answer")
         _log_passed(name, _Passed("call", CONFIRMED))
         return True
