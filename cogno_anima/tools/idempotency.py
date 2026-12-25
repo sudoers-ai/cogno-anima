@@ -16,8 +16,8 @@ window, the call is **not executed** and the executor receives ``ok=True, side_e
 with a note saying when it was done — so nothing is blocked in silence: the contact is always
 told it was already done. ``side_effect=False`` is the truth about THIS call (it wrote nothing),
 which is exactly what :func:`~cogno_anima.types.committed_this_turn` and the rest of that family
-need to read: they conjoin ``ok`` and ``side_effect`` per call, and this module records a
-success under the same pair.
+need to read: they ask :func:`~cogno_anima.types.call_committed` of each call, and this module
+records a success under the same rule.
 
 **An exact key, never a similarity.** Two messages that differ by one word are two messages; the
 normalisation only removes what carries no meaning (key order, surrounding and repeated
@@ -32,7 +32,8 @@ is impossible here in general: a message leaves through a channel API and a vert
 through its own connection. So the order is chosen for the rule instead, **at most
 once**:
 
-  * ``ok`` AND ``side_effect`` → the claim becomes a SUCCESS, and the window runs from now;
+  * the call committed (``call_committed``) → the claim becomes a SUCCESS, and the window runs
+    from now;
   * ``ok=False``, or nothing written, or a proposal (``needs_confirmation``) → the claim is
     RELEASED: nothing was committed, so an identical call may run again;
   * the call RAISED → the claim is KEPT, as PENDING: the outcome is unknown (a timeout on a send
@@ -88,7 +89,7 @@ from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any, Callable, Mapping, Optional, Protocol, Union, runtime_checkable
 
 from cogno_anima.tools.binding import bind_delegated
-from cogno_anima.types import ToolResult
+from cogno_anima.types import ToolResult, call_committed
 
 logger = logging.getLogger(__name__)
 
@@ -350,8 +351,7 @@ class IdempotentDispatcher:
         # No ``try`` here, deliberately: a call that RAISES leaves its claim PENDING, because the
         # outcome is unknown (a send that timed out may have gone out). It expires with the window.
         result = await self._inner.execute(name, arguments)
-        if (getattr(result, "ok", False) and getattr(result, "side_effect", False)
-                and not getattr(result, "needs_confirmation", False)):
+        if call_committed(result):
             try:
                 await self._store.complete(key, now=_aware(self._clock()),
                                            window_s=rule.window_s)

@@ -7,6 +7,11 @@
 - **`cogno_anima.security.visible_text`**: `visible_text(text)` is the text without the characters no
   screen shows, and `visible(value)` the same over a JSON value. Letters, accents, spaces, line breaks
   and emoji stay byte for byte. For a host to apply where a text enters.
+- **`call_committed(call)`** (`cogno_anima.types`, exported from `cogno_anima`): the per-call rule of
+  `committed_this_turn` in one definition (`ok`, `side_effect`, and not `needs_confirmation`). The turn
+  predicates, `EgoResult.has_side_effects`, the EGO, the commit sink, the pre-judge and the idempotency
+  guard read it. Over the EGO's own records every answer is the one it was, and no prompt moved by a
+  byte.
 
 ### Security
 
@@ -27,6 +32,14 @@
   it leaves out and the measurement are in `docs/PROMPT_GUARD.md`. No model was run.
 - **The guard's searches for the end of a tag or a call are linear.** The cost grew with the square of
   the length on a text that opens many and closes none. What is escaped does not change.
+
+### Fixed
+
+- **A call that only proposes a write is not counted as a write.** A tool may run, commit nothing and
+  ask first (`ToolResult.needs_confirmation`), and its result may still say `ok=True, side_effect=True`.
+  `CommitRecordingDispatcher` recorded such a result as a commit, and `PreJudgeDispatcher` filed it as
+  `committed: True`, on both the shadow and the enforced path. Neither does now. The confirmed call that
+  follows is recorded as before.
 
 ## 0.1.33 — a no-goal follow-up after an abandonment stays ONGOING
 

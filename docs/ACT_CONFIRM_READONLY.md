@@ -146,7 +146,10 @@ request and has no reader; C is a fact about what the skill found.
 **What C promises.** A `True` is a promise that nothing was committed, and the core enforces it
 rather than trusting it: the call is recorded `ok=False`, and `committed_this_turn` requires
 `ok` **and** `side_effect`, so a proposal can never be counted as a write however the skill
-filled the other fields. On the return trip, a call the host CONFIRMED whose skill still asks
+filled the other fields. A wrapper that reads the result BEFORE the EGO records it (the commit
+sink, the pre-judge, the idempotency guard) sees the raw fields, so it asks `types.call_committed`,
+which reads the promise itself: `needs_confirmation` true is not a commit whatever the other two
+say. On the return trip, a call the host CONFIRMED whose skill still asks
 committed nothing and there is nobody left to ask — `_refuse_if_still_asking` fails it loudly
 (`ok=False`, named error) rather than shipping "done" over a turn that wrote nothing, on both
 routes a confirmed call arrives by.

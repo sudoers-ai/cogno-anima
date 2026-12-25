@@ -38,7 +38,7 @@ from cogno_anima.types import (
     StageMetrics,
     ToolExecution,
     EgoStep,
-    EgoResult, ToolResult, HELD_BY_NAME_PREFIX,
+    EgoResult, ToolResult, HELD_BY_NAME_PREFIX, call_committed,
 )
 from cogno_anima.prompts import prompt_digest
 from cogno_anima.security.prompt_guard import (defang_structure, render_context_parts,
@@ -1039,7 +1039,7 @@ class EgoStage:
         parts: "list[tuple[str, str]]" = []
         prior = ctx.ego_result
         if prior:
-            done = [t for t in prior.tools_executed if t.ok and t.side_effect]
+            done = [t for t in prior.tools_executed if call_committed(t)]
             if done:
                 # The ARGUMENTS are the model's own text, often copied from what a tool
                 # returned, so they can carry a fence tag. One JSON line, so no header can

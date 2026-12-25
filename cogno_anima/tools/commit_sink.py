@@ -45,6 +45,7 @@ from __future__ import annotations
 from typing import Any
 
 from cogno_anima.tools.binding import bind_delegated
+from cogno_anima.types import call_committed
 
 __all__ = ["new_sink", "committed", "CommitRecordingDispatcher"]
 
@@ -63,11 +64,10 @@ def committed(sink: Any) -> bool:
     serialise, and a predicate on the failure path must never raise. Anything that is not
     a populated list answers ``False``.
 
-    A note that is theoretical today and written because the cost changed: what the
-    recorder sees is the RAW :class:`~cogno_anima.types.ToolResult`, and the EGO rewrites a
-    ``needs_confirmation=True`` into ``ok=False, side_effect=False`` precisely so a
-    PROPOSAL can never count as a write. A source that returned both as ``True`` on a
-    proposal would make this container say "it wrote".
+    A PROPOSAL is not in it. The recorder sees the RAW :class:`~cogno_anima.types.ToolResult`,
+    before the EGO rewrites a ``needs_confirmation=True`` into ``ok=False, side_effect=False``,
+    so a source may still say ``True`` on both; :func:`~cogno_anima.types.call_committed` reads
+    the promise that nothing was committed off the result itself.
     """
     return bool(sink) if isinstance(sink, list) else False
 
@@ -96,10 +96,11 @@ class CommitRecordingDispatcher:
 
     async def execute(self, name: str, arguments: dict) -> Any:
         result = await self._inner.execute(name, arguments)
-        # ``ok`` AND ``side_effect``, the same pair ``committed_this_turn`` requires: a
-        # mutation that FAILED changed nothing, and a read is not a commit. Recorded before
-        # returning, so an exception raised by anything downstream cannot un-record it.
-        if getattr(result, "ok", False) and getattr(result, "side_effect", False):
+        # The per-call rule of ``committed_this_turn``, in its one definition: a mutation that
+        # FAILED changed nothing, a read is not a commit, and a call that only ASKED wrote
+        # nothing. Recorded before returning, so an exception raised by anything downstream
+        # cannot un-record it.
+        if call_committed(result):
             self._sink.append(True)
         return result
 

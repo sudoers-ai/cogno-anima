@@ -15,8 +15,9 @@ changes nothing:
 * the verdict lands in a sink the CALLER pre-placed, from a closed alphabet (:data:`PRE_VERDICTS`:
   ``approved | critique | error | timeout``) and **never with text**: the critique a judge writes
   quotes the arguments, and the arguments are contact data. What the sink keeps is the tool name,
-  the verdict, the wall time and whether the call committed (``ok`` AND ``side_effect``, the pair
-  ``committed_this_turn`` reads) — the four facts the activation decision needs: how often the
+  the verdict, the wall time and whether the call committed
+  (:func:`~cogno_anima.types.call_committed`, the per-call rule of ``committed_this_turn``: a call
+  that only asked did not) — the four facts the activation decision needs: how often the
   pre-judge agrees with the judge that runs after, and how many writes it would have stopped that
   went out anyway;
 * the callback's cost travels as a :class:`~cogno_anima.types.StageMetrics` whose ``stage`` is
@@ -104,7 +105,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
 from cogno_anima.tools.binding import bind_delegated
-from cogno_anima.types import StageMetrics, ToolResult
+from cogno_anima.types import StageMetrics, ToolResult, call_committed
 
 logger = logging.getLogger(__name__)
 
@@ -411,8 +412,7 @@ class PreJudgeDispatcher:
         # executor's to handle, as it always was.
         result = await self._inner.execute(name, arguments)
         if entry is not None:
-            entry.committed = bool(getattr(result, "ok", False)
-                                   and getattr(result, "side_effect", False))
+            entry.committed = call_committed(result)
         return result
 
     def _enforces(self, name: str) -> bool:
@@ -461,8 +461,7 @@ class PreJudgeDispatcher:
         logger.info("event=judge_pre_enforced tool=%s verdict=%s outcome=%s", name,
                     entry.verdict, entry.outcome)
         result = await self._inner.execute(name, arguments)
-        entry.committed = bool(getattr(result, "ok", False)
-                               and getattr(result, "side_effect", False))
+        entry.committed = call_committed(result)
         return result
 
     def _proposal(self, name: str, arguments: Any) -> Any:

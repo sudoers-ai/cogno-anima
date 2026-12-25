@@ -7,6 +7,7 @@ from cogno_anima._version import __version__ as __version__
 
 
 from cogno_anima.types import (
+    call_committed,
     committed_this_turn,
     wrote_for_the_contact,
     write_attempted_this_turn,
@@ -94,6 +95,7 @@ __all__ = [
     "mask_contact_memo",
     "memo_spans",
     "sanitize_contact_memo",
+    "call_committed",
     "committed_this_turn",
     "wrote_for_the_contact",
     "write_attempted_this_turn",
