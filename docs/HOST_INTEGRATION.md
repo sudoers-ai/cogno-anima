@@ -389,6 +389,91 @@ handoff, the retry budget, the clarification text).
 > `NOUMENO.DRIFT_UNKNOWN`, and `NoumenoResult.degradations` names the reason
 > (`vocab.EMBED_UNAVAILABLE`). The action alone cannot tell the two apart, by construction.
 
+### Gates on the call itself
+
+Three wrappers in `cogno_anima.tools`, each imported by its own path and built fresh per turn. A call
+they stop did not run: the answer is `ok=False`, never `needs_confirmation`.
+
+- `confirmed_calls.ConfirmedCallDispatcher`: build it with the rows you put in
+  `mk.EGO_CONFIRMED_CALLS`, above whatever injects your ids and below the recorders. Without it a yes
+  opens the tool's name for the whole turn. It holds only the tools of those rows: with
+  `ego_confirmed=True` every other write of the turn still runs, so stamp the confirmed names.
+- `terminal_once.TerminalOnceDispatcher`: name the tools whose outcome settles the turn. A first call
+  that left no outcome is not repeated; `repeat_when_unknown=True` is for a tool that is safe twice. It
+  does not end the turn: any other tool still runs after it.
+- `asked_clock.AskedClockDispatcher`, and `asked_clock.held_proposal` for a call that is held: declare
+  which argument of which write is an hour or a date, and bring your own date reader and the sentences
+  the person reads. Three things can happen to a call:
+
+  | The call | What your stack gets |
+  | --- | --- |
+  | carries the hour and the date the person asked for, and that hour is **plain**: the only one in the message, in a clause made only of the words of a booking and, before the hour, at most one thing that is booked ("reserva um táxi às 15h"), with no word anywhere that denies, limits, corrects or replaces it. Or the message is "muda das 15h para as 16h" and nothing else, and the call is at 16:00. Or the message says nothing about when | it **runs**, unchanged |
+  | carries another hour than a plain one, another date, or a value nobody can read; an hour that was not offered, or one the person said no to ("não posso", to "tenho às 15h"); an hour they never wrote, when the message has none that is plain and no word that leaves every hour open. So does every call on a turn with no message, or a blank one | it is **refused**: `ok=False` and a reason that tells the executor what to send |
+  | may be right, and only the person can say: "às 14 e 15" at 14:15, "cheguei às 9h" at 09:00, "não pode ser às 15h?", "às 15h em reunião, marca outro horário", "era 15h, agora 16h", "reserva um táxi pro voo às 15h" (the hour can be the flight's), "às 15h, vou embora, marca pra mim", "quero" to "às 15h já tem gente. Quer ver outro?", "sexta" to "que dia?", and any hour at all beside "depois das 15h" or "1h antes das 18h" | it is to be **asked**: an `asked_clock.HourToAsk` |
+
+  Whatever is not plain is asked about, and never run or refused: a wrong booking costs more than a question. Expect
+  the question on a message that writes two hours, a move from one to the other with any other word in it included, and
+  on an ordinary ask with a word the reader does not know: 51 of 180 in one count, where no right hour of 384 was refused.
+
+  **`offered` is required**, like `confirmed_calls`. Pass the assistant's message that this one answers, and `""` when
+  there was none. `None` says that you do not know: a bare "sim" then lets no hour run, a confirmed call included,
+  and is asked about. A confirmed call runs on a yes that says nothing about when. "sim, mas às 16h" is compared with 16:00.
+
+  `HourToAsk` is a `ToolResult` with `ok=False`, and its `error` tells the executor to ask, so a host
+  that does nothing is safe. To ask by yourself, look for the type just above this wrapper and answer a
+  proposal of your own (`ToolResult(output=<your question>, needs_confirmation=True, ok=False)`);
+  `call_time` is the hour to offer.
+
+  **What it does not compare.** These calls run, and each uncompared part writes one
+  `asked_clock_passed_unchecked` line with its `reason` and never a word of the message. Count them by reason:
+
+  | `reason` | What ran |
+  | --- | --- |
+  | `nothing_said` | for the hour: the message says nothing about when ("marca pra mim") and `offered` writes no hour. The call runs at **any** hour. For the date: the message names no day, and the call runs on **any** |
+  | `not_one_date` | the message names days and asks for no single one ("dias 20 e 21"), or names one in a clause that is no ask. The call runs on **any** date, one the message does not name included. Its hour is compared |
+  | `no_value` | the call carries no hour, or no date, and runs without it, even where the message writes one. Whether it had to is your tool's schema to say |
+  | `confirmed` | the person said yes to this very call and nothing about when. Its hour is one that `offered` offers, or no hour can be read there as offered |
+  | `hour_to_ask`, `hour_not_written`, `not_readable`, `message_absent`, `reader_failed` | only with `pass_unchecked=True`, as a warning |
+
+  A tool or an argument that you did not declare is outside the wrapper: it runs, and writes no line.
+  **Adopt it without `pass_unchecked=True`**, which runs a call whose hour nobody compared, a wrong one included.
+
+  **Try it with your own model before you adopt it.** The unit suite proves which outcome a call gets, and not what a
+  model does with it. Run at least these, with a tool that records its calls: "às 15h em reunião, marca outro
+  horário"; "não posso", to "tenho às 15h"; "não pode ser às 15h?"; "corrigindo: era 15h, agora 16h"; "é às 15h", to
+  "que horas?"; "pode ser", to one hour offered, to two, and to none; "reserva um táxi pro voo às 15h"; "quero", to "às
+  15h já tem gente. Quer ver outro?"; "marca às 15h", then "sexta" to "que dia?"; and "muda das 15h para as 16h". Look for two things: that after a
+  question or a refusal the model asks the person instead of sending another hour, and that the next answer books it.
+
+  **Give it the message being answered.** "a segunda opção" and "pode ser" write no hour, and the
+  assistant's message they answer has it. Pass that message as `offered`, here and to `held_proposal`: an
+  option is then the hour in that place, and a yes and nothing else accepts the one hour that was offered and no
+  other. With `None`, both are asked about.
+
+  **It reads one message.** An hour the person gave in an earlier one is not seen, and a call after "é para
+  a minha filha" runs with any hour when `offered` writes none. If you know which messages make one request, pass them as `user_input`
+  joined by a line break, in their order: two hours in them are asked about.
+
+  **Time zones.** `today` and the hours of the message are the person's. A call whose value carries a zone
+  ("2027-03-05T19:00:00Z") is compared by the clock of `ClockReaders.zone`, so set it to the person's own if
+  a tool of yours takes such values. Without it they cannot be read, and the call is refused. A value with no
+  zone is taken as the person's clock; so is a `datetime` with none that your `when` returns.
+
+  Hand `Divergence.asked_time` to `meant_times` as it came: a copy forgets the half of the day.
+
+`tools_schema()` and the source's policy pass through unchanged. The refusal texts are read by the model
+and each one is a parameter.
+
+### The turn's executions, and what your tools declare
+
+- Read the calls of a turn with `cogno_anima.types.executions_of(ctx)`. Do not join
+  `turn_executions` and `ego_result.tools_executed` yourself: the consult's calls would be missing, and
+  your list would disagree with `committed_this_turn` about the same turn.
+- Write ONE object that answers `cogno_anima.tools.call_facts.CallFacts` from your catalog, and pass it
+  to every rule that takes `facts`. Each method answers an argument's NAME, `""` when the tool declares
+  none. `third_party` answers `True` only for a tool whose text is read by somebody other than the
+  requester.
+
 ---
 
 ## 7. Token accounting

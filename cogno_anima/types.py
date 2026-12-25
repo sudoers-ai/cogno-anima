@@ -1224,9 +1224,7 @@ def _any_execution(ctx: "PipelineContext", hit: "Callable[[Any], bool]", *,
     stays the turn's own two lists, and on a turn that consulted nobody every answer here is
     byte-for-byte what it was before the consult existed.
     """
-    own = (lambda: getattr(ctx, "turn_executions", None) or [],
-           lambda: getattr(getattr(ctx, "ego_result", None),
-                           "tools_executed", None) or [])
+    own = _own_sources(ctx)
     broken = 0
     for read in own + _consult_source(ctx):
         try:
@@ -1235,6 +1233,17 @@ def _any_execution(ctx: "PipelineContext", hit: "Callable[[Any], bool]", *,
         except Exception:      # noqa: BLE001 — a source that breaks must not cost the turn
             broken += 1
     return unreadable if broken >= len(own) else False
+
+
+def _own_sources(ctx: "PipelineContext") -> "tuple[Callable[[], Any], ...]":
+    """The turn's OWN two records, as readers nobody has called yet: the accumulator
+    (`PipelineContext.turn_executions`) and the surviving attempt (``ego_result.tools_executed``).
+
+    One definition for the two shapes the family needs: `_any_execution`, which asks a yes/no
+    question of the records, and `executions_of`, which hands the records over."""
+    return (lambda: getattr(ctx, "turn_executions", None) or [],
+            lambda: getattr(getattr(ctx, "ego_result", None),
+                            "tools_executed", None) or [])
 
 
 def _consult_source(ctx: "PipelineContext") -> "tuple[Callable[[], Any], ...]":
@@ -1261,6 +1270,88 @@ def _consult_source(ctx: "PipelineContext") -> "tuple[Callable[[], Any], ...]":
     if res is None:
         return ()
     return (lambda: getattr(res, "tools_executed", None) or [],)
+
+
+#: What makes two records the SAME call, for `executions_of`: every field a reader of the list may
+#: ask about. The arguments are compared apart, whatever order their keys came in.
+_CALL_FACTS = ("tool", "result", "ok", "error", "side_effect", "tool_mutating")
+
+#: A field the record does not have. Not ``None``, which is a value a record may carry.
+_ABSENT = object()
+
+#: How much of the result the loose comparison reads (``executions_of(ctx, exact=False)``).
+_RESULT_HEAD = 120
+
+
+def _arguments_text(record: Any) -> str:
+    args = getattr(record, "arguments", None)
+    return repr(sorted(args.items())) if isinstance(args, dict) else repr(args)
+
+
+def _call_identity(record: Any, *, exact: bool) -> "tuple[str, ...]":
+    """What `executions_of` compares two records by. Never raises: a record that cannot be read
+    is identified by the object itself, so it is kept and merged with nothing but itself."""
+    itself = ("unreadable", str(id(record)))
+    if exact:
+        try:
+            facts = tuple(repr(getattr(record, name, _ABSENT)) for name in _CALL_FACTS)
+            return (_arguments_text(record), *facts)
+        except Exception:      # noqa: BLE001 — a key must not cost the turn that asks for it
+            return itself
+    try:
+        arguments = _arguments_text(record)
+    except Exception:      # noqa: BLE001
+        arguments = ""
+    try:
+        return (str(getattr(record, "tool", "")), arguments,
+                str(getattr(record, "result", ""))[:_RESULT_HEAD])
+    except Exception:      # noqa: BLE001
+        return itself
+
+
+def executions_of(ctx: "PipelineContext", *, exact: bool = True) -> "list[Any]":
+    """EVERY execution record of this turn, once each — the LIST beside the predicates.
+
+    The predicates above and below answer a question about the turn's records. A host that has
+    to READ them (which row was booked, which value a tool returned) needs the records, and a
+    host that assembles them on its own walks a union of its own. The two then disagree about
+    the same turn as soon as one of them learns a source the other does not have. So the sources
+    are the shared ones: the intra-turn consult (`_consult_source`) and the turn's own two
+    records (`_own_sources`), with the same discipline, that a source which breaks says nothing.
+
+    **The order is the order of time.** The consult runs before the executor's loop, so its calls
+    come first; then the accumulator, then the surviving attempt. A reader for whom the LAST call
+    wins depends on it.
+
+    **A missing record is the dangerous error.** A rule that reads this list usually grants an
+    exemption from it: the turn DID read, the turn DID write. A record left out takes that
+    exemption away, and a true reply is corrected into a false one. So two records are merged
+    only when they are the same call with the same outcome: the tool, the arguments, the whole
+    result, ``ok``, ``error``, ``side_effect`` and ``tool_mutating``. That is what the copy of a
+    call in the accumulator and in the surviving attempt looks like. A record that cannot be
+    compared is kept.
+
+    ``exact=False`` merges on the tool, the arguments and the first characters of the result.
+    It is for a caller that already depends on that shorter list, and it is the unsafe choice:
+    a call that FAILED hides the identical one that then worked when both left the same text, and
+    of two reads that differ only near the end the second is lost. Only the literal ``False``
+    selects it.
+
+    Never raises. ``[]`` for a turn that executed nothing, and for a carrier nobody can read.
+    """
+    seen: "set[tuple[str, ...]]" = set()
+    out: "list[Any]" = []
+    for read in _consult_source(ctx) + _own_sources(ctx):
+        try:
+            records = list(read())
+        except Exception:      # noqa: BLE001 — a source that breaks must not cost the turn
+            continue
+        for record in records:
+            identity = _call_identity(record, exact=exact is not False)
+            if identity not in seen:
+                seen.add(identity)
+                out.append(record)
+    return out
 
 
 def write_attempted_this_turn(ctx: "PipelineContext") -> bool:

@@ -1,9 +1,49 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
+## Unreleased — a write runs with the hour the person asked for, or does not run; the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
 
+- **`cogno_anima.tools.confirmed_calls`**: `ConfirmedCallDispatcher`. A yes opens gate B for a tool's
+  NAME, for the whole turn; this wrapper lets the confirmed tool run only with the arguments the person
+  was shown, once per confirmed row, and refuses any other call to it. It stops no other tool: with
+  `ego_confirmed=True` gate B is open for all of them, so stamp the confirmed names.
+- **`cogno_anima.tools.terminal_once`**: `TerminalOnceDispatcher`. A tool whose outcome settles the turn
+  runs at most once in it, whatever arguments the second call brings. An attempt counts when it starts,
+  so a first call that raised or returned nothing is not repeated (`repeat_when_unknown=True` repeats it).
+  Any other tool still runs after it.
+- **`cogno_anima.tools.asked_clock`**: `AskedClockDispatcher` and `held_proposal`. A declared write runs
+  with the one hour and the one date the person asked for. At execute a call has three outcomes. It
+  **runs** when it carries a plain hour: the only one in the message, in a clause made only of the words of a
+  booking and at most one thing that is booked, with no word that denies, limits, corrects or replaces it. It is **refused** when it carries another hour
+  than a plain one, another date, a value that cannot be read, an hour that was not offered or that the person said
+  no to ("não posso"), or one that is none of the numbers they wrote. Everything else is to be **asked**
+  ("às 14 e 15", "não pode ser às 15h?", "às 15h em reunião, marca outro horário", "era 15h, agora 16h", "1h
+  antes das 18h", "um táxi pro voo às 15h", "quero" to "às 15h já tem gente. Quer ver outro?", "sexta" to "que dia?"):
+  the result is a `HourToAsk`, nothing ran, and the host or the executor asks the person. A
+  blank message is no message, and refuses. Every part that runs with no comparison writes
+  `asked_clock_passed_unchecked` with a closed `reason`: the message says nothing about when, names no single day, the
+  call carries no value, or the person confirmed it; `pass_unchecked=True` adds the rest. At the hold, the proposal
+  says the difference. The hour is read in Portuguese, Spanish and English, in digits or in words, whole
+  ("15:30h", "3.30 p.m.", "às 9 e 15", "15 para as oito", "las ocho menos cuarto", "half past seven") or
+  not at all. Two hours in one message are asked about, and only "muda das 15h para as 16h",
+  with no other word in it, runs, at the second one. A length, the day of a month and
+  a count of people ("mesa para 4 às 21h") are not hours. With no word for its half of the day, an hour up
+  to 12 has both readings. `offered`, the assistant's message being answered ("a segunda opção", "pode ser"), is
+  required, like the confirmed calls: `""` says there was none, and `None`, not known, lets no hour run on a bare
+  "sim". `ClockReaders.zone` takes the person's time zone, for a call value that carries one.
+
+  The three are opt-in wrappers, imported by their own path. No prompt moved by a byte.
+- **`types.executions_of(ctx)`**: every execution record of the turn, once each, in the order of time
+  (the consult, the accumulator, the surviving attempt). It reads the sources the turn predicates
+  read, through the same helpers, so the list and `committed_this_turn` cannot disagree about one
+  turn. Two records are one call only when every fact agrees; `exact=False` is a shorter list, merged
+  on the tool, the arguments and the first 120 characters of the result. Never raises.
+- **`cogno_anima.tools.call_facts`**: `CallFacts`, the protocol a host answers about its own tools
+  (which argument is the text a person will read, whether that person is somebody else, who and when),
+  and `executions`, the name rules take the list above by.
+
+  The turn predicates are unchanged. No prompt moved by a byte.
 - **`cogno_anima.scope_table`**: the table of the turn's tools, rendered for the scope guard under
   the header the core already owns. `build_tool_table(schemas, max_tools=…, max_desc=…, keep=…)`
   gives the text and the two numbers that describe it (how many tools it names, how many the turn
