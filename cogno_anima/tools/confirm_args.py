@@ -85,6 +85,11 @@ class ConfirmArgumentRecordingDispatcher:
     Only a result that is actually ASKING is recorded. Arguments without a question are not
     a pending confirmation, and treating them as one would let a source pre-load a replay
     for a call nobody held.
+
+    **The LAST ask is the one on record.** The same call may run twice in a turn, and the
+    question the person reads is the later one. So each ask first drops what an earlier ask
+    of the same call left here: an ask that names nothing, or too much, leaves nothing to
+    replay, and a "yes" never confirms the arguments of a question that was replaced.
     """
 
     # No ``__slots__``, and that is load-bearing rather than an oversight — the same reason
@@ -105,13 +110,15 @@ class ConfirmArgumentRecordingDispatcher:
     async def execute(self, name: str, arguments: dict) -> Any:
         result = await self._inner.execute(name, arguments)
         if getattr(result, "needs_confirmation", False):
+            key = call_key(name, arguments)
+            self._sink.pop(key, None)
             asked = getattr(result, "confirm_arguments", None)
             if isinstance(asked, dict) and asked:
                 if len(asked) > MAX_CONFIRM_ARGS:
                     log.warning("event=confirm_args_too_many tool=%s n=%d — dropped",
                                 name, len(asked))
                 else:
-                    self._sink[call_key(name, arguments)] = dict(asked)
+                    self._sink[key] = dict(asked)
         return result
 
     def __getattr__(self, item: str) -> Any:

@@ -98,6 +98,11 @@
   the router alone, a source whose `requires_confirmation` answered `None` had its tool run without the
   question. Only `False` lets the call through now, as for the finer predicate. A source that answers with
   booleans, or has no such member, is read as before.
+- **A second ask replaces the first, also when it names nothing.** When the same call asked twice in a
+  turn (`ToolResult.needs_confirmation`), `ConfirmArgumentRecordingDispatcher` kept the
+  `confirm_arguments` of the first ask if the second one named none, or more than `MAX_CONFIRM_ARGS`,
+  and the person's yes replayed them. Each ask now drops what the earlier one left. A call that asks
+  once, or names its arguments again, is recorded as it was.
 - **A call that only proposes a write is not counted as a write.** A tool may run, commit nothing and
   ask first (`ToolResult.needs_confirmation`), and its result may still say `ok=True, side_effect=True`.
   `CommitRecordingDispatcher` recorded such a result as a commit, and `PreJudgeDispatcher` filed it as

@@ -38,7 +38,9 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   commit must be that row. Read duck-typed off a `confirm_arguments` attribute that `ToolResult`
   deliberately does not declare: what a skill needs in order to commit is the skill's business, so the
   carrier belongs to the bridge (`cogno_mcp.MCPToolResult`). `held_calls`' keyword has no default on
-  purpose — forgetting the return trip is otherwise invisible until production.
+  purpose — forgetting the return trip is otherwise invisible until production. **The last ask is the
+  one on record**: when the same call asks again, what its earlier ask named is dropped first, so a
+  second ask that names nothing (or more than `MAX_CONFIRM_ARGS`) leaves nothing to replay.
 - **`IdProvenanceDispatcher`** (`tools/id_provenance.py`) — refuses (recoverably) a guarded write
   whose id did not appear in a successful read EARLIER IN THE SAME TURN, so a stale id recalled from
   an old session's memories cannot reach a write. `guarded` (`tool → (id argument, the READ that
