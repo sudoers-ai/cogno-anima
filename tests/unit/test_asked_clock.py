@@ -171,12 +171,12 @@ def test_no_single_hour_is_asked_for(text):
     # nothing says when: a greeting, a count, a price, a code, a telephone, an ordinal
     *((text, True) for text in ("pode ser", "sim", "sim, com a Ombrosa", "ok, boa tarde", "marca na sala 3", "quero 2 vagas", "marca 1 aula",
                                 "R$ 50 de sinal, fechado", "50 reais tá bom", "meu telefone é (11) 90000-1234, pode marcar", "código 1234",
-                                "a 3ª opção está ótima", "tenho 12 anos", "marca uma aula de violão", "100% de certeza")),
+                                "a 3ª aula está ótima", "tenho 12 anos", "marca uma aula de violão", "100% de certeza")),
     # a day, a part of it, or a word that says when
     *((text, False) for text in ("marca na sexta", "marca dia 20", "marca de manhã", "marca mais tarde", "marca na hora do almoço",
                                  "marca depois da aula", "o quanto antes", "qualquer horário", "marca no fim do dia", "marca agora",
                                  "marca daqui a 2 horas", "marca uma hora de massagem", "agenda por la tarde", "agenda lo antes posible, mañana",
-                                 "reserve on monday", "reserve after lunch", "reserve asap", "reserve for later", "marca semana que vem")),
+                                 "reserve on monday", "reserve after lunch", "a 3ª opção está ótima", "reserve asap", "reserve for later", "marca semana que vem")),
     # a number that can be an hour, whatever follows it
     *((text, False) for text in ("marca 15", "marca 16 acho bom", "a las 15 llueve", "quero 4", "marca 15.30", "marca 1530", "16 works", "marca 16 mas confirma")),
     ("bom dia", True), ("remarca as 2 aulas", True), ("marca as 3 pessoas", True), ("marca pra mim", True),
@@ -1452,7 +1452,9 @@ def test_the_log_lines_carry_the_tool_and_the_part_and_no_value(caplog):
 @pytest.mark.parametrize("piece", [" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n",
                                    "3:30 ", "1h ", "às 3 e ", "5pm ", "3 p. ", "p.m.", "15.30", "1,", "às 3 não ",
                                    "e vinte ", "quinze pras ", "15 pras 4 ", "de 1h ", "à tarde ", "não ",
-                                   "às oito, ", "8, ", "oito e ", "vinte e ", "ou oito ", "meio-dia ", "mesa para 4 ", "20 de ", "aliás 4 ", "não, "], ids=lambda p: repr(p))
+                                   "às oito, ", "8, ", "oito e ", "vinte e ", "ou oito ", "meio-dia ", "mesa para 4 ", "20 de ", "aliás 4 ", "não, ", "sexta ", "na sexta ", "sim ", "pode ser ", "amanhã à tarde ",
+                                   "dia 20 ", "depois da ", "antes das 3 ", "tenho ", "às 3 tenho ", "vou ", "quero ", "remarca ", "para as 3 ", "a segunda ",
+                                   "ou às 4 ", "em vez de ", "porque "], ids=lambda p: repr(p))
 @pytest.mark.parametrize("opening", ["marca", "marca às 3", "marca às 3h", "marca 3:30", "marca 3:30h e"])
 def test_a_long_message_costs_its_length(opening, piece):
     """A pattern whose cost grew with the square of the length would need minutes here."""

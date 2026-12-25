@@ -18,12 +18,24 @@ asks for and compares them with the arguments of a write the host declared.
   being offered), and naming both values is right for either.
 
 **What counts as the value asked for.** The message is read clause by clause, and only a clause
-that is a BOOKING ASK counts: one with a scheduling verb ("marca", "agenda", "pode ser"), or one
-that opens with a time or a date. An hour in another clause is about something else: the old time
-of a rescheduling, a meeting, a due date. A clause that refuses its value ("às 15 não dá", "às 15
-não", "não marca às 15") does not count, and what follows it can say the hour instead ("só às 16").
+that is a BOOKING ASK counts: one with a scheduling verb ("marca", "agenda", "pode ser"), one with a
+wish, a question or an order where only the words of a booking stand before the hour ("tem vaga amanhã
+às 16h?", "can I come at 4pm", "ponme a las 16"), or one that opens with a time or a date. Every other
+hour is about something else, or can be, and no call runs because of it: "a loja fecha às 16h", "quero
+estar em casa às 16h". The hours that are not the one asked for have a role of their own:
+
+* **denied**: the person is busy then, cannot, will not or wants another ("às 15h tenho médico", "às 15
+  não dá", "menos às 15h", "at 3pm I have class"). A call at that hour is refused, and no other call is
+  refused because of it. What follows can say the hour instead ("às 15 não, só às 16");
+* **a limit**: the hour after "depois das", "antes de", "a partir de" or "até", the one of an event between
+  the two included ("depois da reunião das 15h"). A call on the wrong side is refused. One that respects
+  every limit is asked about, since nobody asked for that hour. "a partir das 15h" and "até as 15h" admit
+  15:00 itself, "depois das" and "antes das" do not;
+* **the one it leaves**: "muda das 15h para as 16h" asks for 16:00.
+
 A value that a later clause takes back does not count either: "às 15, aliás 16", "às 15, não, 16" and
-"at 3, I mean 4" ask for the last one said. Neither does a value that is not a point: a bound, an
+"at 3, I mean 4" ask for the last one said, and so does a message that is only a correction ("na
+verdade 16h", "corrigindo: 16h"). Neither does a value that is not a point: a bound, an
 approximation, an alternative, a range, several days, a quantity ("remarca as 2 consultas"). What is
 left must be exactly ONE hour, or ONE date.
 
@@ -36,20 +48,33 @@ left must be exactly ONE hour, or ONE date.
 * An hour written with minutes is read whole ("3:30 da tarde", "3:30pm", "15:30h", "15h30min") or
   not at all. "15.30" and "15,30" are hours beside "às", a unit or a word for the half of the day,
   and "p.m." does not end the clause; "marca 15.30" could be a price or a date, and asks for nothing.
-  "15h e meia", "às 15 30" and "quinze pras 4" are 15:30 and 3:45; where the minutes can be something
-  else ("às 15 e 30", "às 9 e dez pessoas", "marca 15 pras 4"), nobody could read the hour.
+  "15h e meia", "às 15 30", "às 15 e 30" and "quinze pras 4" are 15:30 and 3:45; where the minutes can be
+  something else ("às 14 e 15", "às 9 e dez pessoas", "marca 15 pras 4"), nobody could read the hour.
 * An hour in words is read as the same one in digits, where what stands beside it makes it an hour:
-  "às oito e quinze", "15 para as oito" (7:45), "meio-dia e meia", "las ocho menos cuarto", "half past
+  "às oito e quinze", "15 para as oito" (7:45), "meio-dia e meia" and "meio dia e meio" (12:30), "las ocho menos cuarto", "half past
   seven". "half seven" is 7:30 for some and 6:30 for others: nobody could read it.
 * A number that is something else is no hour, no minutes and no end of a range: a length ("uma aula de
   1h", "por 2 horas", "for 2 hours"), the day of a month ("15h 20 de novembro" is 15:00), who or what
   it counts or names ("mesa para 4 às 21h", "sala 3", "table for 4").
 * A date is compared by day and month, and by year only when the message writes one.
+* A call whose value carries a time zone is compared by the clock of ``ClockReaders.zone``. With no zone
+  there, nobody can read such a value.
 
-The hour is read in Portuguese, Spanish and English. The verbs that mark a booking ask are
-Portuguese, so in the other two a message is compared when it shares one ("agenda", "reserva",
-"reserve") or opens with the hour. All of it is data, and nothing in it is shown to anybody. A form
-the reader does not know ("na hora do almoço") is an hour nobody can read. It is a different reader from
+**An answer to a question** is read by the same reader: "16h", "às 4", "a das 16h". A message that is one
+number ("16", "quatro mesmo") lets a call at that hour run and refuses any other. It is not said to
+DIFFER from it, because it could be a day. "a segunda opção" and "pode ser" write no hour. The message they answer has it, and the
+caller can give it: ``offered``, the assistant's last message. With it, an option is the hour in that place;
+a message that says nothing about when accepts the one hour that was offered; with several offered the call
+is asked about when it is one of them, and in any case a call at an hour that was not offered is refused.
+Without ``offered``, an option is asked about and "pode ser" is a message that says nothing.
+
+**One message is read, and not the conversation.** An hour the person gave in an EARLIER message is not
+seen. A caller that knows which messages make one request can pass them joined by a line break, in their
+order: the last hour asked for by a correction wins, and two that no word corrects are asked about.
+
+The hour is read in Portuguese, Spanish and English, and so are the words that ask for it. All of it is
+data, and nothing in it is shown to anybody. A form the reader does not know ("na hora do almoço") is an
+hour nobody can read. It is a different reader from
 :mod:`cogno_anima.explicit_values`, which finds EVERY time a text states: that is the right question
 for a judge comparing two texts, and the wrong one for a gate, which has to know which of them was
 the request.
@@ -76,8 +101,8 @@ hold door says ``unchecked`` for all of them, because there a person reads the v
 **What runs with no comparison, and all of it.** Each writes a line in the log,
 ``event=asked_clock_passed_unchecked``, with the class of the reason and never a word of the message:
 
-* ``nothing_said``: the message says nothing about when ("pode ser", "marca pra mim"). It is the only
-  way the HOUR of a call runs uncompared. The DATE of a call runs when the message names no day;
+* ``nothing_said``: the message says nothing about when ("pode ser", "marca pra mim"), and no ``offered``
+  message has an hour. It is the only way the HOUR of a call runs uncompared. The DATE of a call runs when the message names no day;
 * ``not_one_date``: the message names days and asks for no single one ("dias 20 e 21"), or names one in a
   clause that is no ask. The date of the call is not compared, its hour is;
 * ``no_value``: the call carries no hour, or no date. Whether it had to is the tool's schema to say;
@@ -205,7 +230,8 @@ class HourNotWritten(ClockUnreadable):
         #: Why, from a closed list: ``hour_not_written``, or ``hour_never_said`` when the message says
         #: when ("sexta", "de manhã") and no number of it can be an hour, ``hour_denied`` when it is an hour
         #: the person cannot or will not have ("às 15h tenho médico"), ``hour_out_of_limit`` when it is on
-        #: the wrong side of one ("depois das 15h").
+        #: the wrong side of one ("depois das 15h"), ``hour_not_offered`` when the message takes up what the
+        #: assistant offered and it is none of those hours.
         self.part = part
 
 
@@ -220,7 +246,8 @@ class HourNotRead(ClockUnreadable):
         #: Why, from a closed list: ``two_readings`` when the hour asked for can be read in more than one
         #: way, ``not_the_one_asked_for`` when the message does not ask for the hour it writes, or asks
         #: for no single one, ``no_hour_asked_for`` when it only says which hours will not do and this is
-        #: not one of them.
+        #: not one of them, ``several_offered`` when the message accepts an offer of more than one,
+        #: ``an_option`` when it picks one by its place and nobody knows the hours.
         self.reason = reason
 
 
@@ -256,7 +283,7 @@ HOUR_TO_ASK = (
 #: A clause that gives the reason or the condition of another is one of its own: "marca às 16h porque às 15h
 #: tenho médico".
 _CLAUSE_SPLIT_RE = re.compile(
-    r"[.?!;,]+| (?:mas|porém|porem|pero|but|porque|pois|j[áa] que|pq|because|since(?! \d)|ya que|pues|puesto que|"
+    r"[.?!;,]+| (?:mas|porém|porem|pero|(?<!anything )(?<!anytime )(?<!any time )(?<!all )(?<!any )but|porque|pois|j[áa] que|pq|because|since(?! \d)|ya que|pues|puesto que|"
     r"(?:ent[ãa]o|portanto|por isso|entonces|por eso|so)(?= [^\W\d]*(?:marc|agend|reserv|quer|quier|pode|book|sched|make))|"
     r"(?:s[óo] )?que(?= (?:às|ás|a las?) \d)) ")
 
@@ -272,7 +299,7 @@ _AT = r"(?:às|ás|as|à|pras|pra as|para as|a las?|para las?|at)"
 _PEOPLE = (r"(?:pessoas?|personas?|people|persons?|guests?|convidad[oa]s?|invitad[oa]s?|lugar(?:es)?|adult[oa]?s?|"
            r"crian[çc]as?|ni[ñn][oa]s?|kids|children|cadeiras?|sillas?|seats?|places?|vagas?|alun[oa]s?|"
            r"alumn[oa]s?|comensales|pax)\b")
-_PLACE = (r"(?:mesas?|salas?|quadras?|turmas?|grupos?|cabines?|consult[óo]rios?|habitaci[óo]n|canchas?|"
+_PLACE = (r"(?:mesas?|apto\.?|apartamento|casa|bloco|salas?|quadras?|turmas?|grupos?|cabines?|consult[óo]rios?|habitaci[óo]n|canchas?|"
           r"sal(?:[ãa]o|[óo]n)|tables?|rooms?|courts?|party|groups?|lanes?|studios?)")
 #: What `_in_one_writing` leaves where such a number was: no hour, no end of a range and no
 #: alternative, so that the hour beside it is read.
@@ -283,7 +310,7 @@ _COUNT = "#"
 #: Any other "não" is not here: "não sei" keeps the ask.
 _REFUSAL_RE = re.compile(
     r"\bn[ãa]o (?:d[áa]|posso|consigo|serve|vai dar|tenho|pode|podemos|quero|queria|vou|vamos|rola|"
-    r"funciona|estou|estarei|cabe|encaixa)\b|\bruim\b|\bnem pensar\b"
+    r"funciona|estou|estarei|cabe|encaixa)\b|\bruim\b|\bnem pensar\b|\b(?:detest[oa]|odeio|odio|hate)\b"
     r"|\b(?:fica|é|es|est[áa]|queda) (?:complicado|dif[íi]cil|imposs[íi]vel|imposible)\b"
     r"|\bno (?:puedo|puede|podemos|quiero|tengo|voy|sirve|funciona|good|way|me (?:sirve|va|viene|queda))\b"
     r"|\b(?:can(?:no|['’])?t|(?:wo|does|is)n['’]?t|not|don['’]?t (?:book|reserve|schedule))\b"
@@ -297,10 +324,11 @@ _FREE = (r"(?:livre|dispon\w+|tempo|como\b|hor[áa]rios?\b|vagas?\b|espa[çc]o|i
 #: …and "estou", "I'm".
 _WILLING = (r"(?:livre|dispon\w+|pensando|querendo|precisando|procurando|interessad\w+|bem\b|aqui\b|pronto|a fim|com (?:vontade|interesse)|"
             r"libre|pensando|buscando|interesad\w+|bien\b|free\b|available|looking|thinking|hoping|interested|good\b|ok\b|okay\b|fine\b|"
-            r"happy|trying|flexible|coming)")
+            r"happy|trying|flexible|coming|there at\b)")
 #: Infinitives that are the booking itself: "preciso marcar às 15h", and not "preciso buscar o bolo às 15h".
 _TO_BOOK = (r"(?:(?:re)?(?:marcar|agendar|programar)|reservar|ser|estar|ficar|fazer|confirmar|poder|conseguir|ter|hacer|quedar|"
-            r"(?:ir|vir|venir)(?= (?:às|ás|as|a las?|hoje|amanh|hoy|ma[ñn]ana|\d)))\b")
+            r"mudar|trocar|cambiar|mover|querer|fechar|combinar|deixar|"
+            r"(?:ir|vir|venir|chegar|passar|aparecer|llegar)(?= (?:às|ás|as|a[íi]|a las?|hoje|amanh|hoy|ma[ñn]ana|\d)))\b")
 #: The person is doing something else then: "às 15h tenho médico", "a las 3 trabajo", "at 3 I have class".
 _BUSY_RE = re.compile(
     rf"\b(?:(?:tenho|temos|terei|teremos|(?:vou|vamos) ter|tengo|tenemos|tendr[ée]|tendremos|voy a tener) (?!{_FREE})\w"
@@ -316,15 +344,17 @@ _THEN_ASKS_RE = re.compile(
     r"(?<!\bn[ãa]o)(?<!\bno)(?<!\bnot)(?<!n['’]t)(?<!\bnunca)(?<!\bnever)(?: e| y| and)?"
     r" (?=(?:me )?(?:marca|marque|agenda|agende|reserva|reserve|remarca|remarque|book|schedule|quero|prefiro|quiero|prefiero|pode ser|puede ser)\b)")
 #: What a clause that opens with an hour says when the hour is somebody else's: "às 15h começa a aula".
-_WELL = (r"(?:(?:muito|mais|super|very|muy|the|o|el) )?(?:[óo]tim[oa]|bo[am]\b|melhor|perfeit[oa]|ok\b|okay|ideal|poss[íi]vel|tranquil[oa]|bem\b|"
+_WELL = (r"(?:(?:muito|mais|super|very|muy|the|o|el) )?(?:[óo]tim[oa]|bo[am]\b|melhor|perfeit[oa]|ok\b|okay|ideal|poss[íi]vel|tranquil[oa]|bem\b|de boa|"
          r"certo|good|fine|great|perfect|better|best|bien\b|buen[oa]?\b|mejor|posible|livre|free|open|available|dispon\w+|libre|marcado|confirmado)")
 _ELSEWHERE_RE = re.compile(
     rf"\b(?:(?:é|era|ser[áa]|est[áa]|t[áa]|fica|is|was|es|queda) (?!{_WELL})\w"
     rf"|tem (?!{_FREE})\w|hay (?!{_FREE})\w"
     r"|come[çc][ao]\b|come[çc]am|termin[ao]\b|terminam|acab[ao]\b|acabam|fecha\b|fecham|abre\b|abrem|sai\b|saio|sa[íi]mos|"
     r"cheg(?:a|o|am|amos|uei|ou)\b|entr[ao]\b|volt[ao]\b|pass[ao]\b|busco|levo|pego|almo[çc]amos|durmo|acordo|acordei|"
+    r"desmarc\w+|desmarque\w*|cancel\w*|anul[ae]\w*|v(?:ou|amos) (?:ao|à|no|na|pr[oa]|para [oa])\b|voy (?:al|a la)\b|"
+    r"esquec\w+|perd[iey]\w*\b|dormi\b|olvid\w+|forgot|missed|slept|"
     r"foi\b|fui\b|teve|tive\b|tinha|marquei|agendei|marcou|agendou|"
-    r"starts?\b|ends?\b|opens?\b|closes?\b|begins?\b|leaves?\b|arrives?\b|finish\w*|gets? (?:off|out|home)|got\b|pick up|"
+    r"had\b|has\b|was\b|have been|starts?\b|ends?\b|opens?\b|closes?\b|begins?\b|leaves?\b|arrives?\b|finish\w*|gets? (?:off|out|home)|got\b|pick up|"
     r"empieza\w*|empiezo|termin[ae]\b|cierra\w*|sale\b|salgo|salimos|lleg[oa]\w*|recojo|fue\b|tuve\b)")
 #: The hours a person gives in another role than the one they want: a side of it, or the one to avoid. What
 #: stands between can be the event the hour is of: "depois da reunião das 15h", "after my 3pm class".
@@ -334,7 +364,7 @@ _ROLE_RE = re.compile(
     r"|(?P<from>a partir|partir|desde|from|starting|since)"
     r"|(?P<before>antes|mais cedo (?:do )?que|before|earlier than|prior to|m[áa]s temprano (?:de|que))"
     r"|(?P<until>at[ée]|hasta|until|till|by|no m[áa]ximo|at most)"
-    r"|(?P<but>(?:em vez|ao inv[ée]s|no lugar|en vez|en lugar|instead|sem ser|tirando|exceto|excepto|salvo|except|rather than)|menos(?= (?:às|ás|as|a las?|at) \d)))"
+    r"|(?P<but>(?:em vez|ao inv[ée]s|no lugar|en vez|en lugar|instead|sem ser|tirando|exceto|excepto|salvo|except|rather than|(?:anything|any ?time|all|any|todo) but)|(?<!\d )(?<!h )menos(?= (?:(?:às|ás|as|a las?|at) )?\d)))"
     r" (?P<event>(?:(?!(?:às|ás|at|marc\w*|agend\w*|reserv\w*)\b)[^\W\d][\w’'-]* ){0,6}?)"
     rf"(?=(?:(?:{_AT}|das|de las|de) )?\d)")
 #: The words of that place that name no event.
@@ -351,6 +381,7 @@ _OPENS_WITH_A_LIMIT_RE = re.compile(
     r"amanh[ãa]|hoje|hoy|ma[ñn]ana|today|tomorrow|ok|sim|sí|yes|melhor|ali[áa]s|digo|na verdade|mejor|better|actually|(?:n[ao] |on )?(?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|\w+day)) ){0,4}"
     r"(?:(?:depois|ap[óo]s|a partir|desde|antes|at[ée]|after|from|before|until|till|by|despu[ée]s|hasta|menos|exceto|except|tirando|sem ser|em vez)\b"
     r"|(?:(?:das|às|at|a las|from) )?\d)")
+_OR_ALONE_RE = re.compile(r" ?(?:ou|or|o|u|e|y|and|,)(?: (?:as|às))? ?")
 _OR_RE = re.compile(r" (?:ou|or|u) (?!(?:mais tarde|mais cedo|depois|antes|later|earlier|after|before)\b(?! (?:d|às|as|a las|\d|the|my)))")
 #: The negation comes first, and holds for every hour after it: "não posso às 15h nem às 16h".
 _DENIES_ALL_RE = re.compile(r" ?(?:eu |mas |yo |i )?(?:n[ãa]o|no|can['’]?t|cannot|don['’]?t|nem)\b(?:(?! (?:só|somente)\b)[^\d])*\d")
@@ -448,15 +479,15 @@ _NAMED_DAY = (rf"(?:(?:n[ao]|para|pra|on|for|el|la|o|a|este|esta|nesta|this|next
               rf"|{_MONTH} \d{{1,2}}(?:st|nd|rd|th)?(?![\w:/]))")
 #: What may stand before the hour of a clause that opens with it.
 _OPENERS = (r"(?:amanh[ãa]|hoje|depois de amanh[ãa]|pode ser|por favor|pode|sim|ok|okay|t[áa]|ent[ãa]o|"
-            r"beleza|blz|(?:pasado )?ma[ñn]ana|hoy|puede ser|sí|vale|tomorrow|today|yes|please|"
+            r"beleza|blz|(?:pasado )?ma[ñn]ana|hoy|puede ser|sí|vale|tomorrow|today|yes|please|acho que|creo que|i think|"
             r"oi|ol[áa]|bom dia|boa (?:tarde|noite)|hola|buen[oa]s (?:d[ií]as|tardes|noches)|buenas|hi|hello|hey|"
             r"good (?:morning|afternoon|evening))")
 #: A clause that OPENS with a time or a date is a booking ask with no verb. Fillers and a day may come
 #: first ("sexta às 16h"), and so may who it is for: "mesa para 4 às 21h".
 _LED_RE = re.compile(
-    rf"^ ?(?:(?:{_OPENERS}|{_NAMED_DAY}|{_PART_ALONE}) )*"
-    rf"(?:(?:(?:uma?|una?|a|the) )?(?:{_PLACE} )?(?:(?:para|pra|for|of|de|por|durante|dura) )?{_COUNT} (?:{_PEOPLE} )?)?"
-    rf"(?:{_AT} \d|\d{{1,2}} ?[:h] ?\d{{2}}(?!\d)|\d{{1,2}} ?(?:h|[ap]m)\b|\d{{1,2}}(?: [ey] \d{{2}})? (?:{_PART_OF}|de la )|"
+    rf"^ ?(?:(?:{_OPENERS}|{_NAMED_DAY}|{_PART_ALONE}|(?:pra|para) mim|para m[íi]|for me|o melhor (?:(?:pra|para) mim )?é|is) )*"
+    rf"(?:(?:(?:uma?|una?|a|the) )?(?:{_PLACE} )?(?:(?:para|pra|for|of|de|por|durante|dura) )?{_COUNT} (?:{_PEOPLE} )?(?:(?:{_OPENERS}|{_NAMED_DAY}) )*)?"
+    rf"(?:{_AT} \d|(?:1[3-9]|2[0-3]) horas\b|\d{{1,2}} ?[:h] ?\d{{2}}(?!\d)|\d{{1,2}} ?(?:h|[ap]m|o['’]?clock)\b|\d{{1,2}}(?: [ey] \d{{2}})? (?:{_PART_OF}|de la )|"
     r"(?:d[ií]a )?\d{1,2}/\d{1,2})")
 
 #: "vinte", "vinte e cinco", "forty five", and not the first half of "vinte e dois".
@@ -499,6 +530,8 @@ _HOUR_RE = re.compile(
     rf"(?!{_OF_A_MONTH})(?! de (?!la |manh|tard|noit|noch|madrug|hoje|amanh))(?: ?h(?:oras?|rs?|s)?)?|(?!)))?)"
     rf"(?: ?(?P<half>[ap]m)| (?P<part>{_PART}))?"
     r"(?!\w)(?!/\d)(?! ?%)")
+#: "1h antes das 18h": so much away from it.
+_AWAY_FROM_RE = re.compile(rf"(?<!\w)(?P<at>{_AT} )?[1-5] ?h(?:oras?|ours?|rs?)?(?= (?:antes|depois|before|after|despu[ée]s)\b)")
 _OF_A_MONTH_RE = re.compile(_OF_A_MONTH)
 _MAYBE_A_MONTH_RE = re.compile(f" {_MAYBE_A_MONTH}")
 #: The half of the day said just before the hour: "hoje à tarde às 3", "tomorrow morning at 8".
@@ -534,8 +567,8 @@ _HOUR_BESIDE = {
 
 #: A bound, an approximation or one of several alternatives.
 _NOT_A_POINT_RE = re.compile(
-    r"\b(?:antes|depois|até|ate|após|apos|partir|desde|volta|pel[ao]s?|entre|perto|cerca|near|"
-    r"despu[ée]s|hasta|alrededor|sobre|before|after|until|till|from|around|about|by|between) "
+    r"\b(?:antes|depois|até|ate|após|apos|partir|desde|volta|pel[ao]s?|entre|perto|cerca|longe|lejos|near|far|"
+    r"despu[ée]s|hasta|alrededor|sobre|before|after|until|till|from|around|(?<!how )(?<!what )about|by|between) "
     r"(?:(?:d[aoe]s?|às|as|à|a|ao?|os?|the|at|del?|el|al) )?(?:las? )?(?:dia )?\d"
     r"|\b(?:ou|or) (?:(?:às|as|à|a|at) )?\d"
     # In Spanish "o" is an alternative, and in Portuguese it is the article of "o 2º turno".
@@ -577,6 +610,8 @@ _COUNT_RE = re.compile(rf"\b(?:as|a las?|para las?|at) \d{{1,2}}{_COUNTED}")
 #: "p.m.", "p. m." and "a.m" beside an hour. The last dot still ends the clause when nothing follows
 #: it, or a capital: "às 3 p.m. Obrigado".
 _DOTTED_HALF_RE = re.compile(r"(?<![^\W\d])([apAP]) ?\. ?[mM]\b(?:\.(?= ?[^\sA-ZÀ-Ý]))?")
+#: "Dra. Ombrosa": that dot ends no sentence.
+_TITLE_RE = re.compile(r"\b(dra?|sra?|srta|profa?|mr|mrs|ms|av|st)\.(?= ?[^\W\d])")
 #: "15.30" and "15,30", with what tells an hour from a price or a date: "às" before it, or a unit or
 #: the half of the day after it.
 _DOTTED_MINUTES_RE = re.compile(
@@ -663,6 +698,98 @@ _LISTED = rf"\d{{1,2}}(?:(?:[:h.] ?| )\d{{2}})?(?: ?{_CLOSED})?"
 _LISTED_RE = re.compile(
     rf"(?<![\d/])(?<!d[ií]a )({_LISTED}), ?(?={_LISTED}(?:, ?{_LISTED}){{0,3}} "
     rf"(?:ou|or|o|e|y|and) (?:{_AT} )?{_LISTED}(?![\w/:]|{_COUNTED}))")
+#: What may follow the hour that opens a clause, when it is the one asked for. After any other word ("às 15h
+#: chove") nobody knows whose hour it is, and it is only written.
+_AFTER_THE_HOUR_RE = re.compile(
+    rf" ?(?:$|[^\w ]|{_COUNT}|\d|(?:{_WEEKDAY}|{_AT}|{_PART})"
+    r"|(?:com|para|pra|pro|por|n[ao]s?|em|de|d[ao]s?|e|ou|or|o|y|and|se|ent[ãa]o|mesmo|certo|certinho|pfv?|pls|por favor|obrigad[oa]|valeu|hoje|amanh[ãa]|"
+    r"depois de amanh[ãa]|depois|antes|dia|sim|ok|okay|beleza|blz|combinado|fechado|fechou|confirmado|marcado|perfeito|[óo]timo|bom|melhor|ainda|tamb[ée]m|quero|"
+    r"prefiro|queria|gostaria|marc\w+|agend\w+|reserv\w+|s[óo]|em ponto|est[áa]|t[áa]|pode|podem|poderia|d[áa]|serve|seria|rola|consegue|consigo|posso|"
+    rf"cabe|funciona|é|fica|que|desculp[ae]|digo|ali[áa]s|na verdade|(?:tenho|tem|teria|voc[êe]s? tem|vcs? tem|tengo|hay|tienen?s?|i have|i['’]m|estou|estoy)(?= {_FREE}| ?$| ?\?)|"
+    r"eu (?:quero|posso|consigo|prefiro|queria|topo|gostaria|tenho|vou querer)|"
+    r"con|en|el|si|por la|gracias|hoy|ma[ñn]ana|mejor|puede|puedes|es|queda|sirve|bien|me (?:sirve|va|viene|queda)|perfecto|"
+    r"please|with|for|on|in|at|if|is|works?|would|sounds|today|tomorrow|tonight|thanks|sharp|then|instead|sorry|not|no|n[ãa]o|actually|i mean|better|"
+    r"(?:(?:a|o|uma?|una?|el|la|the|an) )?(?:aulas?|consultas?|cortes?|hor[áa]rio|sess[ãa]o|visita|mesas?|salas?|reserva|avalia[çc][ãa]o|treino|massagem|"
+    r"manicure|unhas?|barba|cabelo|exame|passeio|quadra|clase|cita|sesi[óo]n|class|appointment|haircut|session|visit|lesson|table|room|massage))(?!\w))")
+#: What makes the hour of a clause a question about it, or one that is over: "quem dá aula às 16h?", "às 16h de ontem".
+_ABOUT_RE = re.compile(r"\b(?:ontem|ayer|yesterday|quem|quanto(?! antes)|quantos|quantas|who|how (?:much|many)|qui[ée]n|cu[áa]nt[oa]s?)\b")
+#: A question that is answered and not booked: "que horas são? 16h?", "às 16h estou livre?".
+_ASKS_THE_TIME_RE = re.compile(r"\b(?:que horas? (?:s[ãa]o|é|es|son) ?[?,]|what time is it|"
+                               r"(?:que horas?|a qu[ée] hora|what time)\b[^?.!]{0,60}\b(?:abre|fecha|come[çc]a|termina|sai|chega|passa|cierra|empieza|sale|"
+                               r"llega|opens?|closes?|starts?|ends?|leaves?)|(?:estou|estoy|am i) (?:livre|libre|free)[^?.!]{0,40}\?)")
+#: A wish, a question or an order that asks for the hour after it. ``send`` says when to send, and not of which
+#: event ("me lembra da aula das 15h").
+_REQUEST_RE = re.compile(
+    r"\b(?:quero|queria|quer[ií]amos|queremos|gostaria|gostar[ií]amos|prefiro|preferia|aceito|topo|escolho|confirm[ao]|"
+    r"registr[ae]|combin[ae]|public?[ae]|publique|post[ae]|dispar[ae]|adicion[ae]|cri[ae]|bloquei[ae]|anot[ae]|inclu[ia]|add|create|block|coloca|coloque|encaixa|encaixe|bota|p[õo]e|deixa|consegue|consigo|conseguimos|dá|da(?= (?:pra|para) )|rola|posso|pode|podemos|poderia|podia|"
+    r"seria|vamos|bora|fica|fico|serve|se (?:der|puder|tiver|rolar)|i can|"
+    rf"(?:tem|teria|haveria|hay|tienes?|tienen|do you have|have you got|is there|are there|any) (?={_FREE}|\d|das? \d|de las? \d|anything|algo|room|hora\b|lugar\b|mesa\b|sitio|turno)|"
+    r"quiero|quisiera|querr[íi]a|me gustar[íi]a|prefiero|puedo|puedes?|podr[íi]a|ponme|me das?|ap[úu]nta(?:me|nos)|an[óo]ta(?:me|nos)|dame|d[ée]jame|"
+    r"programa|res[ée]rva(?:me|nos)|ag[ée]nda(?:me|nos)|reservar|agendar|(?:una|otra) cita|un turno|"
+    r"book|booking|schedule|i want|(?:i|we)(?:['’]d| would) (?:like|love)|(?:i|we)(?:['’]d)? (?:prefer|rather)|would (?=\d)|can (?:i|we|you)|could (?:i|we|you)|may i|let['’]?s|"
+    r"how about|what about|put me|sign me up|set|make it|squeeze me in|pencil me in|get me|i['’]ll (?:take|come|go with|be there)|an appointment|"
+    r"preciso|precisava|precisamos|vou|necesito|necesitamos|i need|we need|"
+    r"(?P<send>avis[ae]|avisar|lembr[ae]|lembrar|mand[ae]|mandar|envi[ae]|enviar|cham[ae]|acord[ae]|lig(?:a|ue)|recu[ée]rda(?:me|le|les|nos)?|"
+    r"av[íi]sa(?:me|le|les|nos)|env[íi]a(?:me|le|les|nos)?|ll[áa]ma(?:me|le|les|nos)|remind|send|notify|text|email|wake me|call me))\b")
+#: A verb between the wish and the hour, that the hour is of: "quero buscar o bolo às 15h", "I need to pick her up at 3".
+_OTHER_VERB_RE = re.compile(
+    r"\b(?!(?:(?:re)?(?:marcar|agendar|programar)|reservar|ser|estar|ficar|fazer|confirmar|poder|conseguir|ter|ir|vir|venir|hacer|quedar|"
+    r"encaixar|colocar|deixar|chegar|passar|comparecer|aparecer|participar|experimentar|jantar|almo[çc]ar|jogar|treinar|cortar|pintar|lavar|alugar|testar|iniciar|come[çc]ar|falar|conversar|discutir|alinhar|revisar|ver|tratar|resolver|apresentar|hablar|comer|cenar|jugar|probar|asistir|atender|cambiar|mudar|trocar|querer|fechar|combinar|"
+    r"lugar|qualquer|cualquier|mulher|mujer|celular|bar|par|lar|mar|corner|dinner|hair|chair|member|number|over|her|later|after|summer|water)\b)"
+    r"\w{2,}[aei]r\b|\bto (?!(?:book|schedule|reserve|come|go|have|get|make|set|be|do|see|visit|play|try|drop by|stop by|the|a|an)\b)[a-z]+")
+#: The words of a booking, which are all that may stand between a wish and its hour. With any other word the hour
+#: can be of something else ("quero estar em casa às 15h", "preciso ir ao médico às 15h"), and it is asked about.
+_A_BOOKED = (r"(?:aulas?|consultas?|cortes?|cabelo|hor[áa]rios?|sess[ãa]o|visitas?|mesas?|reservas?|avalia[çc][ãa]o|treino|massagem|manicure|pedicure|"
+             r"unhas?|barba|exame|encaixe|vagas?|passeio|quadra|salas?|limpeza|retorno|encontro|reuni[ãa]o|reuni[óo]n|liga[çc][ãa]o|call|evento|"
+             r"lembrete|aviso|mensagem|mensaje|recordatorio|post|e?-?mail|hora|agenda|atendimento|servi[çc]o|nome|lugar|clases?|citas?|sesi[óo]n|turnos?|"
+             r"masaje|class|appointment|haircut|session|visit|lesson|table|room|massage|checkup|meeting|slot|spot|opening|time|reminder|message|"
+             r"booking|event|dentista|dentist|anything|something|algo)")
+_OF_A_BOOKING_RE = re.compile(
+    rf"(?: |:|{_COUNT}|{_OPENERS}|{_NAMED_DAY}|{_PART}|\d{{1,3}}\b|{_PEOPLE}|{_PLACE} (?={_COUNT}|\d)"
+    rf"|{_A_BOOKED}(?: (?:de|do|da|of) (?!{_AT} |\w+[aei]r\b)[^\W\d]+| (?!que\b|when\b|that\b)\w+(?:al|ente|iva|ivo)\b)?(?!\w)"
+    r"|(?:com|con|with) (?:(?:o|a|os|as|el|la|the|my|meu|minha|seu|sua|dra?|sra?|do[uc]tora?|prof\w*) ){0,2}[^\W\d]+(?!\w)"
+    r"|(?:um|uns|umas?|unas?|unos|os?|as?|n[ao]s?|pr[oa]s?|para|por|em|d[eao]s?|del|al|à|ao|me|nos|mim|m[íi]|te|lo|las?|le|el|en|the|an?|for|"
+    r"in|on|to|at|of|us|it|you|i|we|my|our|eu|voc[êe]s?|vcs?|gente|ela|ele|her|him|minha|meu|nossa|nosso|mi|su|sua|seu|"
+    r"filh[oa]s?|m[ãa]e|pai|espos[oa]|marido|mulher|irm[ãa]o?|amig[oa]s?|hij[oa]s?|madre|padre|herman[oa]s?|son|daughter|wife|husband|mom|dad|friend|"
+    r"(?:re)?(?:marcar|agendar|programar)|reservar|encaixar|colocar|deixar|atender|ser|ter|ir|vir|venir|fazer|hacer|tener|poder|conseguir|confirmar|"
+    r"experimentar|chegar|passar|aparecer|mudar|trocar|cambiar|mover|querer|fechar|cortar|pintar|book|schedule|reserve|have|get|make|come|do|be|go|see|meet|"
+    r"livre|libre|free|dispon\w+|available|experimental|urgente|nov[oa]|nuev[oa]|new|outra|otra|another|primeir[oa]|s[óo]|only|just|mesmo|mais|m[áa]s|"
+    r"j[áa]|aqui|a[íi]|semana|week|next|pr[óo]xim[oa]|que (?:vem|viene)|saber se|como|also|tamb[ée]m|tambi[ée]n|there|hj|se ver|ver(?! se\b)|marcad[oa]|poss[íi]vel|posible|possible|down|in)(?!\w))*")
+#: Another hour than the one that follows, or what happens at it.
+_ANOTHER_RE = re.compile(
+    r"\b(?:outr[oa] (?:hor[áa]rio|hora|dia)|otr[oa] (?:hora|horario|d[íi]a)|(?:another|other|different) (?:time|hour|slot|day)|"
+    r"que (?!vem\b|v[êe]m\b|viene\b|seja\b|sea\b|d[êe]\b)\w+|quando|when|cuando|enquanto|while|mientras|assim que|once the)\b")
+#: A verb that moves a booking from one hour to another. ``again`` can say the new one with "às".
+_MOVES_RE = re.compile(
+    r"\b(?:(?P<again>remarc\w*|remarque\w*|reagend\w*|reprogram\w*|reschedul\w*)|mud(?:a|e|ar)|pass(?:a|e|ar)|troc(?:a|ar)|troque|transf\w+|adi(?:a|e|ar)|"
+    r"adiant(?:a|e|ar)|alter(?:a|e|ar)|antecip\w+|mov(?:e|er|a)|(?P<cambia>c[áa]mbi(?:a|e|ar)\w*|mu[ée]v[ea]\w*)|p[áa]sa(?:r|la|lo|me|nos)?|change|switch|push|bring|shift)\b")
+_TOWARDS_RE = re.compile(r"\b(?:para|pra|pro|to|for|until)(?: (?:o|a|as|the))? $")
+#: One of the hours that were offered, by its hour: "a das 16", "the 4pm one".
+_PICKS_RE = re.compile(
+    rf" ?(?:(?:{_OPENERS}|mas|e|y|and) )*(?:(?:fico com|vou (?:de|com|querer)|quero|prefiro|pode ser|escolho|me quedo con|prefiero|"
+    r"quiero|i['’]ll take|i take|take) )?"
+    r"(?:(?:(?:o|a|el|la|the) )?(?:(?:hor[áa]rio|hora|op[çc][ãa]o|vaga|turno|opci[óo]n|slot|one|sess[ãa]o|aula|clase|class) )?(?:d[aeo]s?|de las?|at) |the )(?=\d)")
+_PICKED_RE = re.compile(
+    r"(?: (?:one|slot|works|sounds|is|fine|good|great|please|mesmo|ent[ãa]o|por favor|ok|okay|t[áa]|[óo]timo|bom|melhor|obrigad[oa]|gracias|thanks|"
+    r"est[áa]|bien|mejor|perfeito|perfecto|perfect))* ?$")
+#: A booking by its name, at the opening of the message.
+_A_BOOKING_RE = re.compile(
+    rf" ?(?:(?:{_OPENERS}) )*(?:(?:uma?|una?|an?|mais uma?) )?"
+    r"(?:aula|consulta|corte|hor[áa]rio|sess[ãa]o|visita|mesa|reserva|avalia[çc][ãa]o|treino|massagem|manicure|unhas?|barba|cabelo|exame|encaixe|vaga|"
+    r"passeio|quadra|clase|cita|sesi[óo]n|turno|masaje|class|appointment|haircut|session|visit|lesson|table|massage|checkup)\b")
+#: "marca amanhã de manhã, às 8": the half of the day in the clause before the hour's.
+_PART_OF_THE_ASK_RE = re.compile(rf"(?<!\w)(?!{_PART_OF}|de la ){_PART}(?= ?$)")
+#: One of the hours that were offered, by its place among them.
+_OPTION_RE = re.compile(
+    r"\b(?:(?P<first>primeir[oa]|primera?|first|1[ªº°a])|(?P<second>segund[oa]|second|2[ªº°a])|(?P<third>terceir[oa]|tercera?|third|3[ªº°a])|(?P<last>[úu]ltim[oa]|last))"
+    r" (?:op[çc][ãa]o|opci[óo]n|option|hor[áa]rio|one|vaga|slot|alternativa)\b|\b(?:op[çc][ãa]o|opci[óo]n|option|alternativa) (?P<number>[1-9])\b")
+_ONLY_AN_OPTION_RE = re.compile(
+    r" ?(?:(?:pode ser|prefiro|quero|fico com|prefiero|quiero|i['’]ll take|sim|ok|sí|yes) )*(?:o|a|el|la|the) "
+    r"(?:(?P<first>primeir[oa]|primera?|first)|(?P<second>segund[oa]|second)|(?P<third>terceir[oa]|tercer[oa]?|third)|(?P<last>[úu]ltim[oa]|last))[ .!]*$")
+#: A message that is one number and nothing else: "16", "pode ser 4", "não, quatro".
+_ONLY_A_NUMBER_RE = re.compile(
+    rf"[ ,.!?]*(?:(?:{_OPENERS}|n[ãa]o|no|quero|prefiro|prefiero|quiero|melhor|mejor|marca|agenda|i['’]d say)[ ,.!:]+)*"
+    rf"(?P<number>\d{{1,2}}|{_IN_WORDS})(?: (?:mesmo|ent[ãa]o|por favor|please|obrigad[oa]|gracias|thanks|horas?))*[ .!?]*$")
 
 
 #: A number that counts people or names a place, and the second one of "4 ou 5". Never one that a unit,
@@ -832,7 +959,7 @@ def _in_one_writing(text: str) -> str:
     """The message in lower case, with one space for a run of blanks, and with its hours in one
     writing: the dots and commas that belong to one would end its clause in the middle of it, "quinze
     pras 4" names an hour that is not the one asked for, and "mesa para 4 às 21h" is no range."""
-    text = _DOTTED_HALF_RE.sub(r"\1m", " ".join(text.split())).lower()
+    text = _TITLE_RE.sub(r"\1", _DOTTED_HALF_RE.sub(r"\1m", " ".join(text.split())).lower())
     text = _COUNT_OF_RE.sub(lambda m: (m["place"] or m["before"] or "") + _COUNT, text)
     text = _HALF_AN_HOUR_RE.sub(lambda m: f"às {_hour_said(m['hour'])}:0x", _NOON_RE.sub(_noon, text))
     text = _FROM_THE_HOUR_RE.sub(_from_the_hour, _DOTTED_MINUTES_RE.sub(_with_a_colon, text))
@@ -876,26 +1003,22 @@ class _Clauses:
     denied: "set[_Time]"
     #: The hours they give as a limit, each with its side of it: ``after``, ``from``, ``before`` or ``until``.
     limits: "list[tuple[str, _Time]]"
+    #: The half of the day said in a clause of its own: "marca às 4, de tarde".
+    parts: "set[str]"
 
 
 def _clauses_of(text: str) -> "Iterable[str]":
     """The clauses of a message. One that says why an hour will not do and then asks ("às 15h tenho médico
     marca outro horário") is two."""
     for clause in _CLAUSE_SPLIT_RE.split(_in_one_writing(text)):
-        then = None
-        if _BUSY_RE.search(clause) or _REFUSAL_RE.search(clause):
-            then = next((m for m in _THEN_ASKS_RE.finditer(clause) if re.search(r"\d", clause[:m.start()])), None)
-        yield from (clause,) if then is None else (clause[:then.start()], clause[then.start():])
-
-
-def _is_busy(clause: str) -> bool:
-    """Does the clause say what the person is doing then, and not what they ask for? "marca às 15h que
-    depois tenho médico" asks for 15:00."""
-    busy = _BUSY_RE.search(clause)
-    if busy is None:
-        return False
-    asks, hour = _SCHEDULE_VERB_RE.search(clause), re.search(r"\d", clause)
-    return not (asks and hour and asks.start() < hour.start() < busy.start())
+        busy, digit = _BUSY_RE.search(clause), re.search(r"\d", clause)
+        cut = None
+        if digit and (busy or _REFUSAL_RE.search(clause) or _ELSEWHERE_RE.search(clause)):
+            cut = _THEN_ASKS_RE.search(clause, digit.end())
+        if busy and digit and digit.start() < busy.start() and not cut and (
+                _SCHEDULE_VERB_RE.search(clause, 0, digit.start()) or _REQUEST_RE.search(clause, 0, digit.start())):
+            cut = busy      # "marca às 16h que vou buscar minha filha às 15h"
+        yield from (clause,) if cut is None else (clause[:cut.start()], clause[cut.start():])
 
 
 def _limit_of(m: "re.Match[str]", clause: str, named: bool) -> "Optional[list[_Time]]":
@@ -922,7 +1045,7 @@ def _roles(clause: str) -> "tuple[str, list[tuple[str, _Time]], bool]":
         hour = _HOUR_RE.match(clause, m.end())
         if hour is None or m.start() < last:
             continue
-        role = m.lastgroup if m["event"] is None else next(k for k in _ROLES if m[k])
+        role = next(k for k in _ROLES if m[k])
         named = any(word not in _NO_EVENT for word in m["event"].split())
         found = _limit_of(hour, clause, named)
         if found == []:
@@ -946,17 +1069,23 @@ def _roles(clause: str) -> "tuple[str, list[tuple[str, _Time]], bool]":
 def _read_clauses(text: str) -> _Clauses:
     """Every clause by what its hours are for. The ones that REQUEST a value are a booking ask, not refused,
     and a point; "às 15, aliás 16" asks for 16:00."""
-    out = _Clauses([], set(), [])
+    out = _Clauses([], set(), [], set())
     found = out.asks
     refused_before = taken_back = hour_before = False
     for clause in _clauses_of(text):
-        busy = _is_busy(clause)
+        busy = _BUSY_RE.search(clause) is not None
         refused = busy or _REFUSAL_RE.search(clause) is not None
         if _ONLY_TAKES_BACK_RE.match(clause):
             taken_back, refused_before = True, refused_before or refused
             continue
+        clause, moved = (clause, False) if refused else _moved_to(clause)
+        clause = _AWAY_FROM_RE.sub(lambda m: m[0] if m["at"] else f" {_COUNT}", clause)
         a_range = _RANGE_RE.search(clause) or _FROM_TO_RE.search(clause)
         whole = clause
+        if not refused and not re.search(r"\d", clause) and not _ELSEWHERE_RE.search(clause):
+            part = re.fullmatch(rf" ?{_PART} ?", clause) or _PART_OF_THE_ASK_RE.search(clause)
+            if part:
+                out.parts.add(part[0].strip().split(" ")[-1])
         if not a_range:
             clause, roles, unread = _roles(clause)
             out.denied.update(*(meant_times(time) for role, time in roles if role == "but"))
@@ -970,8 +1099,10 @@ def _read_clauses(text: str) -> _Clauses:
         instead = None
         if not refused and (led or (taken_back and (hour_before or found))):
             instead = _said_instead(clause[led.end():] if led else clause, hour_before, bool(hour_before or found))
-        asks = bool(instead or _SCHEDULE_VERB_RE.search(clause) or _is_led(clause)
-                    or (refused_before and _is_the_hour_instead(clause)))
+        picked = None if refused else _picked(clause)
+        asks = bool(instead) or (not _ABOUT_RE.search(clause) and bool(
+            picked or moved or _is_scheduled(clause) or _is_led(clause) or _is_requested(clause)
+            or (refused_before and _is_the_hour_instead(clause))))
         corrects = bool(led or taken_back)
         times = _clause_times(clause, denied=refused)
         has_hour = times != []
@@ -991,15 +1122,102 @@ def _read_clauses(text: str) -> _Clauses:
             if instead and corrects:      # "às 15, aliás 16 ou 17": 15 is no longer asked for
                 found.append((_UNREADABLE, True))
             continue
-        found.append((instead or clause, corrects))
+        found.append((instead or picked or clause, corrects))
+    if not found and not out.denied and not out.limits:
+        out.asks += _a_booking_alone(text)
+    if _ASKS_THE_TIME_RE.search(_in_one_writing(text)):
+        out.asks.clear()
     return out
+
+
+def _first_hour(clause: str) -> "Optional[re.Match[str]]":
+    return next((m for m in _HOUR_RE.finditer(clause) if _time_of(m, clause) != []), None)
+
+
+def _is_scheduled(clause: str) -> bool:
+    """Does a scheduling verb ask for the hour of the clause? Not where the hour is of what happens between
+    the two: "marca quando acabar a aula às 15h", "marca a aula que começa às 15h"."""
+    verb = _SCHEDULE_VERB_RE.search(clause)
+    if verb is None:
+        return False
+    hour = _first_hour(clause)
+    if hour is None:
+        return True
+    between = clause[verb.end() if verb.end() <= hour.start() else 0:hour.start()][-200:]
+    return not (_ELSEWHERE_RE.search(between) or _ANOTHER_RE.search(between) or _OTHER_VERB_RE.search(between))
+
+
+def _is_requested(clause: str) -> bool:
+    """Is the hour of the clause what a wish, a question or an order is about: "quero uma aula às 16h", "tem
+    horário às 16h?", "can I come at 4pm", "me avisa às 16h"? "quero buscar o bolo às 16h" is not."""
+    hour = _first_hour(clause)
+    if hour is None:
+        return False
+    asks = None
+    for m in _REQUEST_RE.finditer(clause, max(0, hour.start() - 100)):
+        if m.start() >= hour.start():
+            break
+        asks = m
+    if asks is None or (asks["send"] and hour["of"]):      # "me lembra da reunião das 15h"
+        return False
+    between = clause[asks.end():hour.start()]
+    if hour["of"] and (_MOVES_RE.search(between) or asks[0].startswith("confirm")):      # "quero mudar a aula das 15h"
+        return False
+    return _OF_A_BOOKING_RE.fullmatch(between) is not None and not (
+        _ELSEWHERE_RE.search(clause[:asks.start()] + between) or _ANOTHER_RE.search(clause, 0, hour.start()))
+
+
+def _moved_to(clause: str) -> "tuple[str, bool]":
+    """A clause that moves a booking, without the hour it leaves, and whether it says where it goes: "muda das
+    15h para as 16h" asks for 16:00, and "remarca a das 15h" for no hour."""
+    verb = _MOVES_RE.search(clause)
+    if verb is None:
+        return clause, False
+    hours = list(_HOUR_RE.finditer(clause, verb.end()))
+    to = [m for m in hours if (m["at"] or "").startswith("p") or _TOWARDS_RE.search(clause[max(0, m.start() - 10):m.start()])]
+    if not to:
+        to = [m for m in hours if (verb["again"] or verb["cambia"]) and m["at"] and not m["of"]]
+    if not to or _COUNTED_RE.match(clause, to[-1].end()) and to[-1]["at"] == "as":
+        return clause, False
+    kept, last = [], 0
+    for m in hours:
+        if m not in to:
+            kept.append(clause[last:m.start()])
+            last = m.end()
+    return "".join((*kept, clause[last:])), True
+
+
+def _picked(clause: str) -> Optional[str]:
+    """The hour of a clause that picks one of those offered, as an hour asked for: "a das 16", "fico com o das
+    16h", "the 4pm one"."""
+    pick = _PICKS_RE.match(clause)
+    hour = _HOUR_RE.match(clause, pick.end()) if pick else None
+    if pick is None or hour is None or not _PICKED_RE.match(clause, hour.end()):
+        return None
+    return f"às {clause[pick.end():hour.end()]}"
+
+
+def _a_booking_alone(text: str) -> "list[tuple[str, bool]]":
+    """The clause of a message that asks for nothing else and names a booking and its hour: "corte de cabelo
+    sexta às 16h"."""
+    alone = [clause for clause in _clauses_of(text) if _first_hour(clause)]
+    hour = _first_hour(alone[0]) if len(alone) == 1 and _A_BOOKING_RE.match(alone[0]) else None
+    if hour is None or not hour["at"] or not _OF_A_BOOKING_RE.fullmatch(alone[0], 0, hour.start()) or any(rx.search(alone[0]) for rx in (
+            _NOT_A_POINT_RE, _RANGE_RE, _FROM_TO_RE, _DAYS_RE, _COUNT_RE, _ELSEWHERE_RE, _ROLE_RE)):
+        return []
+    return [(alone[0], False)]
 
 
 def _is_led(clause: str) -> bool:
     """Does the clause open with the hour somebody asks for, and not with the one of something else ("às 15h
     começa a aula", "at 3 I leave work")?"""
     led = _LED_RE.match(clause)
-    return led is not None and not _ELSEWHERE_RE.search(clause, led.end())
+    if led is None:
+        return False
+    hour = _first_hour(clause)
+    if hour is None:      # it opens with a day
+        return not _ELSEWHERE_RE.search(clause, led.end())
+    return not _ELSEWHERE_RE.search(clause, hour.end()) and _AFTER_THE_HOUR_RE.match(clause, hour.end()) is not None
 
 
 def _ask_clauses(text: str) -> "list[tuple[str, bool]]":
@@ -1063,7 +1281,7 @@ def _time_of(m: "re.Match[str]", clause: str, denied: bool = False) -> "Optional
     unit = (m["unit"] or "").strip()
     part = m["part"] or ""
     beside = m["half"] or part.split(" ")[-1]
-    if not (m["at"] or m["minute"] or m["half"] or unit in ("h", "o'clock")
+    if not (m["at"] or m["minute"] or m["half"] or unit in ("h", "o'clock") or (unit == "horas" and int(m["hour"]) > 12)
             or part.startswith(_OF_THE_PART)):
         return []
     if m["minute"] is None and (unit.startswith("m") or (m["of"] and m["half"])):
@@ -1184,6 +1402,11 @@ class _Reading:
     #: The hours it gives as not wanted, and as a limit (:class:`_Clauses`).
     denied: "frozenset[_Time]" = frozenset()
     limits: "tuple[tuple[str, _Time], ...]" = ()
+    #: The one number of a message that is nothing else. It is the hour, or the day somebody was asked for.
+    number: Optional[_Time] = None
+    #: The hours the assistant offered, when the message picks one of them by its place, or none.
+    offered: "tuple[_Time, ...]" = ()
+    an_option: bool = False
 
     def is_out_of_limit(self, time: _Time) -> bool:
         return not all(any(_WITHIN[side](time, limit) for limit in meant_times(said)) for side, said in self.limits)
@@ -1191,8 +1414,16 @@ class _Reading:
     def against(self, time: _Time, called: str) -> Optional[ClockUnreadable]:
         """Why a call at this hour does not run when the message asks for no single hour that can be
         read, or ``None`` when it says nothing about when."""
+        if self.offered and (self.an_option or not self.says_when):
+            if not any(time in meant_times(said) for said in self.offered):
+                return HourNotWritten("hour_not_offered")
+            return HourNotRead(called, "several_offered") if len(self.offered) > 1 else None
+        if self.an_option:
+            return HourNotRead(called, "an_option")
         if not self.says_when:
             return None
+        if self.number is not None:
+            return None if time in meant_times(self.number) else HourNotWritten()
         if time in self.denied:
             return HourNotWritten("hour_denied")
         if self.is_out_of_limit(time):
@@ -1215,19 +1446,68 @@ def _numbers_that_can_be_hours(said: str) -> int:
     return found
 
 
-def _read(text: str) -> _Reading:
-    """What the message says about the hour. An hour nobody could read is never nothing."""
+def _times_offered(text: Optional[str]) -> "tuple[_Time, ...]":
+    """The hours an assistant's message offers, in its order. None for the ones it says are taken or that are
+    the ends of a range, and none at all when one of them cannot be read for certain."""
+    offered: "list[_Time]" = []
+    for clause in _clauses_of(text) if isinstance(text, str) else ():
+        if _REFUSAL_RE.search(clause) or _BUSY_RE.search(clause) or _RANGE_RE.search(clause) or _FROM_TO_RE.search(clause):
+            continue
+        beside = 0
+        for hour in _HOUR_RE.finditer(clause):
+            found = _time_of(hour, clause)
+            if found == [] and beside and _OR_ALONE_RE.fullmatch(clause, beside, hour.start()) and int(hour["hour"]) < 24:
+                found = [(int(hour["hour"]), 0)]      # "às 15 ou 16"
+            if found is None:
+                return ()
+            offered += found
+            beside = hour.end() if found else 0
+    return tuple(dict.fromkeys(offered))
+
+
+def _the_option(said: str, offered: "tuple[_Time, ...]") -> "tuple[bool, Optional[_Time]]":
+    """Does the message pick an hour by its place among the offered ones, and which is it?"""
+    m = _OPTION_RE.search(said) or _ONLY_AN_OPTION_RE.match(said)
+    if m is None:
+        return False, None
+    place = int(m["number"]) - 1 if "number" in m.re.groupindex and m["number"] else (
+        next(n for n, k in ((0, "first"), (1, "second"), (2, "third"), (-1, "last")) if m[k]))
+    return True, offered[place] if place < len(offered) and offered else None
+
+
+def _in_the_half(asked: _Time, parts: "set[str]") -> "tuple[Optional[_Time], bool]":
+    """An hour with both halves, in the one that a clause beside it says."""
+    if len(meant_times(asked)) == 1 or len({id(_HOUR_BESIDE[part]) for part in parts}) != 1:
+        return asked, False
+    hour = _HOUR_BESIDE[next(iter(parts))].get(asked[0])
+    return (None, True) if hour is None else (_Said((hour, asked[1])), False)
+
+
+def _read(text: str, offered: Optional[str] = None) -> _Reading:
+    """What the message says about the hour. An hour nobody could read is never nothing. ``offered`` is the
+    assistant's message that this one answers."""
     clauses = _read_clauses(text)
     asked, unread = _the_time_asked_for(clauses.asks)
+    if asked is not None and clauses.parts:
+        asked, unread = _in_the_half(asked, clauses.parts)
     reading = _Reading(text, denied=frozenset(clauses.denied), limits=tuple(clauses.limits))
     if asked is not None:      # "às 4, só posso depois das 14h" is 16:00; "às 15h", denied elsewhere, is nobody's
         fits = [time for time in meant_times(asked) if time not in reading.denied and not reading.is_out_of_limit(time)]
         asked = _Said(fits[0]) if len(fits) == 1 and len(meant_times(asked)) == 2 else asked if fits else None
-    said = _ONE_OF_THEM_RE.sub(_COUNT, _GREETING_RE.sub(" ", _in_one_writing(text)))
+    said = _in_one_writing(text)
+    number, choices = None, _times_offered(offered)
+    an_option, picked = _the_option(said, choices)
+    if an_option and asked is None and not unread:
+        asked = picked
+    elif asked is None and not unread:
+        alone = _ONLY_A_NUMBER_RE.match(said)
+        number = (_hour_said(alone["number"]), 0) if alone and _hour_said(alone["number"]) < 24 else None
+    said = _ONE_OF_THEM_RE.sub(_COUNT, _GREETING_RE.sub(" ", said))
     hours, days = _numbers_that_can_be_hours(said), len(_SAYS_A_DAY_RE.findall(said))
-    says_when = bool(asked is not None or unread or hours or days or _SAYS_WHEN_RE.search(said)
+    says_when = bool(asked is not None or unread or an_option or number or hours or days or _SAYS_WHEN_RE.search(said)
                      or _AN_HOUR_FOR_CERTAIN_RE.search(said))
-    return replace(reading, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when)
+    return replace(reading, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
+                   offered=choices, an_option=an_option)
 
 
 def _the_time_asked_for(asks: "list[tuple[str, bool]]") -> "tuple[Optional[_Time], bool]":
@@ -1443,7 +1723,7 @@ class _Passed:
 
 
 def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "Mapping[str, ClockArguments]",
-              readers: ClockReaders, loose: bool) -> "tuple[Optional[Divergence], list[_Passed]]":
+              readers: ClockReaders, loose: bool, offered: Optional[str]) -> "tuple[Optional[Divergence], list[_Passed]]":
     """What differs, and every declared part that nobody compared. Raises what :func:`divergence` does."""
     spec = declared.get(str(tool or ""))
     if spec is None or not (spec.hour or spec.date):
@@ -1452,7 +1732,7 @@ def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "M
         if not loose:
             raise ClockUnreadable
         return None, [_Passed("call", "message_absent")]
-    reading = _read(text)
+    reading = _read(text, offered)
     wanted_date = asked_date(text, today, readers=readers) if spec.date else None
     if not isinstance(arguments, Mapping):
         if (reading.says_when if spec.hour else wanted_date is not None) and not loose:
@@ -1471,7 +1751,7 @@ def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "M
         called = f"{time[0]:02d}:{time[1]:02d}" if time is not None else ""
         if time is None and not _carried(arguments.get(spec.hour), loose=False):
             passes("hour", NO_VALUE)
-        elif not reading.says_when:
+        elif not reading.says_when and not reading.offered:
             passes("hour", NOTHING_SAID)
         elif time is None:
             not_compared = ClockUnreadable()
@@ -1501,7 +1781,7 @@ def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "M
 
 def divergence(tool: str, arguments: Any, text: str, *, today: date,
                declared: "Mapping[str, ClockArguments]", readers: ClockReaders,
-               pass_unchecked: bool = False) -> Optional[Divergence]:
+               pass_unchecked: bool = False, offered: Optional[str] = None) -> Optional[Divergence]:
     """The parts of ``tool(arguments)`` that differ from what ``text`` asks for, or ``None``.
 
     ``None`` means that the parts agree or that there was nothing to compare, and each declared part
@@ -1516,11 +1796,12 @@ def divergence(tool: str, arguments: Any, text: str, *, today: date,
     hour asked for can be read, it raises :class:`HourNotWritten` for a call whose hour the person never
     wrote and :class:`HourNotRead` for one to ask about. A value of the call that nobody can read raises
     :class:`ClockUnreadable`, and so does a message that is not there. Another part that already differs is
-    said instead of any of them. ``pass_unchecked=True`` (the literal) takes all of these as agreeing, and
+    said instead of any of them. ``offered`` is the assistant's message that ``text`` answers, for one that
+    takes up an hour without writing it. ``pass_unchecked=True`` (the literal) takes all of these as agreeing, and
     logs each.
     """
     found, passed = _compared(tool, arguments, text, today=today, declared=declared, readers=readers,
-                              loose=pass_unchecked is True)
+                              loose=pass_unchecked is True, offered=offered)
     for part in passed:
         _log_passed(tool, part)
     return found
@@ -1576,7 +1857,7 @@ def named_divergence(div: Optional[Divergence], summary: str, *,
 
 def held_proposal(tool: str, arguments: Any, summary: str, text: str, *, today: date,
                   declared: "Mapping[str, ClockArguments]", readers: ClockReaders,
-                  wording: DivergenceWording) -> str:
+                  wording: DivergenceWording, offered: Optional[str] = None) -> str:
     """The proposal of one HELD call as the person will read it: ``summary``, with the difference
     named before it when there is one, or ``wording.unchecked`` when nobody could tell. Never
     raises: the question has to reach the person."""
@@ -1584,7 +1865,7 @@ def held_proposal(tool: str, arguments: Any, summary: str, text: str, *, today: 
     try:
         # Nothing runs here, so what the message left open is not a call that ran with no comparison.
         div, passed = _compared(tool, arguments, text, today=today, declared=declared, readers=readers,
-                                loose=not wording.unchecked)
+                                loose=not wording.unchecked, offered=offered)
         for part in passed:
             if part.reason in _OPTED_OUT:
                 _log_passed(name, part)
@@ -1636,6 +1917,9 @@ class AskedClockDispatcher:
     its reason. Neither runs. ``pass_unchecked=True`` runs all three instead, and only the literal ``True``
     arms it. Every declared call that runs with no comparison writes a line in the log (the module says
     which those are).
+
+    ``offered`` is the assistant's message that ``user_input`` answers. Leave it out when there is none, or
+    when it is not known: "a segunda opção" is then asked about.
     """
 
     def __init__(
@@ -1653,6 +1937,7 @@ class AskedClockDispatcher:
         not_written_refusal: str = HOUR_NOT_WRITTEN,
         ask_refusal: str = HOUR_TO_ASK,
         pass_unchecked: bool = False,
+        offered: Optional[str] = None,
     ) -> None:
         self._inner = inner
         self._user_input = user_input
@@ -1665,6 +1950,7 @@ class AskedClockDispatcher:
         self._not_written_refusal = not_written_refusal
         self._ask_refusal = ask_refusal
         self._pass_unchecked = pass_unchecked is True
+        self._offered = offered
         # Only the mappings `held_calls` returns: a row of any other shape exempts nothing here.
         self._confirmed = confirmed_rows(
             [row for row in confirmed_calls or () if isinstance(row, Mapping)],
@@ -1699,7 +1985,7 @@ class AskedClockDispatcher:
         try:
             div = divergence(name, arguments, self._user_input, today=self._today,
                              declared=self._declared, readers=self._readers,
-                             pass_unchecked=self._pass_unchecked)
+                             pass_unchecked=self._pass_unchecked, offered=self._offered)
         except HourNotRead:
             raise
         except HourNotWritten as not_written:

@@ -41,6 +41,8 @@ class Said(NamedTuple):
     refused: frozenset = frozenset()
     #: Is every hour that is neither of the two asked about? ``False`` leaves open which of the two it gets.
     rest_is_asked: bool = False
+    #: The assistant's message that this one answers.
+    offered: "str | None" = None
 
 
 def both(hour: int, minute: int = 0) -> frozenset:
@@ -248,6 +250,94 @@ def an_hour_beside_another_role(lang: str) -> Iterator[Said]:
             yield Said(f"{ask}, {how.format(hour)}", one(17))
 
 
+#: The ways a booking is asked for that name no scheduling verb of the first ones, or one of another language.
+ORDINARY = {
+    "pt": ["quero {}", "queria um horário {}", "gostaria de marcar uma aula {}", "tem horário {}?", "tem vaga {}?", "consegue {}?", "dá {}?",
+           "pode ser {}?", "posso ir {}?", "preciso de um horário {}", "me encaixa {}", "coloca {} pra mim", "prefiro {}", "vou {}", "bota {}",
+           "quero cortar o cabelo {}", "corte de cabelo {}", "aula de violão {}", "remarca {}", "me lembra {}", "manda a mensagem {}",
+           "quero agendar uma consulta {}", "consigo chegar {}", "seria possível {}?", "então fica {}", "reserva pra mim {}", "confirma {}"],
+    "es": ["quiero {}", "quisiera un turno {}", "me gustaría reservar {}", "¿hay lugar {}?", "¿puede ser {}?", "¿tienes hora {}?",
+           "necesito una cita {}", "resérvame {}", "ponme {}", "prefiero {}", "una cita {}", "recuérdame {}"],
+    "en": ["I want {}", "I'd like an appointment {}", "can I come {}?", "do you have a slot {}?", "book it {}", "schedule me {}", "could we do {}?",
+           "how about {}?", "let's do {}", "put me down {}", "I need a haircut {}", "remind me {}", "make it {}", "a haircut {}", "is there anything {}?"],
+}
+#: …and a number beside the hour that is something else.
+BESIDE = {
+    "pt": ["{}", "{} na sala 3", "{} para 2 pessoas", "{} dia 20/11", "{}, minha filha tem 7 anos", "{}. O código é 4455", "{}, R$ 50 de sinal",
+           "oi! {}", "{}, por favor", "bom dia, {} amanhã", "{} com a Ombrosa", "{}, meu telefone é (11) 90000-1234", "{} na sexta", "{}, somos 3 pessoas"],
+    "es": ["{}", "{} para 2 personas", "{} el 20/11", "hola! {}", "{}, por favor", "{} el viernes", "{}, somos 3 personas"],
+    "en": ["{}", "{} for 2 people", "{} in room 3", "hi! {}", "{}, please", "{} on friday", "{}, my son is 7 years old"],
+}
+
+
+def an_ordinary_ask(lang: str) -> Iterator[Said]:
+    """ "tem vaga às 16h? minha filha tem 7 anos"."""
+    for ask, beside, (hour, means) in itertools.product(ORDINARY[lang], BESIDE[lang], HOURS[lang]):
+        said = beside.format(ask.rstrip("?").format(hour))
+        yield Said(said + ("?" if ask.endswith("?") else ""), means)
+
+
+def an_hour_that_moves(lang: str) -> Iterator[Said]:
+    """ "muda das 15h para as 16h". The first one is the hour it leaves."""
+    forms = {"pt": ["remarca das {} para as {}", "muda a aula das {} pras {}", "passa das {} para as {}", "troca o horário das {} para as {}",
+                    "remarca minha aula das {} pra {}", "quero mudar das {} para as {}"],
+             "es": ["cambia la clase de las {} para las {}", "cambia la clase de las {} a las {}", "pasa la cita de las {} para las {}", "reprograma la de las {} para las {}"],
+             "en": ["move it from {} to {}", "change my {} class to {}", "reschedule from {} to {}", "can you move my {} appointment to {}"]}[lang]
+    hours = {"pt": ["15h", "16h", "14:30", "17h"], "es": ["15h", "16h", "14:30", "17h"], "en": ["3pm", "4pm", "2:30pm", "5pm"]}[lang]
+    clock = [(15, 0), (16, 0), (14, 30), (17, 0)]
+    for form, (old, new) in itertools.product(forms, itertools.permutations(range(4), 2)):
+        for around in ("{}", "{} por favor", "{} amanhã") if lang == "pt" else ("{}",):
+            yield Said(around.format(form.format(hours[old], hours[new])), one(*clock[new]))
+
+
+def an_answer(lang: str) -> Iterator[Said]:
+    """ "16h", "às 4", "a das 16h", "16", "a segunda opção": what a person writes when they are asked which hour."""
+    for hour, means in {"pt": [("16h", one(16)), ("às 4", both(4)), ("16", one(16)), ("4", both(4)), ("quatro", both(4)), ("às quatro", both(4)),
+                                ("4 da tarde", one(16)), ("quatro da tarde", one(16)), ("16:00", one(16)), ("4 e meia", both(4, 30)),
+                                ("a das 16h", one(16)), ("a das 16", one(16)), ("o horário das 16h", one(16)), ("o das 4", both(4))],
+                        "es": [("16h", one(16)), ("a las 4", both(4)), ("16", one(16)), ("cuatro", both(4)), ("4 de la tarde", one(16)),
+                               ("la de las 16h", one(16)), ("el de las 4", both(4))],
+                        "en": [("4pm", one(16)), ("at 4", both(4)), ("4", both(4)), ("four", both(4)), ("16:00", one(16)), ("the 4pm one", one(16)),
+                               ("four in the afternoon", one(16)), ("4 o'clock", both(4))]}[lang]:
+        for around in {"pt": ["{}", "{} mesmo", "pode ser {}", "{} por favor", "prefiro {}", "não, {}", "{}.", "ok, {}", "acho que {}"],
+                       "es": ["{}", "{} por favor", "prefiero {}", "no, {}", "vale, {}"], "en": ["{}", "{} please", "ok, {}", "no, {}", "{}!"]}[lang]:
+            yield Said(around.format(hour), means)
+
+
+OFFERS = {
+    "pt": ["Tenho às 14h, às 15h30 e às 17h. Qual prefere?", "Pode ser 14h, 15h30 ou 17h?", "Às 14h ou às 15h30, ou às 17h?"],
+    "es": ["Hay a las 14h, a las 15:30 y a las 17h.", "¿Prefiere las 14h, las 15:30 o las 17h?"],
+    "en": ["We have 2pm, 3:30pm and 5pm.", "Is 2pm, 3:30pm or 5pm better?"],
+}
+
+
+def an_answer_to_an_offer(lang: str) -> Iterator[Said]:
+    """ "a segunda opção", "pode ser": answered with no hour, to a message that has them."""
+    places = {"pt": ["a primeira opção", "a segunda opção", "a terceira", "opção {}", "pode ser a {}ª opção", "o último horário"],
+              "es": ["la primera opción", "la segunda", "la tercera opción", "opción {}"], "en": ["the first one", "the second option", "the third", "option {}", "the last one"]}[lang]
+    clock = [(14, 0), (15, 30), (17, 0)]
+    for offer, place in itertools.product(OFFERS[lang], places):
+        for n in range(3) if "{}" in place else [next(n for n, w in ((0, "prim"), (0, "fir"), (1, "seg"), (1, "sec"), (2, "ter"), (2, "thi"), (2, "últ"), (2, "las")) if w in place)]:
+            yield Said(place.format(n + 1), one(*clock[n]), offered=offer)
+            yield Said(place.format(n + 1), rest_is_asked=True)      # nobody said which hours those were
+    yes = {"pt": ["pode ser", "sim", "fechado, obrigado"], "es": ["sí", "vale, gracias"], "en": ["yes please", "sounds good"]}[lang]
+    single = {"pt": ["Tenho às 16h, pode ser?", "Consigo te encaixar às 16:00."], "es": ["¿Le va bien a las 16h?"], "en": ["Does 4pm work?"]}[lang]
+    for word, offer in itertools.product(yes, single):
+        yield Said(word, one(16), refused=frozenset(DAY) - one(16), offered=offer)
+    for word, offer in itertools.product(yes, OFFERS[lang]):
+        yield Said(word, refused=frozenset(DAY) - set(clock), rest_is_asked=True, offered=offer)
+
+
+def the_half_of_the_day_beside_it(lang: str) -> Iterator[Said]:
+    """ "marca às 4, de tarde"."""
+    parts = {"pt": [("de tarde", 12), ("à tarde", 12), ("de manhã", 0), ("amanhã de tarde", 12)], "es": [("por la tarde", 12), ("mañana por la mañana", 0)],
+             "en": [("in the afternoon", 12), ("tomorrow morning", 0)]}[lang]
+    ask = {"pt": "marca às {}", "es": "agenda a las {}", "en": "reserve at {}"}[lang]
+    for (part, added), hour in itertools.product(parts, (3, 4, 5, 8)):
+        yield Said(f"{ask.format(hour)}, {part}", one(hour + added))
+        yield Said(f"{part}, {ask.format(hour)}", one(hour + added))
+
+
 #: Each class, with the languages it is written in.
 CLASSES = {
     hours_in_words: ("pt", "es", "en"),
@@ -259,6 +349,11 @@ CLASSES = {
     an_hour_that_is_denied: ("pt", "es", "en"),
     an_hour_that_is_a_limit: ("pt", "es", "en"),
     an_hour_beside_another_role: ("pt", "es", "en"),
+    an_ordinary_ask: ("pt", "es", "en"),
+    an_hour_that_moves: ("pt", "es", "en"),
+    an_answer: ("pt", "es", "en"),
+    an_answer_to_an_offer: ("pt", "es", "en"),
+    the_half_of_the_day_beside_it: ("pt", "es", "en"),
 }
 EVERY = [(family, lang) for family, langs in CLASSES.items() for lang in langs]
 
@@ -305,7 +400,7 @@ def test_a_call_runs_with_the_hour_that_is_wanted_and_with_no_other(family, lang
     wrong = []
     for said in sentences:
         for at in {*said.wanted, *said.refused, *seeded.sample(DAY, 8)}:
-            got = _outcome(said.text, at)
+            got = _outcome(said.text, at, **({"offered": said.offered} if said.offered else {}))
             if _wrong(said, at, got):
                 wrong.append((said.text, "{:02d}:{:02d}".format(*at), got))
     assert wrong == []
