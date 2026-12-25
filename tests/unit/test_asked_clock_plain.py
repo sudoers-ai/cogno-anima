@@ -314,6 +314,16 @@ def test_a_yes_after_an_hour_that_is_taken_is_to_no_hour():
     assert [said for said in offers if outcome(Case("quero", "15:00", RUN, said)) != "runs"] == []
 
 
+def test_the_hour_somebody_leaves_at_is_asked_about():
+    """ "às 15h, vou embora, marca pra mim": "vou" opens an ask, and here it says what happens at that hour."""
+    does = ["vou embora", "vou viajar", "preciso sair", "quero ir embora", "vou pra casa", "posso sair", "vou buscar minha filha"]
+    texts = [form.format(what, ask) for what in does for ask in ("marca pra mim", "agenda um corte") for form in ("às 15h, {}, {}", "às 15h. {}. {}", "{1}, às 15h, {0}")]
+    texts += ["at 3pm, I need to leave, book it for me", "at 3pm, can I leave, book it", "at 3pm, I need to go, book it for me", "a las 15h, necesito salir, agenda para mí"]
+    assert [text for text in texts if outcome(Case(text, "15:00", ASK)) != "asked"] == []
+    plain = ["às 15h, marca pra mim", "às 15h, quero marcar um corte", "às 15h, pode marcar?", "às 15h, vou querer, marca pra mim"]
+    assert [text for text in plain if outcome(Case(text, "15:00", RUN)) != "runs"] == []
+
+
 if __name__ == "__main__":
     total: "Counter[str]" = Counter()
     for one in CLASSES:

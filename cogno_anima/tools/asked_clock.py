@@ -1338,7 +1338,7 @@ def _is_plain(text: str) -> bool:
     asked = any(map(_first_ask, others))
     fillers = [clause for clause in others if _is_made_of(clause, _KIND_WORD_RE)]
     known = len(fillers) == len(others) if not asked else not any(_ORDERED_RE.search(clause) for clause in others) and all(
-        clause in fillers or _first_ask(clause) for clause in others)
+        clause in fillers or _asks_for_a_booking(clause) for clause in others)
     return all(_is_plainly_asked(clause, asked, known) for clause in timed)
 
 
@@ -1430,6 +1430,25 @@ def _is_one_booking(said: str, things: int = 1) -> bool:
         while (joined := _JOINED_RE.match(said, at)) and not _A_WHOLE_BOOKING_WORD_RE.match(said, joined.end()):
             at = _A_WORD_RE.match(said, joined.end()).end()  # type: ignore[union-attr]  # it looked ahead to a letter
     return found <= things
+
+
+#: "vou", "preciso", "can I": the first word of an ask, and of what a person is about to do.
+_ABOUT_TO_RE = re.compile(r"(?:vou|vamos|bora|posso|pode|podemos|poderia|podia|consigo|conseguimos|fico|fica|puedo|puedes?|can i|can we|could (?:i|we)|may i|let['’]?s|i['’]ll \w+)$")
+_TO_DO_RE = re.compile(r" (?:(?:de|to|me|que) )?(?:\w*[aeiô]r(?:me|se)?\b|go\b|leave\b|run\b|pick\b)")
+_GOES_AWAY_RE = re.compile(r"\bembora\b|\b(?:to|gotta) (?:go|run) ?$")
+_TO_BOOK_IT_RE = re.compile(r" (?:(?:de|to|me|como) )*(?:(?:re)?(?:marcar|agendar|programar)|reservar|encaixar|fazer|hacer|book|schedule|reserve|get|have)\b")
+
+
+def _asks_for_a_booking(clause: str) -> bool:
+    """Does a clause with no hour ask for a booking, and say nothing else? "vou embora" and "preciso sair" open like an
+    ask, and give the hour beside them another owner: "às 15h, vou embora, marca pra mim"."""
+    clause = _HOUR_RE.sub(_COUNT, clause)      # a length: "marca uma aula de 1h"
+    ask = _first_ask(clause)
+    if ask is None or _GOES_AWAY_RE.search(clause):
+        return False
+    rest = clause[ask.end():]
+    does = not _TO_BOOK_IT_RE.match(rest) and (_ABOUT_TO_RE.match(ask[0]) or _TO_DO_RE.match(rest))
+    return _is_one_booking(clause[:ask.start()], 0) and _is_one_booking(rest, 0 if does else 1)
 
 
 def _is_plainly_asked(clause: str, asked: bool, known: bool) -> bool:
