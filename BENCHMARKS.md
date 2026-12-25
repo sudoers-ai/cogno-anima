@@ -205,7 +205,9 @@ The cases and their pins are the same, and the other seven dimensions send the s
 byte for byte. In `conversations`, over scripted replies: with a judge that approves everything
 the prompts that move are 91 of the voice, plus 6 of the executor and 3 of the judge in the
 three turns that carry memories; with a judge that rejects everything, 91 turns that ended with
-no reply now have one, and 4 grounding checks turn green because of it. How much a real model's
+no reply now have one, and 4 grounding checks turn green because of it. The report counts them:
+its `unapproved` line says how many turns ended without the judge's approval, and how many of
+those have every check green. Read it beside the score. How much a real model's
 score moves has not been measured, and it can go either way. No recorded result was rewritten.
 
 **What the tools refuse.** A table cell is written by `cognobench/cite.py`, which raises

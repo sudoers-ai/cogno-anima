@@ -636,6 +636,11 @@ async def run_conversations(
     """Drive whole sessions through the ReferencePipeline, threading id_state +
     history + injected memories (modelling the sessions/turns/memories tables)."""
     dim = DimensionResult(name="conversations")
+    # Side metric: the turns the judge never approved, and those among them no check flags. An
+    # exhausted turn is voiced, so its reply can satisfy every check it has, and only the turns
+    # with `expect_no_handoff` say otherwise.
+    turns = unflagged = 0
+    unapproved: dict[str, int] = {}
     pipe = ReferencePipeline(prompts_dir=PROMPTS_DIR, embedder=embedder, slangs=SLANGS)
     tool_calls: dict[str, int] = {}     # side metrics (0.4b), as in run_ego
     tool_failures: dict[str, int] = {}
@@ -684,6 +689,11 @@ async def run_conversations(
                         if call.ok is False:
                             tool_failures[call.tool] = tool_failures.get(call.tool, 0) + 1
 
+                scored_before = len(dim.checks)
+                # Two ways to end without an answer the judge approved: escalated, or voiced
+                # as a reply that explains why there is none (nothing had been written).
+                gave_up = ctx.needs_handoff or ctx.stop_reason == "judge_exhausted"
+
                 # ── hard invariants (always) ──
                 dim.checks.append(CheckResult(tag, "route_valid", "in set", route,
                                               route in VALID_ROUTES))
@@ -716,14 +726,16 @@ async def run_conversations(
                                                   resp[:60], True if calibrate else ok))
                 if turn.expect_no_handoff:
                     # The spurious-handoff class at the e2e layer: a valid, answerable
-                    # turn must not end in escalation, nor in a reply that explains why
-                    # it has no answer (what an exhausted judge gives when nothing was
-                    # written). Reading only `needs_handoff` would turn every such
-                    # rejection green.
-                    gave_up = ctx.needs_handoff or ctx.stop_reason == "judge_exhausted"
+                    # turn must not end either way. Reading only `needs_handoff` would turn
+                    # every rejection of a turn that wrote nothing green.
                     dim.checks.append(CheckResult(tag, "no_handoff(soft)", "False",
                                                   str(gave_up),
                                                   True if calibrate else not gave_up))
+
+                turns += 1
+                if gave_up:
+                    unapproved[ctx.stop_reason] = unapproved.get(ctx.stop_reason, 0) + 1
+                    unflagged += all(c.correct for c in dim.checks[scored_before:])
 
                 # ── thread state forward ──
                 carry = {"id_state": ctx.metadata.get("id_state", {})}
@@ -736,6 +748,9 @@ async def run_conversations(
         except Exception as exc:  # noqa: BLE001
             if _note_error(dim, case.id, exc):
                 break
+    dim.meta["turns"] = turns
+    dim.meta["unapproved_turns"] = dict(sorted(unapproved.items()))
+    dim.meta["unapproved_unflagged"] = unflagged
     if tool_calls:
         dim.meta["tool_calls"] = dict(sorted(tool_calls.items()))
         dim.meta["tool_failures"] = dict(sorted(tool_failures.items()))

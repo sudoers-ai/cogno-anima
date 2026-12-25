@@ -103,6 +103,16 @@ def render(report: BenchReport, show_failures: bool = True) -> str:
             lines.append(f"  {'repairs':<15} [{dim.name}] "
                          f"{dim.meta.get('repaired_calls', 0)}/{calls} replies repaired: {pairs}")
     for dim in report.dimensions:
+        turns = dim.meta.get("turns")
+        if turns:
+            # A turn the judge refused to the end is voiced, and a reply that happens to satisfy
+            # the turn's checks scores like an approved one. The score cannot see it.
+            refused = dim.meta.get("unapproved_turns") or {}
+            why = " (" + "  ".join(f"{k}={v}" for k, v in refused.items()) + ")" if refused else ""
+            lines.append(f"  {'unapproved':<15} [{dim.name}] {sum(refused.values())}/{turns} turns "
+                         f"ended without the judge's approval{why}, "
+                         f"{dim.meta.get('unapproved_unflagged', 0)} of them with every check green")
+    for dim in report.dimensions:
         fails = dim.meta.get("tool_failures") or {}
         if fails:
             calls = dim.meta.get("tool_calls", {})

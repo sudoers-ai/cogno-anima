@@ -21,6 +21,8 @@ from cognobench.conversation_cases import CONVERSATION_CASES
 from cognobench.dimensions import run_conversations
 from cognobench.harness import build_stub
 from cognobench.reference import FIRST_WIRING, wiring_of
+from cognobench.report import render
+from cognobench.types import BenchReport
 
 KEYS = {name: value for name, value in vars(metakeys).items()
         if name.isupper() and isinstance(value, str)}
@@ -83,6 +85,44 @@ def test_a_turn_the_judge_never_approved_does_not_count_as_answered():
                       '{"approved": false, "critique": "the reply is not supported"}')
     answered = [c for c in dim.checks if c.field == "no_handoff(soft)"]
     assert len(answered) > 5 and not [c.case_id for c in answered if c.correct]
+
+
+def _answered_with_the_value(judge: str):
+    """A session whose voice says the value the turn is about, whatever the judge decided."""
+    case = next(c for c in CONVERSATION_CASES if c.id == "memory_grounded_reply")
+    stub, embedder = build_stub()
+    voice = Scripted(*[turn.expect_response_contains or "ok" for turn in case.turns])
+    return case, asyncio.run(run_conversations(
+        stub, stub, embedder, [case], language="pt-BR",
+        slots={"voice": voice, "judge": Scripted(*[judge] * 2 * len(case.turns))}))
+
+
+@pytest.mark.parametrize("judge,reasons,unflagged", [
+    ('{"approved": false, "critique": "not supported"}', {"judge_exhausted": 1}, 1),
+    ('{"approved": true, "critique": ""}', {}, 0),
+], ids=["refused", "approved"])
+def test_a_refused_turn_no_check_flags_is_counted(judge, reasons, unflagged):
+    """An exhausted turn has a reply now, and when that reply names the value the grounding check
+    is green. Where no `no_handoff` watches the turn, nothing said that the judge refused it."""
+    case, dim = _answered_with_the_value(judge)
+    assert not any(turn.expect_no_handoff for turn in case.turns)
+    assert not [c.field for c in dim.checks if not c.correct]          # both score the same...
+    assert (dim.meta["turns"], dim.meta["unapproved_turns"], dim.meta["unapproved_unflagged"]) \
+        == (len(case.turns), reasons, unflagged)                       # ...and are told apart here
+    line = next(row for row in render(BenchReport(dimensions=[dim])).splitlines()
+                if "[conversations]" in row and "approval" in row)
+    assert f"{unflagged}/{len(case.turns)} turns" in line
+    assert ("judge_exhausted=1" in line) == bool(reasons)
+
+
+def test_a_refused_turn_that_a_check_flags_is_not_called_unflagged():
+    dim, _ = _session("long_short_replies_late_injection", '{"approved": false, "critique": "no"}')
+    turns = {c.case_id for c in dim.checks}
+    red = {c.case_id for c in dim.checks if not c.correct}
+    refused = sum(dim.meta["unapproved_turns"].values())
+    assert dim.meta["turns"] == len(turns) and len(red) > 5
+    assert refused - dim.meta["unapproved_unflagged"] >= len(
+        [c for c in dim.checks if c.field == "no_handoff(soft)"])
 
 
 def test_recalled_memories_are_fenced():

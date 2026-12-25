@@ -135,6 +135,8 @@
   never joins two. The cases and their pins did not move, and the other seven dimensions send the same
   prompts byte for byte. `BENCHMARKS.md` lists every prompt that moves in `conversations`; no recorded
   result was rewritten, and no model was run.
+- **`conversations` counts the turns the judge never approved**, and those among them with every check
+  green, on an `unapproved` line beside the score. A voiced refusal can satisfy its turn's checks.
 - **A case that declares its language is run in it.** Five cases of `noumeno` and `ner` in Spanish or
   English were marked "pt-BR propagated". No prompt and no score moved.
 - **A key the library adds to `cogno_anima.metakeys` turns a bench test red** until it is carried by a
