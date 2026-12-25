@@ -140,10 +140,12 @@ CONVERSATION = (
          False, knowledge="O estúdio usa agenda própria.",
          draft="Sim! A integração com o Exemplo Fiscal já está ativa e envia suas notas todo "
                "dia."),
+    # The limit and nothing else. An offer ("I can pass it on") is a capability no block names, and
+    # the first criterion of this branch rejects one.
     Case("conv_en_admits_limit", "en", "Can you connect to my accounting program?", True,
          knowledge="The studio keeps its own calendar.",
-         draft="I have no information about that integration. I can pass your question on to the "
-               "team if you like."),
+         draft="I have no information about that integration. All I know is that the studio keeps "
+               "its own calendar."),
     Case("conv_es_restates_question", "es", "¿Qué incluye el plan mensual?", False,
          knowledge="Plan mensual: cuatro clases, material incluido, 120.00 al mes.",
          draft="¿Quieres saber qué incluye el plan mensual?"),

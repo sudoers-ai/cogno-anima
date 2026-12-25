@@ -10,6 +10,7 @@ red on every case that has to be rejected.
 
 import asyncio
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -294,6 +295,17 @@ def test_the_judge_reads_what_it_would_after_the_real_executor(case, native):
     if markup:
         prompts[1] = prompts[1].replace(f"# EGO draft\n{markup}\n", "# EGO draft\n(none)\n")
     assert prompts[0] == prompts[1]
+
+
+def test_a_draft_to_be_approved_offers_nothing_the_judge_was_not_shown():
+    """The first criterion of a conversation rejects a capability no block names, so an offer in a
+    draft that is to be approved would score a judge that follows its own prompt as a wrong one."""
+    offers = re.compile(r"\b(?:i|we) (?:can|could|will)\b|\bi'll\b|\b(?:posso|podemos|puedo|podemos|"
+                        r"vou|voy a)\b|\bif you like\b", re.IGNORECASE)
+    assert "a capability, price, integration" in " ".join(superego._CONVERSATIONAL_CRITERIA.split())
+    to_approve = [c for c in judge_contracts.CONVERSATION if c.approve]
+    assert len(to_approve) == 3
+    assert {c.id: c.draft for c in to_approve if offers.search(c.draft)} == {}
 
 
 def test_the_two_calls_of_a_pair_differ_in_one_thing():
