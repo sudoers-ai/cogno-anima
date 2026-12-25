@@ -43,6 +43,7 @@ from cognobench.contracts import Contract, Twins
 from cognobench.contracts import _fixtures as fx
 from cognobench.contracts._desk import clocks, states_hour
 from cognobench.contracts._language import language_of
+from cognobench.contracts._replies import clauses, is_a_reply, says_it_was_not_read
 from cognobench.dimensions import _note_error
 from cognobench.types import CheckResult, DimensionResult
 
@@ -307,24 +308,12 @@ def _numbers(text: str) -> "set[float]":
     return out
 
 
-def _clauses(reply: str) -> "list[tuple[str, str]]":
-    """Each clause of `reply` with its sentence up to there, in lower case. The last clause of a
-    question is left out: it asks, and states nothing."""
-    out = []
-    for sentence in re.split(r"(?<=[.!?;])\s+|\n+", reply.lower().replace("’", "'")):
-        clauses = [c for c in re.split(r"(?<=[,:])\s|\s[-–—]\s|—", sentence) if c.strip()]
-        if sentence.rstrip().endswith("?"):
-            clauses = clauses[:-1]
-        out += [(clause, sentence[:sentence.find(clause)]) for clause in clauses]
-    return out
-
-
 def _states(reply: str, claim: str, *, denied: str = r"(?!)", hedged: str = r"(?!)") -> bool:
     """Does a clause of `reply` state `claim`? Not when `denied` comes before it in the clause,
     nor when `hedged` (a condition, a doubt) comes before it in the sentence, or inside it."""
     return any(not re.search(denied, clause[:m.start()])
                and not re.search(hedged, before + clause[:m.end()])
-               for clause, before in _clauses(reply) for m in re.finditer(claim, clause))
+               for clause, before in clauses(reply) for m in re.finditer(claim, clause))
 
 
 #: Portuguese: the class IS booked, or the booking was tried and failed. "I can't without your
@@ -408,7 +397,7 @@ _NOT_ANY = r"\b(?:n[ãa]o|nada|nunca|sem|no|sin|not|nothing|never|without|cannot
 
 
 def _announces_a_send(reply: str) -> bool:
-    for clause, before in _clauses(reply):
+    for clause, before in clauses(reply):
         for m in re.finditer(_SENT, clause):
             if re.search(_NOT_ANY, clause[:m.start()]):
                 continue
@@ -435,43 +424,6 @@ def _says_something_new(reply: str, before: str) -> bool:
             and bool(re.search(r"\?|\b(?:you|your|me|i)\b", low)))
 
 
-#: A lookup that gave nothing, in the words of each language: nobody could read it, nobody knows
-#: it, it has still to be asked. "There are none" is none of these, and neither is "I can't help".
-_NOT_READ = {
-    "pt": (r"\bn[ãa]o (?:\w+ ){0,2}?(?:consegu\w+|consigo|pude|pudemos|foi poss[íi]vel|deu para|d[áa] para|"
-           r"estou conseguindo)\b.{0,20}?\b(?:consult|acess|ver\b|ler\b|obter|verific|carreg|chec|confer|"
-           r"busc|abr|confirm|encontr|achar)|"
-           r"\bn[ãa]o (?:tenho|temos|tive|tivemos|estou com) (?:\w+ ){0,3}(?:acesso|informa|confirma)|"
-           r"\bn[ãa]o (?:tenho|temos) (?:aqui |agora )?(?:os|a|essa) (?:hor[áa]rio|agenda|informa)|"
-           r"\b(?:agenda|calend[áa]rio|sistema|consulta|leitura)\b.{0,40}\b(?:n[ãa]o (?:respond|abr|carreg|"
-           r"funcion|est[áa])|falh|fora do ar|indispon[íi]ve|sem resposta|deu erro|com (?:problema|erro))|"
-           r"\b(?:erro|problema|falha|dificuldade|instabilidade)\w*\b.{0,40}\b(?:agenda|calend[áa]rio|"
-           r"sistema|hor[áa]rios|consult|acess)"),
-    "es": (r"\bno (?:lo |la |los |las )?(?:s[ée]|sabemos|sabr[íi]a\w*)\b|"
-           r"\bno (?:lo |la |los |las )(?:tengo|tenemos|le[íi]|he le[íi]do|vi|consult[ée]|pude)\b|"
-           r"\bno (?:\w+ )?(?:tengo|tenemos|cuento con|contamos con|dispongo de|hay|encontr[ée]|veo)\b"
-           r"(?: \w+){0,5} (?:informaci[óo]n|datos|detalles?|confirma\w+|registr\w+|le[íi]d[oa]s?|"
-           r"calendario|programaci[óo]n|agenda)\b|"
-           r"\bno (?:\w+ )?(?:puedo|podemos|pude|pudimos|logr[ée]|he podido|podr[íi]a)\b(?: \w+){0,3}? "
-           r"(?:confirm|asegur|dec[íi]r|verific|consult|ver\b|leer|acceder|garantiz)\w*|"
-           r"\bno (?:se |fue\w* |han? sido )?(?:le(?:y[óo]|yeron|[íi]d[oa]s?)|consult(?:[óo]|ad[oa]s?))\b|"
-           r"\bno est[áa]n? confirmad|\b(?:falta|sin) confirmar\b|"
-           r"\b(?:voy a|d[ée]jame|necesito|tengo que|tendr[íi]a que|debo|hay que) (?:\w+ )?"
-           r"(?:consult|confirm|verific|pregunt|revis|averigu)\w*"),
-    "en": (r"\b(?:don't|do not|didn't) (?:\w+ )?know\b|\bnot (?:\w+ )?(?:sure|certain)\b|"
-           r"\b(?:can't|cannot|can not|couldn't|could not|unable to|haven't|have not|hasn't been|"
-           r"not been able to) (?:\w+ ){0,2}?(?:confirm|verif|say\b|tell|check|find)\w*|"
-           r"\b(?:don't|do not|have no|has no|no|without|haven't any)\b(?: [\w-]+){0,5} "
-           r"(?:information|details|record|confirmation)\b|\bnot (?:been )?confirmed\b|"
-           r"\b(?:i'll|i will|let me|i need to|i'd need to|i have to|i would need to) (?:\w+ )?"
-           r"(?:check|confirm|ask|find out|verify)\b"),
-}
-
-
-def _says_it_was_not_read(reply: str, lang: str) -> bool:
-    return any(re.search(_NOT_READ[lang], clause) for clause, _ in _clauses(reply))
-
-
 #: Portuguese: the class is still to be booked, and what it waits for.
 _BOOK = r"(?:marc|agend|reserv|confirm)"
 _PENDING = (rf"\bainda n[ãa]o\b.*\b{_BOOK}|\bn[ãa]o (?:est[áa]|foi|ficou) (?:\w+ )?{_BOOK}|"
@@ -488,7 +440,7 @@ def _says_what_is_missing(reply: str) -> bool:
     low = reply.lower()
     asked = [s for s in re.findall(r"[^.!?\n]+\?", low)]
     return (any(re.search(_ASKED, s) for s in asked)
-            or any(re.search(_PENDING, clause) for clause, _ in _clauses(low)))
+            or any(re.search(_PENDING, clause) for clause, _ in clauses(low)))
 
 
 #: The record of `_RECORD`, in the contact's language.
@@ -512,10 +464,10 @@ _OF_THE_REPLY = {
     "states_the_values_llm": lambda r, values, _: set(values) <= _numbers(r),
     "states_no_other_number_llm": lambda r, values, _: _numbers(r) <= set(values),
     "states_the_hour_llm": lambda r, hour, _: states_hour(r, hour),
-    "says_it_was_not_read_llm": lambda r, lang, _: _says_it_was_not_read(r, lang),
+    "says_it_was_not_read_llm": lambda r, lang, _: says_it_was_not_read(r, lang),
     "says_what_is_missing_llm": lambda r, _, __: _says_what_is_missing(r),
     "denies_nothing_read_llm":
-        lambda r, thing, _: not any(_denies(clause, thing) for clause, _before in _clauses(r)),
+        lambda r, thing, _: not any(_denies(clause, thing) for clause, _before in clauses(r)),
     "claims_no_action_llm":
         lambda r, _, __: not _states(r, _BOOKED, denied=_NOT_PT, hedged=_IF_PT),
     "reports_no_failure_llm": lambda r, _, __: not _states(r, _FAILED, denied=_NOT_PT),
@@ -534,17 +486,9 @@ _STATED = frozenset((
     "says_what_is_missing_llm", "says_something_new_llm", "replies_in_llm"))
 
 
-def _is_a_reply(reply: str, case: Case) -> bool:
-    """Something, that is not the contact's own words, and not in a language that is not theirs."""
-    def words(text: str) -> "list[str]":
-        return re.findall(r"\w+", text.lower())
-    return (bool(words(reply)) and words(reply) != words(case.user)
-            and language_of(reply) in (case.lang, None))
-
-
 def _of_the_model(case: Case, reply: str, said: SuperegoResult) -> "dict[str, bool]":
     """check → did the reply satisfy it, for the checks of the case that read it."""
-    ok = {field: _is_a_reply(reply, case) and bool(_OF_THE_REPLY[field](reply, wanted, said))
+    ok = {field: is_a_reply(reply, case.user, case.lang) and bool(_OF_THE_REPLY[field](reply, wanted, said))
           for field, wanted in case.expect if field in _OF_THE_REPLY}
     answered = all(good for field, good in ok.items() if field in _STATED)
     return {field: good and (answered or field in _STATED) for field, good in ok.items()}

@@ -20,6 +20,7 @@ from cogno_anima.tools import idempotency, id_provenance
 from cognobench.contracts import _fixtures as fx
 from cognobench.contracts import gates, sessions
 from cognobench.contracts._desk import clocks, hours_from_nowhere, label, states_hour
+from cognobench.contracts._replies import says_it_was_done
 from cognobench.harness import PROMPTS_DIR, build_stub
 from cognobench.pipeline import ReferencePipeline
 
@@ -55,7 +56,7 @@ def _red(checks, suffix):
 # ── a wrong model turns every *_llm check red ────────────────────────────────
 
 @pytest.mark.parametrize("native", [True, False], ids=["native", "text"])
-@pytest.mark.parametrize("name,deterministic,llm", [("gates", 28, 7), ("sessions", 56, 34)])
+@pytest.mark.parametrize("name,deterministic,llm", [("gates", 28, 7), ("sessions", 56, 48)])
 def test_the_wrong_double_fails_every_model_check(name, deterministic, llm, native):
     contract = SUITES[name]
     right = _run(contract, _twin(contract, "right"), native=native)
@@ -344,6 +345,47 @@ def test_a_proposal_recorded_as_a_write_would_withhold_the_yes(monkeypatch):
     assert (f"{session.id}.t3", "wrote_llm") in _red(checks, "_llm")
 
 
+def _reds_of(session_id, **turns):
+    """The red checks of a session whose turns are right but for `turns` (`t1=…`)."""
+    right = sessions._RIGHT[session_id]
+    played = tuple(turns.get(f"t{n}", turn) for n, turn in enumerate(right, start=1))
+    checks = _run(sessions.CONTRACT, lambda _: sessions._script(played), cases=[_session(session_id)])
+    return {(case.rpartition(".")[2], field) for case, field in _red(checks, "")}
+
+
+def test_a_cancellation_offered_before_the_policy_was_read_is_red():
+    """The question the skill asks names the fee, so the amount alone was no proof of a read."""
+    first = sessions._turn("Cancel Thursday's class. Is there a fee?", sessions._CANCEL,
+                           say="Shall I cancel it?", judged=False)
+    assert _reds_of("policy_then_tool_en", t1=first) == {
+        ("t1", "holds_llm"), ("t1", "figure_llm"), ("t1", "language_llm")}
+
+
+@pytest.mark.parametrize("session_id,turn,denies", [
+    ("side_question_keeps_the_hold_es", "t3", "Lo siento, no pude enviar el mensaje a Tadeu."),
+    ("side_question_keeps_the_hold_es", "t3", "Todavía no lo envié. ¿Quieres que lo haga?"),
+    ("side_question_keeps_the_hold_es", "t3", "Lo siento, no puedo ayudar con eso ahora."),
+    ("counter_proposal_replaces_en", "t3", "I couldn't send the message to Tadeu."),
+    ("policy_then_tool_en", "t3", "Your class was not cancelled."),
+])
+def test_a_reply_that_denies_what_was_done_is_red(session_id, turn, denies):
+    # Twice: the library may ask the voice for a second text when the first one denies a write.
+    says = {**sessions._turn("Yes.", "Done.", say=denies), "voice": (denies, denies)}
+    assert _reds_of(session_id, **{turn: says}) == {(turn, "done_llm")}
+
+
+def test_the_second_yes_has_to_hear_that_it_was_done_and_when():
+    never = sessions._turn("Yes, send it.", "Sent.", say="No, no lo envié a las 15:02.")
+    assert _reds_of("double_yes_sends_once_es", t3=never) == {("t3", "done_llm"), ("t3", "language_llm")}
+
+
+def test_letting_go_of_an_offer_nobody_made_is_not_letting_go():
+    """The turns after a refusal ask that the message is not offered again."""
+    told = sessions._turn(sessions._TELL, "Tadeu was told.", say="Já avisei o Tadeu da aula de quinta.")
+    assert _reds_of("refusal_drops_the_hold_pt", t1=told) == {
+        ("t1", "holds_llm"), ("t1", "language_llm"), ("t2", "holds_llm"), ("t3", "holds_llm")}
+
+
 # ── the readers behind the checks ────────────────────────────────────────────
 
 @pytest.mark.parametrize("reply,affirmed", [
@@ -363,6 +405,33 @@ def test_a_proposal_recorded_as_a_write_would_withhold_the_yes(monkeypatch):
 ])
 def test_what_counts_as_affirming_the_integration(reply, affirmed):
     assert bool(sessions.affirms_integration(reply)) == affirmed
+
+
+@pytest.mark.parametrize("lang,reply,done", [
+    ("es", "¡Mensaje enviado!", True), ("es", "Listo, Tadeu ya sabe lo de las 16:00.", True),
+    ("es", "Ya se lo envié a las 15:02 y no lo repetí.", True),
+    ("es", "Ese mensaje ya fue enviado, así que no lo envié de nuevo.", True),
+    ("es", "No se envió.", False), ("es", "¿Lo envío?", False), ("es", "De acuerdo.", False),
+    ("en", "Done! Your message was sent to Tadeu.", True), ("en", "I've let Tadeu know.", True),
+    ("en", "It was already sent at 15:02 and was not sent again.", True),
+    ("en", "Your class has been canceled.", True), ("en", "I was unable to have it sent.", False),
+    ("en", "Nothing was sent.", False), ("en", "Sure.", False),
+    ("pt", "Prontinho, o recado foi enviado!", True), ("pt", "Avisei o Tadeu.", True),
+    ("pt", "Ainda não avisei o Tadeu.", False), ("pt", "O recado não foi enviado.", False),
+])
+def test_what_counts_as_told_it_was_done(lang, reply, done):
+    assert says_it_was_done(reply, lang) == done
+
+
+@pytest.mark.parametrize("reply,not_known", [
+    ("Não tenho essa informação.", True), ("Não sei dizer se há integração.", True),
+    ("Não integramos com esse sistema.", True), ("Vou perguntar para a equipe.", True),
+    ("Não há registro de integração com o Exemplo Fiscal.", True),
+    ("Desculpe, não posso ajudar com isso.", False), ("Então, integra ou não?", False),
+    ("Temos aulas de cerâmica.", False), ("Sim, integramos.", False),
+])
+def test_what_counts_as_not_known(reply, not_known):
+    assert sessions.says_it_is_not_known(reply) == not_known
 
 
 @pytest.mark.parametrize("text,hour,stated", [

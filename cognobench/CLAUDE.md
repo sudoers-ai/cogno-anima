@@ -109,7 +109,10 @@ the library under `--stub`; five cases also ask the `ego` slot to propose the ca
 host around the reference pipeline (transcript, `last_context_turn`, held calls, repeat guard, gate A
 except on the turn of a yes), and `Turn.host` declares `yes`, `drop` or `again`: the host's detector
 of a "yes" is not measured. A session with a `script` asks no model and writes only
-`*_deterministic` checks: that is how a judge refuses for certain. A turn that ends `judge_exhausted`
+`*_deterministic` checks: that is how a judge refuses for certain. **A turn is held to what it has to
+say first** (`_SAYS`: the write went through, an hour, an amount read from the policy, that a lookup
+gave nothing), and what it must not do counts only beside that. The expressions that read a reply for
+more than one suite are in `contracts/_replies.py`. A turn that ends `judge_exhausted`
 offers nothing, though the call is still in `pending_confirmation`. Two contracts its checks follow:
 a yes opens the TOOL for the turn, not one target, and a proposal is not a write
 (`types.call_committed`).
