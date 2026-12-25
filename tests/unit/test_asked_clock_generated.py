@@ -171,6 +171,83 @@ def when_without_an_hour(lang: str) -> Iterator[Said]:
                 yield Said(ask.format(f"{when}, {other}"))
 
 
+#: What a person is doing at an hour, before and after it.
+BUSY = {
+    "pt": ["{} tenho médico", "{} estou no trabalho", "tenho reunião {}", "{} já tenho compromisso", "estou ocupado {}", "{} não posso",
+           "{} trabalho", "vou buscar minha filha {}", "{} estou em aula", "não consigo {}", "preciso levar o carro na oficina {}", "{} não dá"],
+    "es": ["{} tengo médico", "{} estoy en el trabajo", "tengo clase {}", "{} ya tengo un compromiso", "estoy ocupado {}", "{} no puedo", "{} trabajo"],
+    "en": ["{} I have a doctor's appointment", "{} I'm at work", "I have class {}", "I'm busy {}", "{} I can't", "I work {}", "{} doesn't work"],
+}
+ANOTHER = {
+    "pt": ["", "marca outro horário", "marca pra mim outra hora", "pode ser outro horário?", "tem outro horário?"],
+    "es": ["", "agenda otra hora", "¿hay otro horario?"],
+    "en": ["", "reserve another time", "is there another time?"],
+}
+JOINTS = {"pt": [", ", ". ", "; ", " então ", " mas "], "es": [", ", ". ", " entonces ", " pero "], "en": [", ", ". ", " so ", " but "]}
+
+
+def an_hour_that_is_denied(lang: str) -> Iterator[Said]:
+    """ "às 15h tenho médico, marca outro horário". That hour is refused, and no other is because of it."""
+    for (hour, means), busy, another in itertools.product(HOURS[lang], BUSY[lang], ANOTHER[lang]):
+        for joint in JOINTS[lang] if another else [""]:
+            yield Said(busy.format(hour) + joint + another, refused=means, rest_is_asked=True)
+            if another:
+                yield Said(f"{another}, {busy.format(hour)}", refused=means, rest_is_asked=True)
+
+
+#: The sides of a limit, and how each is said.
+SIDES = {
+    "pt": [("after", "depois das {}"), ("after", "depois da reunião das {}"), ("after", "depois da minha aula de inglês das {}"), ("after", "após as {}"),
+           ("before", "antes das {}"), ("before", "antes da consulta das {}"), ("from", "a partir das {}"), ("until", "até as {}"), ("until", "até às {}"),
+           ("from", "das {} em diante")],
+    "es": [("after", "después de las {}"), ("after", "después de la reunión de las {}"), ("before", "antes de las {}"),
+           ("before", "antes de la clase de las {}"), ("from", "a partir de las {}"), ("until", "hasta las {}"), ("from", "desde las {}")],
+    "en": [("after", "after {}"), ("after", "after the {} meeting"), ("after", "after my {} class"), ("before", "before {}"), ("before", "before my {} class"),
+           ("until", "until {}"), ("until", "by {}"), ("from", "from {}"), ("from", "{} or later")],
+}
+LIMITS = {"pt": [("15h", 15), ("14", 14), ("16:00", 16), ("3 da tarde", 15), ("dez da manhã", 10)],
+          "es": [("15h", 15), ("14", 14), ("3 de la tarde", 15), ("diez de la mañana", 10)], "en": [("3pm", 15), ("4 pm", 16), ("10am", 10), ("14:00", 14)]}
+KEEPS = {"after": lambda at, limit: at > (limit, 0), "from": lambda at, limit: at >= (limit, 0),
+         "before": lambda at, limit: at < (limit, 0), "until": lambda at, limit: at <= (limit, 0)}
+#: The side the person can when they say the one they cannot.
+OPPOSITE = {"after": "until", "from": "before", "before": "from", "until": "from"}
+
+
+def _within(side: str, limit: int) -> "dict[str, Any]":
+    return {"refused": frozenset(at for at in DAY if not KEEPS[side](at, limit)), "rest_is_asked": True}
+
+
+def an_hour_that_is_a_limit(lang: str) -> Iterator[Said]:
+    """ "marca depois da reunião das 15h". An hour on the wrong side is refused, and the others were not asked for."""
+    asks = {"pt": ["marca {}", "marca amanhã {}", "quero {}", "{}", "só posso {}", "marca uma aula {} por favor"], "es": ["agenda {}", "{}", "quiero {}", "agenda mañana {}"],
+            "en": ["reserve {}", "{}", "I want something {}", "reserve tomorrow {}"]}[lang]
+    cannot = {"pt": ["não posso {}", "tenho aula {}", "estou ocupado {}, marca pra mim"], "es": ["no puedo {}", "tengo clase {}"],
+              "en": ["I can't {}", "I'm busy {}"]}[lang]
+    for (side, how), (hour, limit) in itertools.product(SIDES[lang], LIMITS[lang]):
+        for ask in asks:
+            yield Said(ask.format(how.format(hour)), **_within(side, limit))
+        for no in cannot:
+            yield Said(no.format(how.format(hour)), **_within(OPPOSITE[side], limit))
+
+
+def an_hour_beside_another_role(lang: str) -> Iterator[Said]:
+    """ "às 15h tenho médico, marca às 17h". The hour asked for runs, whatever the other one is for."""
+    asked = {"pt": ["marca às 17h", "pode ser às 5 da tarde?", "marca pras 17"], "es": ["agenda a las 17h", "puede ser a las 5 de la tarde?"],
+             "en": ["reserve at 5pm", "reserve at 17:00"]}[lang]
+    because = {"pt": ["porque {}", "que {}", "já que {}"], "es": ["porque {}"], "en": ["because {}"]}[lang]
+    for ask, busy, (hour, means) in itertools.product(asked, BUSY[lang], HOURS[lang]):
+        said = busy.format(hour)
+        for joint in JOINTS[lang]:
+            yield Said(said + joint + ask, one(17), means)
+        yield Said(f"{ask}, {said}", one(17), means)
+        for why in because:
+            if why != "que {}" or said.startswith("às"):
+                yield Said(f"{ask} {why.format(said)}", one(17), means)
+    for ask, (side, how), (hour, limit) in itertools.product(asked, SIDES[lang], LIMITS[lang]):
+        if KEEPS[side]((17, 0), limit) and not how.endswith(("diante", "later")):
+            yield Said(f"{ask}, {how.format(hour)}", one(17))
+
+
 #: Each class, with the languages it is written in.
 CLASSES = {
     hours_in_words: ("pt", "es", "en"),
@@ -179,6 +256,9 @@ CLASSES = {
     noon_and_a_half: ("pt", "es"),
     a_correction: ("pt", "es", "en"),
     when_without_an_hour: ("pt", "es", "en"),
+    an_hour_that_is_denied: ("pt", "es", "en"),
+    an_hour_that_is_a_limit: ("pt", "es", "en"),
+    an_hour_beside_another_role: ("pt", "es", "en"),
 }
 EVERY = [(family, lang) for family, langs in CLASSES.items() for lang in langs]
 

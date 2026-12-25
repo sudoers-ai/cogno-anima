@@ -708,11 +708,66 @@ def test_what_takes_back_an_hour_and_what_does_not(text, meant):
     assert _means(text) == meant
 
 
-@pytest.mark.parametrize("text", ["às 15, aliás 16 ou 17", "às 15, melhor depois das 16", "às 15, aliás 30", "às 15, aliás 16 e 5",
+@pytest.mark.parametrize("text", ["às 15, aliás 16 ou 17", "às 15, aliás 30", "às 15, aliás 16 e 5",
                                   "às 15, não 16", "a las 15, no 16"])
 def test_an_hour_that_was_taken_back_is_not_asked_for_when_nobody_can_read_the_other(text):
     with pytest.raises(HourNotRead):
         _differs("open_gate", _call(at="15:00"), text)
+
+
+_H = "{:02d}:00".format
+
+
+@pytest.mark.parametrize("text,runs,refused,asked", [
+    # busy, denied, or the one to avoid
+    ("às 15h tenho médico, marca outro horário", [], [15], [16, 9]), ("às 15h tenho médico marca às 17h", [17], [15, 16], []),
+    ("marca às 16h porque às 15h tenho médico", [16], [15, 17], []), ("marca às 16h que às 15h eu tenho médico", [16], [15], []),
+    ("não posso às 15h nem às 16h", [], [15, 16], [17]), ("às 3 tenho médico", [], [3, 15], [16]),
+    ("em vez de 15h marca às 16h", [16], [15], []), ("marca às 16h em vez das 15h", [16], [15], []),
+    ("marca qualquer horário menos às 15h", [], [15], [16]), ("a las 3 tengo médico, agenda a las 5", [5, 17], [3, 15], []),
+    ("at 3pm I have a doctor's appointment, reserve another time", [], [15], [16]), ("marca às 15h, tenho médico às 15h", [], [15], [16]),
+    # a limit, which the call has to respect, and which is not the hour asked for
+    ("marca depois da reunião das 15h", [], [14, 15], [16]), ("marca depois das 15h", [], [15, 9], [16]), ("marca antes das 15h", [], [15, 16], [14]),
+    ("marca a partir das 15h", [], [14], [15, 16]), ("marca até as 15h", [], [16], [15, 14]), ("marca depois das 3", [], [3, 2], [4, 15, 16]),
+    ("reserve after my 3pm class", [], [15, 9], [16]), ("agenda antes de la reunión de las 15", [], [15], [14]), ("marca das 15h em diante", [], [14], [15, 16]),
+    ("marca depois das 14h e antes das 17h", [], [14, 17, 9], [15, 16]), ("marca antes das 15h ou depois das 17h", [], [16], [15, 17]),
+    ("não posso antes das 15h", [], [14], [15, 16]), ("estou ocupado até as 15h, marca pra mim", [], [14], [15, 16]),
+    ("trabalho até às 18h, marca às 19h", [19], [17, 20], []), ("marca às 4, só posso depois das 14h", [16], [4, 15], []),
+    ("marca às 16h antes da aula das 17h", [16], [17, 15], []),
+    # the hour is somebody else's, or it can be of either
+    ("às 15h começa a reunião, marca pra mim", [], [16], [15]), ("o ônibus passa às 15h, marca a aula", [], [16], [15]),
+    ("marca depois da aula às 15h", [], [16], [15]), ("reserve after lunch at 3pm", [], [16], [15]),
+    # …and it is the one asked for
+    ("às 15h tá bom", [15], [16], []), ("às 15h fica ótimo", [15], [16], []), ("às 15h tenho livre", [15], [16], []), ("at 3pm is fine", [15], [16], []),
+    ("marca depois de amanhã às 15h", [15], [16], []), ("marca às 15h depois da aula", [15], [16], []), ("marca às 15h que depois tenho médico", [15], [16], []),
+    ("marca às 15h com a Ombrosa que trabalha à tarde", [15], [16], []), ("marca às 15h antes que lote", [15], [16], []),
+])
+def test_what_each_hour_of_the_message_is_for(text, runs, refused, asked):
+    got = {"runs": [], "refused": [], "asked": []}
+    for hour in (*runs, *refused, *asked):
+        result = _run(_gate(_Source(), text), "open_gate", _call(at=_H(hour)))
+        got["runs" if result.ok else "asked" if isinstance(result, HourToAsk) else "refused"].append(hour)
+    assert (got["runs"], got["refused"], got["asked"]) == (runs, refused, asked)
+
+
+def test_the_class_of_a_refusal_is_in_the_log(caplog):
+    caplog.set_level(logging.INFO)
+    for text, at in (("às 15h tenho médico", "15:00"), ("marca depois das 15h", "14:00"), ("marca de manhã", "09:00"), ("cheguei às 9h", "10:00"),
+                     ("às 15h tenho médico", "16:00"), ("cheguei às 9h", "09:00")):
+        _run(_gate(_Source(), text), "open_gate", _call(at=at))
+    assert [r.getMessage().removeprefix("event=asked_clock_") for r in caplog.records if r.name == ac.log.name] == [
+        "refused_at_execute tool=open_gate part=hour_denied", "refused_at_execute tool=open_gate part=hour_out_of_limit",
+        "refused_at_execute tool=open_gate part=hour_never_said", "refused_at_execute tool=open_gate part=hour_not_written",
+        "hour_to_ask tool=open_gate reason=no_hour_asked_for", "hour_to_ask tool=open_gate reason=not_the_one_asked_for"]
+
+
+def test_a_limit_that_takes_back_an_hour_refuses_it():
+    for text in ("às 15, melhor depois das 16", "marca às 15, só posso depois das 16"):
+        with pytest.raises(HourNotWritten) as read:
+            _differs("open_gate", _call(at="15:00"), text)
+        assert read.value.part == "hour_out_of_limit"
+        with pytest.raises(HourNotRead):
+            _differs("open_gate", _call(at="17:00"), text)
 
 
 @pytest.mark.parametrize("text,asked", [
