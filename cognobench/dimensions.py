@@ -56,21 +56,24 @@ def _note_error(dim: DimensionResult, case_id: str, exc: Exception) -> bool:
       errored case and splice" (that re-measures the hardest cases under different
       conditions and once produced two published totals for one run). Returns True
       (caller stops burning calls on an invalid dimension).
+
+    What is recorded is the CLASS of the exception and none of its text: a parse error quotes
+    the reply, a transport error what the provider answered, and a recorded run is published.
     """
-    dim.errors.append((case_id, repr(exc)))
+    kind = type(exc).__name__
+    dim.errors.append((case_id, kind))
     if isinstance(exc, (StageParseError, ValidationError)):
         # One failed check UNDER-weights a garbled case vs answering all its
         # checks wrong (accepted: the planned per-field set is not knowable
         # here); compare.py rebalances cross-run by voting FAIL on the case's
         # known keys.
-        dim.checks.append(CheckResult(case_id, "case_error", "no exception",
-                                      repr(exc)[:90], False))
+        dim.checks.append(CheckResult(case_id, "case_error", "no exception", kind, False))
         return False
     reason = "transport" if isinstance(
         exc, (httpx.HTTPError, SynapseError, ConnectionError, TimeoutError, OSError)
     ) else "unattributable"
     if dim.invalid_reason is None:
-        dim.invalid_reason = f"{reason}: {case_id}: {exc!r}"
+        dim.invalid_reason = f"{reason}: {case_id}: {kind}"
     return True
 
 
@@ -575,7 +578,7 @@ async def run_superego(
             except Exception as exc:  # noqa: BLE001 — transport/unknown
                 for kind, kb in kind_backend.items():
                     if kb is be and dims[kind].invalid_reason is None:
-                        dims[kind].invalid_reason = f"transport probe: {exc!r}"
+                        dims[kind].invalid_reason = f"transport probe: {type(exc).__name__}"
 
     await _probe()
     for case in cases:

@@ -148,7 +148,9 @@
   estimated above it, or that cannot be estimated, does not start (exit 3). One that reaches it
   stops, with its dimension INVALID (exit 1). `--stub` prints the estimate per dimension.
 - **An exception inside a dimension no longer loses the run.** The dimension is INVALID, with the
-  class of the exception and none of its text, and the others are scored and written (exit 1).
+  class of the exception and none of its text, and the others are scored and written (exit 1). What
+  a single case or call raised is recorded the same way: it used to be the whole message, which can
+  quote the model's reply.
 - **The reference pipeline does what the library documents (wiring `ref-2`), so `conversations`
   numbers from before do not compare.** The voice reads the answer the judge approved; an exhausted
   turn is voiced when it wrote nothing and handed off when it did; memories are fenced; a held call

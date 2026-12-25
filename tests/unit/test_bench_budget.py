@@ -245,3 +245,36 @@ def test_a_stub_takes_no_ceiling(capsys):
         runner.main(["--stub", "--budget-tokens-in", "10"])
     assert stop.value.code == 2
     assert "--budget-tokens-in needs a real run" in capsys.readouterr().err
+
+
+# The provider failed (INVALID) in a core dimension, in one that probes its backends first, and in a
+# suite whose stage answers for a call that failed. Or the model wrote garbage, which is a red check.
+@pytest.mark.parametrize("answer,only,valid", [
+    (SynapseError("words of a contact"), ["noumeno", "superego", "scope_followup"], False),
+    ('{"words of a contact": ', ["noumeno"], True),
+], ids=["the_call_fails", "the_reply_is_not_json"])
+def test_what_a_case_raised_is_recorded_by_its_class(paid, monkeypatch, tmp_path, capsys, answer,
+                                                     only, valid):
+    """The same rule one level down, where a single case or call raises. A parse error quotes the
+    reply it could not read, and a transport error what the provider answered."""
+    backend = paid()
+
+    async def breaks(system, prompt):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer, 1, 1
+
+    monkeypatch.setattr(backend, "generate", breaks)
+    assert runner.main(["--only", *only, "--limit", "1", "--model", "openai:test-model",
+                        "--embed-model", "openai:test-embed", "--out", str(tmp_path)]) \
+        == (0 if valid else 1)
+    written = next(tmp_path.glob("*.json")).read_text(encoding="utf-8")
+    printed = capsys.readouterr()
+    assert "words of a contact" not in written + printed.out + printed.err
+    noumeno, *others = json.loads(written)["dimensions"]
+    kind = "StageParseError" if valid else "SynapseError"
+    assert [e["message"] for e in noumeno["error_detail"]] == [kind]
+    if valid:
+        assert [(c["field"], c["actual"]) for c in noumeno["checks"]] == [("case_error", kind)]
+    else:
+        assert all(d["invalid_reason"].endswith(f": {kind}") for d in (noumeno, *others))

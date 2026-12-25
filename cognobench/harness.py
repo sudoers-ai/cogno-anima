@@ -239,8 +239,8 @@ class TokenTally:
     exactly as if unwrapped.
 
     ``estimated_in`` is the size of what was sent, in estimated tokens: it is all a stub run
-    knows, since a stub reports no usage. ``failures`` is what the backend raised, kept because a stage may turn the
-    exception into an answer. ``budget`` is checked around every call: a call that failed,
+    knows, since a stub reports no usage. ``failures`` is the class of what the backend
+    raised, kept because a stage may turn the exception into an answer. ``budget`` is checked around every call: a call that failed,
     or whose usage was not reported, is charged its estimate, because the provider was sent
     the prompt either way."""
 
@@ -266,7 +266,7 @@ class TokenTally:
         try:
             reply, tin, tout = await send()
         except Exception as exc:
-            self.failures.append(repr(exc))
+            self.failures.append(type(exc).__name__)
             if self._budget:
                 self._budget.spent += estimate
             raise

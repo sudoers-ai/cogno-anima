@@ -4,8 +4,8 @@ A self-contained, dependency-light cognitive benchmark for the implemented stage
 `DimensionResult`s (`superego_scope/judge/voice` — model choice is per op); a
 transport error marks a dimension INVALID (excluded from every total, exit 1)
 while `StageParseError` scores as a failed check, and a dimension that raises is
-INVALID by the exception's class, never its text, with the rest of the run still
-written; `--out DIR` persists one JSON
+INVALID with the rest of the run still written. What was raised, by a dimension, a
+case or a call, is recorded by the exception's class, never its text; `--out DIR` persists one JSON
 per run (every CheckResult + run metadata) and `--repeat N` reports the stable
 score + noise floor; `compare.py` does paired A/B and guard/discriminator
 tagging over those artifacts; `--mutate <mode>` sabotages ONE stage over the
