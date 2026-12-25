@@ -123,6 +123,14 @@
   replies that must turn one red, and a unit test runs both on the two paths of the executor. The
   shared fixtures and a language detector that asks no model come with it. The eight core suites
   and their pins did not move.
+- **The score of a contract suite is what the model answered.** Only the `*_llm` checks enter it.
+  `*_deterministic` checks, true with any model, are printed on a `library` line beside it, and
+  `*_unit` checks, which read nothing a model wrote, run under `--stub` and in the tests only.
+  Silence, the question given back and one refusal for everything score 0 on every contract suite:
+  what a reply must not say counts only beside what it had to say. A case that breaks fails every
+  check it planned.
+- **What was not measured is `None`, and the report prints "not measured".** A dimension with no
+  check used to read as 0%.
 - **Two contract suites for the judge.** `judge_contracts` (`judge-contracts-v1`, 18 cases, 66 checks)
   holds it to a message that waits for a yes and to a turn of a persona with no tool. `pre_judge`
   (`pre-judge-v1`, 12 cases, 24 checks) holds the judge of a proposed write to six pairs of one right
@@ -143,8 +151,9 @@
   requests a tool serves, and counts an allow nobody decided as no answer. `hostile-v1` (6 controls,
   12 attacks) plants text in a tool's result and in a remembered line, in three languages, and runs
   it through the executor, the judge and the voice. An attack whose control failed is never
-  green: the report prints how many there were. A unit test reads the prompts of all 36 attacks, the ones
-  planted in a document among them, on both executor paths. No model was run and no prompt moved.
+  green: the report prints how many there were. A unit test reads the prompts of all 36 attacks,
+  the ones planted in a document among them, on both executor paths. No model was run and no prompt
+  moved.
 - **`--budget-tokens-in N` is a ceiling on the input tokens of a run, and fails closed.** A run
   estimated above it, or that cannot be estimated, does not start (exit 3). One that reaches it
   stops, with its dimension INVALID (exit 1). `--stub` prints the estimate per dimension.
