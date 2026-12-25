@@ -248,7 +248,8 @@ class HourNotRead(ClockUnreadable):
         #: for no single one, ``no_hour_asked_for`` when a word of it says no, gives a limit or measures from
         #: another hour ("1h antes das 18h") and this hour is none that it writes, ``several_offered`` when the message accepts an offer of more than one,
         #: ``an_option`` when it picks one by its place and nobody knows the hours, ``not_an_answer`` when it is
-        #: neither a yes nor a no to what was offered.
+        #: neither a yes nor a no to what was offered, ``offer_not_known`` when it says nothing about when and the
+        #: caller did not bring the message that it answers.
         self.reason = reason
 
 
@@ -1938,8 +1939,9 @@ class _Passed:
 
 
 def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "Mapping[str, ClockArguments]",
-              readers: ClockReaders, loose: bool, offered: Optional[str]) -> "tuple[Optional[Divergence], list[_Passed]]":
-    """What differs, and every declared part that nobody compared. Raises what :func:`divergence` does."""
+              readers: ClockReaders, loose: bool, offered: Optional[str], runs: bool = True) -> "tuple[Optional[Divergence], list[_Passed]]":
+    """What differs, and every declared part that nobody compared. Raises what :func:`divergence` does. Where the call
+    ``runs``, a message with nothing about when needs the one it answers."""
     spec = declared.get(str(tool or ""))
     if spec is None or not (spec.hour or spec.date):
         return None, []
@@ -1949,8 +1951,9 @@ def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "M
         return None, [_Passed("call", "message_absent")]
     reading = _read(text, offered)
     wanted_date = asked_date(text, today, readers=readers) if spec.date else None
+    nothing_said = reading.says_nothing and (offered is not None or not runs)
     if not isinstance(arguments, Mapping):
-        if (reading.says_when if spec.hour else wanted_date is not None) and not loose:
+        if (not nothing_said if spec.hour else wanted_date is not None) and not loose:
             raise ClockUnreadable
         return None, [_Passed("call", "not_readable" if loose else NOTHING_SAID, reading.hours, reading.days)]
     not_compared: Optional[ClockUnreadable] = None
@@ -1966,10 +1969,12 @@ def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "M
         called = f"{time[0]:02d}:{time[1]:02d}" if time is not None else ""
         if time is None and not _carried(arguments.get(spec.hour), loose=False):
             passes("hour", NO_VALUE)
-        elif reading.says_nothing:
+        elif nothing_said:
             passes("hour", NOTHING_SAID)
         elif time is None:
             not_compared = ClockUnreadable()
+        elif reading.says_nothing:      # "sim", and nobody says to what
+            not_compared = HourNotRead(called, "offer_not_known")
         elif reading.asked is None:
             not_compared = reading.against(time, called)
         elif time not in meant_times(reading.asked):
@@ -1996,7 +2001,7 @@ def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "M
 
 def divergence(tool: str, arguments: Any, text: str, *, today: date,
                declared: "Mapping[str, ClockArguments]", readers: ClockReaders,
-               pass_unchecked: bool = False, offered: Optional[str] = None) -> Optional[Divergence]:
+               offered: Optional[str], pass_unchecked: bool = False) -> Optional[Divergence]:
     """The parts of ``tool(arguments)`` that differ from what ``text`` asks for, or ``None``.
 
     ``None`` means that the parts agree or that there was nothing to compare, and each declared part
@@ -2080,7 +2085,7 @@ def held_proposal(tool: str, arguments: Any, summary: str, text: str, *, today: 
     try:
         # Nothing runs here, so what the message left open is not a call that ran with no comparison.
         div, passed = _compared(tool, arguments, text, today=today, declared=declared, readers=readers,
-                                loose=not wording.unchecked, offered=offered)
+                                loose=not wording.unchecked, offered=offered, runs=False)
         for part in passed:
             if part.reason in _OPTED_OUT:
                 _log_passed(name, part)
@@ -2146,13 +2151,13 @@ class AskedClockDispatcher:
         declared: "Mapping[str, ClockArguments]",
         readers: ClockReaders,
         confirmed_calls: "Optional[Iterable[Any]]",
+        offered: Optional[str],
         canonical: Canonical = canonical_arguments,
         refusal: "Callable[[Divergence], str]" = executor_refusal,
         unchecked_refusal: str = CLOCK_NOT_COMPARED,
         not_written_refusal: str = HOUR_NOT_WRITTEN,
         ask_refusal: str = HOUR_TO_ASK,
         pass_unchecked: bool = False,
-        offered: Optional[str] = None,
     ) -> None:
         self._inner = inner
         self._user_input = user_input
@@ -2177,27 +2182,47 @@ class AskedClockDispatcher:
 
     async def execute(self, name: str, arguments: Any) -> Any:
         if name in self._declared:
-            if take_confirmed(self._confirmed, name, arguments, canonical=self._canonical):
-                _log_passed(name, _Passed("call", CONFIRMED))
-            else:
-                stopped = self._stop(name, arguments)
-                if stopped is not None:
-                    return stopped
+            confirmed = take_confirmed(self._confirmed, name, arguments, canonical=self._canonical)
+            stopped = self._stop(name, arguments, confirmed)
+            if stopped is not None:
+                return stopped
         return await self._inner.execute(name, arguments)
 
-    def _stop(self, name: str, arguments: Any) -> Optional[ToolResult]:
+    def _stop(self, name: str, arguments: Any, confirmed: bool) -> Optional[ToolResult]:
         """What this call gets instead of running, or ``None``."""
         try:
-            reason = self._refuse(name, arguments)
+            reason = self._refuse(name, arguments, confirmed)
         except HourNotRead as to_ask:
             log.info("event=asked_clock_hour_to_ask tool=%s reason=%s", name, to_ask.reason)
             return HourToAsk(output="", ok=False, side_effect=False, error=self._ask_refusal,
                              call_time=to_ask.call_time)
         return None if reason is None else ToolResult(output="", ok=False, side_effect=False, error=reason)
 
-    def _refuse(self, name: str, arguments: Any) -> Optional[str]:
+    def _is_what_the_yes_was_to(self, name: str, arguments: Any) -> bool:
+        """Does a call the person confirmed run on that yes? ``False`` sends it to the comparison: the yes says when
+        too ("sim, mas às 16h"). A yes that says nothing about when is to what the assistant wrote, so a call at
+        another hour, or an assistant's message the caller did not bring, raises :class:`HourNotRead`."""
+        reading = _read("" if _is_absent(self._user_input) else self._user_input, self._offered)
+        if reading.says_when or reading.doubt or reading.declines:
+            return False
+        spec, carried = self._declared[name], None
+        if spec.hour and isinstance(arguments, Mapping):
+            carried = _carried(arguments.get(spec.hour), loose=False)
+        time = _call_time(carried, self._readers) if carried else None
+        called = f"{time[0]:02d}:{time[1]:02d}" if time is not None else ""
+        if carried and not self._pass_unchecked:
+            if self._offered is None:
+                raise HourNotRead(called, "offer_not_known")
+            if reading.offered and not any(time in meant_times(said) for said in reading.offered):
+                raise HourNotRead(called, "not_an_answer")
+        _log_passed(name, _Passed("call", CONFIRMED))
+        return True
+
+    def _refuse(self, name: str, arguments: Any, confirmed: bool) -> Optional[str]:
         """Why this call must not run, or ``None``."""
         try:
+            if confirmed and self._is_what_the_yes_was_to(name, arguments):
+                return None
             div = divergence(name, arguments, self._user_input, today=self._today,
                              declared=self._declared, readers=self._readers,
                              pass_unchecked=self._pass_unchecked, offered=self._offered)

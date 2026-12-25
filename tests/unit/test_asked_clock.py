@@ -95,7 +95,7 @@ def _call(at: Any = "16:00", day: Any = "2027-03-05") -> dict:
 
 
 def _differs(tool: str, arguments: Any, text: str, **options: Any) -> "Divergence | None":
-    options = {"today": TODAY, "declared": DECLARED, "readers": READERS, **options}
+    options = {"today": TODAY, "declared": DECLARED, "readers": READERS, "offered": "", **options}
     return divergence(tool, arguments, text, **options)
 
 
@@ -1235,7 +1235,7 @@ class _SourceWithPolicy(_Source):
 
 def _gate(source: Any, text: Any, **options: Any) -> AskedClockDispatcher:
     options = {"today": TODAY, "declared": DECLARED, "readers": READERS, "confirmed_calls": (),
-               **options}
+               "offered": "", **options}
     return AskedClockDispatcher(source, user_input=text, **options)
 
 
@@ -1286,11 +1286,36 @@ def test_every_other_call_is_handed_over(name, arguments, text):
 def test_a_confirmed_call_passes_once_and_only_that_call():
     held = [{"tool": RENT, "arguments": _call("14:00")}]
     source = _Source()
-    gate = _gate(source, "sim, pode ser às 16", confirmed_calls=held)
+    gate = _gate(source, "sim, pode ser", confirmed_calls=held, offered="Posso marcar às 14h ou às 16h?")
     assert not _run(gate, RENT, _call("13:00")).ok
     assert _run(gate, RENT, _call("14:00")).ok
     assert not _run(gate, RENT, _call("14:00")).ok
     assert len(source.calls) == 1
+
+
+@pytest.mark.parametrize("text,outcome", [
+    ("sim", "runs"), ("sim, às 14h", "runs"), ("", "runs"), ("sim, mas às 16h", "refused"), ("sim, mas mais tarde", "asked"),
+    ("sim, amanhã", "asked"), ("não", "refused"),
+])
+def test_a_yes_that_says_when_is_compared_too(text, outcome):
+    """The call that waited has the hour the assistant proposed, and a yes with an hour of its own is not to that one."""
+    held = [{"tool": "open_gate", "arguments": {"at": "14:00"}}]
+    result = _run(_gate(_Source(), text, confirmed_calls=held, offered="Posso marcar às 14h?"), "open_gate", {"at": "14:00"})
+    assert ("runs" if result.ok else "asked" if isinstance(result, HourToAsk) else "refused") == outcome
+
+
+def test_a_yes_to_what_the_caller_did_not_bring_is_asked_about(caplog):
+    caplog.set_level(logging.INFO)
+    held = [{"tool": RENT, "arguments": _call("14:00")}]
+    for text, offered in (("sim", None), ("", None), ("sim", "Posso marcar às 15h?")):
+        source = _Source()
+        assert isinstance(_run(_gate(source, text, confirmed_calls=held, offered=offered), RENT, _call("14:00")), HourToAsk) and source.calls == []
+        assert _run(_gate(source, text, confirmed_calls=held, offered=offered, pass_unchecked=True), RENT, _call("14:00")).ok
+    assert [r.getMessage().rpartition("reason=")[2] for r in caplog.records if "hour_to_ask" in r.getMessage()] == [
+        "offer_not_known", "offer_not_known", "not_an_answer"]
+    # a tool with no hour, and a call with none, have nothing that was offered
+    for tool, call in (("close_pier", _call()), ("open_gate", {})):
+        assert _run(_gate(_Source(), "sim", confirmed_calls=[{"tool": tool, "arguments": call}], offered=None), tool, call).ok
 
 
 def test_no_confirmed_calls_exempt_nothing():
@@ -1304,7 +1329,7 @@ def test_a_confirmed_row_that_is_not_a_mapping_exempts_nothing():
 
 
 def test_the_confirmed_call_is_compared_by_the_callers_form():
-    gate = _gate(_Source(), "marca às 16", canonical=lambda a: str(a.get("renter")),
+    gate = _gate(_Source(), "sim", canonical=lambda a: str(a.get("renter")),
                  confirmed_calls=[{"tool": RENT, "arguments": _call("14:00")}])
     assert _run(gate, RENT, _call("13:00")).ok
 
@@ -1379,7 +1404,7 @@ def test_every_part_that_runs_uncompared_writes_one_line_with_its_class(tool, ar
 def test_a_confirmed_call_runs_uncompared_and_says_so(caplog):
     caplog.set_level(logging.INFO)
     held = [{"tool": RENT, "arguments": _call("14:00")}]
-    assert _run(_gate(_Source(), "marca às 16", confirmed_calls=held), RENT, _call("14:00")).ok
+    assert _run(_gate(_Source(), "sim", confirmed_calls=held), RENT, _call("14:00")).ok
     assert [r.getMessage() for r in caplog.records if r.name == ac.log.name] == [
         "event=asked_clock_passed_unchecked tool=rent_kayak part=call reason=confirmed hours=0 days=0"]
 
@@ -1417,7 +1442,8 @@ def test_what_decides_the_comparison_has_no_default():
     """Each of these left out would make the gate compare nothing, and look the same."""
     required = {n for n, p in inspect.signature(AskedClockDispatcher).parameters.items()
                 if p.default is inspect.Parameter.empty}
-    assert required == {"inner", "user_input", "today", "declared", "readers", "confirmed_calls"}
+    assert required == {"inner", "user_input", "today", "declared", "readers", "confirmed_calls", "offered"}
+    assert inspect.signature(divergence).parameters["offered"].default is inspect.Parameter.empty
 
 
 def test_the_policy_is_the_sources_and_absent_when_the_source_has_none():

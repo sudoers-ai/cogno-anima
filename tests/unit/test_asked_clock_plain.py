@@ -217,7 +217,48 @@ def a_glued_hour(lang: str) -> Iterator[Case]:
         yield from (Case(ask.format(hour), other, NOT_RUN) for other in ("10:00", "17:15"))
 
 
-CLASSES = (busy, limit, an_offer, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction, an_answer, a_glued_hour)
+def a_yes(lang: str) -> Iterator[Case]:
+    """ "sim, mas às 16h", to a call at 15:00 that waited for a yes: the hour of the yes is compared."""
+    but = {"pt": ["sim, mas às {}", "sim, às {}", "pode, só que às {}", "ok, mas {}", "sim, muda pra {}", "sim. Às {}", "isso, porém às {}", "confirmo pras {}", "sim mas prefiro às {}"],
+           "es": ["sí, pero a las {}", "vale, a las {}"], "en": ["yes, but at {}", "ok, at {}", "sure, make it {}"]}[lang]
+    offers = {"pt": "Posso marcar às 15h?", "es": "¿Reservo a las 15h?", "en": "Shall I book it at 15:00?"}[lang]
+    for form, (hour, at) in itertools.product(but, [("16h", "16:00"), ("17:30", "17:30"), ("9h", "09:00")] if lang != "en" else [("16:00", "16:00"), ("5:30pm", "17:30")]):
+        yield Case(form.format(hour), "15:00", NOT_RUN, offers, True)
+        yield Case(form.format(hour), at, RIGHT, offers)
+    for form in but:
+        yield Case(form.format("15h" if lang != "en" else "3pm"), "15:00", RIGHT, offers, True)
+    later = {"pt": ["sim, mas mais tarde", "sim, só que de manhã", "ok, mas depois do almoço", "sim, mas não nesse horário"], "es": ["sí, pero más tarde"], "en": ["yes, but later", "ok, but not then"]}[lang]
+    yield from (Case(text, "15:00", ASK, offers, True) for text in later)
+    for text in YES[lang]:
+        yield Case(text, "15:00", RUN, offers, True)
+        yield Case(text, "15:00", ASK, None, True)      # nobody says what the yes was given to
+        yield Case(text, "15:00", ASK, {"pt": "Posso marcar às 14h?", "es": "¿Reservo a las 14h?", "en": "Shall I book it at 2pm?"}[lang], True)
+
+
+def a_yes_to_nobody_knows_what(lang: str) -> Iterator[Case]:
+    """ "sim", where the caller does not know the message that it answers."""
+    yield from (Case(text, at, ASK, None) for text in YES[lang] for at in ("15:00", "09:00", "20:30"))
+
+
+ORDINARY = {
+    "pt": ["quero marcar {}", "marca {}", "marca pra mim {}", "tem vaga {}?", "tem horário {}?", "pode ser {}?", "queria um horário {}", "gostaria de agendar uma consulta {}", "me encaixa {}?",
+           "agenda corte de cabelo {}", "marca uma aula de violão {}", "marca manicure {} com a Ombrosa", "reserva a sala 2 {}", "reserva mesa para 4 {}", "quero agendar uma limpeza de pele {}", "consegue me atender {}?",
+           "bom dia! tem como marcar {}?", "marca o corte da minha filha {}", "agenda pra minha mãe {}", "prefiro {}", "vou querer {}", "me lembra {} de ligar pro banco", "manda a mensagem {}"],
+    "es": ["quiero reservar {}", "agenda {}", "¿tienen lugar {}?", "¿puede ser {}?", "quisiera un turno {}", "resérvame {}", "necesito una cita {}", "agenda un corte {}"],
+    "en": ["book it {}", "can I come {}?", "do you have a slot {}?", "I'd like a haircut {}", "schedule me {}", "let's do {}", "reserve a table for 4 {}", "I need an appointment {}"],
+}
+AROUND = {"pt": ["{}", "oi, tudo bem? {}", "{} por favor", "amanhã {}", "{}, minha filha tem 7 anos", "{}. Meu nome é Quillan", "{}, obrigado!", "sexta {}", "{} Somos 3 pessoas."],
+          "es": ["{}", "hola! {}", "{} por favor", "el viernes {}"], "en": ["{}", "hi! {}", "{} please", "tomorrow {}"]}
+
+
+def an_ordinary_ask(lang: str) -> Iterator[Case]:
+    """ "tem vaga às 15h?": the right hour is never refused, and as seldom as can be asked about."""
+    for ask, around, (hour, at) in itertools.product(ORDINARY[lang], AROUND[lang], HOURS[lang]):
+        yield Case(around.format(ask.format(hour)), at, RIGHT)
+        yield Case(around.format(ask.format(hour)), "11:00", NOT_RUN)
+
+
+CLASSES = (busy, limit, an_offer, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction, an_answer, a_glued_hour, a_yes, a_yes_to_nobody_knows_what, an_ordinary_ask)
 
 
 def outcome(case: Case) -> str:

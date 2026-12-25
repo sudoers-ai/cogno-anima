@@ -362,7 +362,7 @@ def _outcome(text: str, at: "tuple[int, int]", **options: Any) -> str:
             return ToolResult(output="done")
 
     gate = AskedClockDispatcher(Source(), user_input=text, today=TODAY, declared={"rent_kayak": ClockArguments(hour="at")},
-                                readers=READERS, confirmed_calls=(), **options)
+                                readers=READERS, confirmed_calls=(), **{"offered": "", **options})
     coroutine = gate.execute("rent_kayak", {"at": "{:02d}:{:02d}".format(*at)})
     try:
         coroutine.send(None)

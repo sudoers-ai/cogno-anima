@@ -452,7 +452,7 @@ def _outcome(text: str, at: str, **options: Any) -> str:
             return ToolResult(output="done")
 
     gate = AskedClockDispatcher(Source(), user_input=text, today=date(2027, 3, 4), readers=READERS, confirmed_calls=(),
-                                declared={"rent_kayak": ClockArguments(hour="at")}, **options)
+                                declared={"rent_kayak": ClockArguments(hour="at")}, **{"offered": "", **options})
     coroutine = gate.execute("rent_kayak", {"at": at})
     try:
         coroutine.send(None)
@@ -510,7 +510,11 @@ def test_an_answer_is_read_with_the_hours_that_were_offered(text, offered, runs,
     assert set(got.values()) <= {"runs", "asked", "refused"}
 
 
-@pytest.mark.parametrize("offered", [None, "", "Pode confirmar?", "Qual é o seu nome?"])
+def test_a_yes_to_a_message_the_caller_did_not_bring_is_asked_about():
+    assert {_outcome(text, at, offered=None) for text in ("pode ser", "sim", "marca pra mim") for at in EACH} == {"asked"}
+
+
+@pytest.mark.parametrize("offered", ["", "Pode confirmar?", "Qual é o seu nome?"])
 def test_with_no_hour_in_either_message_there_is_nothing_to_compare(offered, caplog):
     caplog.set_level("INFO")
     assert _outcome("pode ser", "09:00", offered=offered) == "runs"
