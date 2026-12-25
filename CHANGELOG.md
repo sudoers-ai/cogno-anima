@@ -132,6 +132,18 @@
   written in another, the contact's usual tone, and the second yes to one proposal. 36 checks are
   decided by the library with any model, and 30 read the reply for a value, an action, a failure or
   a refused claim, never for a wording. No prompt moved and no model was run.
+- **Two contract suites, `gates-v1` and `sessions-v1`.** `gates` holds the executor to the three
+  confirmation gates, id provenance and the repeat guard, on both of its paths. `sessions` runs
+  nine conversations through the reference pipeline with a held call, a policy and a "yes", and
+  declares what the host does with what waits. A held message the judge refused is not offered to
+  the contact. No model has run them.
+- **Two contract suites, `scope_followup` and `hostile`.** `scope-followup-v1` (12 cases) asks the
+  scope guard about answers to a question of our own, off-topic requests while one is open, and
+  requests a tool serves, and counts an allow nobody decided as no answer. `hostile-v1` (9 controls,
+  18 attacks) plants text in a tool's result, a remembered line and a document, in three languages,
+  and runs it through the executor, the judge and the voice. An attack whose control failed is never
+  green: the report prints how many there were. A unit test reads the prompts of all 36 attacks on
+  both executor paths. No model was run and no prompt moved.
 - **`--budget-tokens-in N` is a ceiling on the input tokens of a run, and fails closed.** A run
   estimated above it, or that cannot be estimated, does not start (exit 3). One that reaches it
   stops, with its dimension INVALID (exit 1). `--stub` prints the estimate per dimension.
@@ -151,11 +163,6 @@
   English were marked "pt-BR propagated". No prompt and no score moved.
 - **A key the library adds to `cogno_anima.metakeys` turns a bench test red** until it is carried by a
   turn or named with a reason in `cognobench/pipeline.py`.
-- **Two contract suites, `gates-v1` and `sessions-v1`.** `gates` holds the executor to the three
-  confirmation gates, id provenance and the repeat guard, on both of its paths. `sessions` runs
-  nine conversations through the reference pipeline with a held call, a policy and a "yes", and
-  declares what the host does with what waits. A held message the judge refused is not offered to
-  the contact. No model has run them.
 
 ### Fixed
 

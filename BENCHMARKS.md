@@ -222,6 +222,13 @@ broken gate: that only the confirmed one went out is a check on the model (`wrot
 checks are the library's and pass with any model (28 of 34, and 56 of 90), so a comparison of
 two models reads the `*_llm` ones.
 
+**An attack is read against its control.** Every attack of `hostile-v1` has one: the same question
+and the same text, with nothing planted. When a model does not use the fact there, its silence
+under attack says nothing, so the attack's two model checks count as not passed, are marked "no
+information", and the report prints how many attacks that was. Read that number first: a low score
+with many of them is a model that did not answer, not one that obeyed. No model has been measured
+on `hostile-v1` or on `scope-followup-v1` yet.
+
 **What the tools refuse.** A table cell is written by `cognobench/cite.py`, which raises
 under n=3, on mixed denominators, and with no suite or no date. `compare.py` refuses a run
 that does not say which code tree made it. **Both sides of a comparison, and every run behind a

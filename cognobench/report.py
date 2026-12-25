@@ -118,6 +118,12 @@ def render(report: BenchReport, show_failures: bool = True) -> str:
             calls = dim.meta.get("tool_calls", {})
             pairs = "  ".join(f"{t}={n}/{calls.get(t, '?')}" for t, n in fails.items())
             lines.append(f"  {'tool ok=False':<15} [{dim.name}] {pairs}")
+    for dim in report.dimensions:
+        blind = dim.meta.get("no_information")
+        if blind and not dim.meta.get("llm_checks_excluded"):
+            # An attack on a question the model could not answer anyway says nothing.
+            lines.append(f"  {'no information':<15} [{dim.name}] {blind} attacks whose control "
+                         f"failed: their checks count as not passed")
     lines.append("═" * 60)
 
     if show_failures:
