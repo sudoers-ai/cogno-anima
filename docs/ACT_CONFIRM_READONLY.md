@@ -143,6 +143,12 @@ declared destructive, while C can be raised by any skill on any call, with no po
 anywhere. And it supersedes A's trigger in practice — A guesses from how the user PHRASED the
 request and has no reader; C is a fact about what the skill found.
 
+**The rule that EVERY write asks is a host's, and there is a wrapper for it.**
+`cogno_anima.tools.WriteConfirmingDispatcher` answers `requires_confirmation` for each write its tables
+do not exempt, so B holds it. A tool that raises C is named there with the argument its proposal hands
+back: held by B it would never run, and C would never ask. `HesitantWriteDispatcher` is A narrowed to
+the writes: a tentative turn makes the exempt ones ask, and masks nothing. Both are in `docs/TOOLS.md`.
+
 **What C promises.** A `True` is a promise that nothing was committed, and the core enforces it
 rather than trusting it: the call is recorded `ok=False`, and `committed_this_turn` requires
 `ok` **and** `side_effect`, so a proposal can never be counted as a write however the skill

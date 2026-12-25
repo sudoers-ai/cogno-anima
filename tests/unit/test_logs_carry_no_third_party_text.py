@@ -80,6 +80,7 @@ _PINNED: "dict[str, set[str]]" = {
     "named": {"len(shown)"},
     "neutral": {"state['valence_ema'] if state else '?'"},
     "offered": {"len(offered)"},
+    "offered_unclassified": {"offered"},
     "ok": {"r.ok"},
     "probed": {"len(lines)"},
     "refused": {"int(refused)"},

@@ -23,7 +23,7 @@ herdava o buraco.
 
 **Desde que os invólucros do host entraram nesta lib, ela TEM classes com `__getattr__`** —
 `CommitRecordingDispatcher`, `ConfirmArgumentRecordingDispatcher`, `IdProvenanceDispatcher`,
-`IdempotentDispatcher`, `PreJudgeDispatcher` —
+`IdempotentDispatcher`, `PreJudgeDispatcher`, `HesitantWriteDispatcher`, `DeEscalationDispatcher` —
 e isso NÃO contradiz o que está escrito acima: nelas o `__getattr__` encaminha o que o
 invólucro não medeia (um contador, um predicado de política mais fino que um chamador vai
 buscar abaixo), enquanto os membros que DECIDEM a sonda são ligados à INSTÂNCIA por
@@ -188,11 +188,14 @@ def _build(klass, inner):
     """Um invólucro de cada tipo, com o segundo argumento que cada um exige."""
     from cogno_anima.tools import (CommitRecordingDispatcher,
                                    ConfirmArgumentRecordingDispatcher,
+                                   DeEscalationDispatcher,
+                                   HesitantWriteDispatcher,
                                    IdempotentDispatcher,
                                    IdProvenanceDispatcher,
                                    InMemoryIdempotencyStore,
                                    PreJudgeDispatcher,
-                                   PreJudgeSink)
+                                   PreJudgeSink,
+                                   TurnSignals)
 
     fabricas = {
         CommitRecordingDispatcher: lambda i: CommitRecordingDispatcher(i, []),
@@ -202,6 +205,8 @@ def _build(klass, inner):
             i, InMemoryIdempotencyStore(), scope="t:u", rules={}),
         PreJudgeDispatcher: lambda i: PreJudgeDispatcher(
             i, judge=lambda p: None, sink=PreJudgeSink()),
+        HesitantWriteDispatcher: lambda i: HesitantWriteDispatcher(i, turn=TurnSignals()),
+        DeEscalationDispatcher: lambda i: DeEscalationDispatcher(i, turn=TurnSignals(), allow=()),
     }
     assert klass in fabricas, (
         f"`{klass.__name__}` é um invólucro novo desta lib e ninguém lhe deu construtor aqui — "
@@ -212,7 +217,7 @@ def _build(klass, inner):
 def test_the_shipped_wrappers_are_actually_found():
     """Guarda a guarda: um `_shipped_wrappers` que devolvesse `[]` deixaria os dois testes
     seguintes verdes sobre um universo vazio — a forma de defeito que este ficheiro combate."""
-    assert len(_shipped_wrappers()) >= 5
+    assert len(_shipped_wrappers()) >= 7
 
 
 def test_every_wrapper_this_package_ships_binds_its_policy():

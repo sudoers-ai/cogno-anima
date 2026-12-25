@@ -34,10 +34,10 @@ reference host documents its side in its own `LOGGING.md`.
 
 - **ERROR** — never emitted. A fatal error becomes an exception and propagates; the host logs
   the ERROR.
-- **WARNING** — 57 calls. A condition that was recovered or handled: a reply a stage had to
+- **WARNING** — 60 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
-- **INFO** — 23 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
+- **INFO** — 24 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
   `id`, `ego`), the EGO's `start` and each `step`, the cumulative drift, the scope verdict, the
   judge's approval, the voice, and what a tool wrapper decided.
 - **DEBUG** — 2 calls: a retry the EGO loop blocked (`blocked_retry`) and the NER's domains
@@ -143,6 +143,10 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.pre_judge` | `judge_pre_confirmed_failed` (`tool`) | WARNING, with a traceback | the host's `confirmed` raised; the call is treated as not confirmed |
 | `cogno_anima.tools.pre_judge` | `judge_pre_confirm_failed` (`tool`) | WARNING, with a traceback | the host's `confirm` raised; a neutral proposal is used |
 | `cogno_anima.tools.pre_judge` | `judge_pre_launch_failed` (`tool`) | WARNING, with a traceback | a pre-judgement could not be started; the call runs unjudged |
+| `cogno_anima.tools.write_policy` | `policy_unreadable` (`tool`) | WARNING | a policy method raised or did not answer with a boolean; the strict answer is used |
+| `cogno_anima.tools.write_policy` | `self_confirming_probe_failed` (`tool`) | WARNING | the source's schema raised while the gate looked for the argument that lets a tool ask by itself; the call is held |
+| `cogno_anima.tools.write_policy` | `hesitant_hold` (`tool`) | INFO | a write the policy exempts was held because the person was tentative |
+| `cogno_anima.tools.write_policy` | `deescalation_mask_degraded` (`offered_unclassified`) | WARNING | a tool of a frustrated turn could not be classified (no policy, a policy that raised, an answer that is no boolean): it was not offered, or, under the unsafe option `offer_unclassified`, it was |
 | `cogno_anima.utils` | `truncated_response` (`stage`, `attempt`, `attempts`, `chars`) | WARNING | a JSON stage's reply arrived cut mid-stream and the call is made again; `stage` is the stage that asked |
 
 `judge_pre_enforced` is emitted from two places with the same fields. It has one row.
@@ -264,6 +268,7 @@ There is no class for text, and no digest is logged today.
 | `named` | count | how many tools the scope guard's table names |
 | `neutral` | count | the contact's valence average, or `?` |
 | `offered` | count | how many options were offered |
+| `offered_unclassified` | count | a boolean: the turn was offered a tool nobody classified, which may write |
 | `ok` | count | a boolean |
 | `outcome` | closed | the selector's outcome, or the pre-judge's (`executed`, `held`, `executed_fail_open`) |
 | `path` | closed | `native` or `text` |

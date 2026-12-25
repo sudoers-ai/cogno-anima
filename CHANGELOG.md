@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table
+## Unreleased — the prompt guard matches headers, fences and markers as they read; the scope guard's tool table; a write policy
 
 ### Added
 
@@ -13,6 +13,14 @@
   (`event=scope_table_truncated`). A tool's name and description, and the note, are one line each and
   go through the prompt guard; a long description is cut before it is filtered. No prompt of the core
   moved, and no model was run. → `docs/stages/SUPEREGO_SCOPE.md`, `docs/PROMPT_GUARD.md`
+- **`cogno_anima.tools.write_policy`**: a write asks before it commits, by default.
+  `WriteConfirmingDispatcher` goes around a source, `HesitantWriteDispatcher` and
+  `DeEscalationDispatcher` around the composed dispatcher; `TurnSignals`, `signals_from_id` and
+  `delegation_record` are the turn's half. The package names no tool: which writes are exempt, which
+  never ask, which ask by themselves and which a frustrated turn still offers are arguments. With an
+  empty table every write asks. What a source says needs confirmation is held whatever the tables say,
+  even when the same source calls the tool a read, and a policy that raises or does not answer with a
+  boolean is read as the strict answer. → `docs/TOOLS.md`
 - **`cogno_anima.security.visible_text`**: `visible_text(text)` is the text without the characters no
   screen shows, and `visible(value)` the same over a JSON value. Letters, accents, spaces, line breaks
   and emoji stay byte for byte. For a host to apply where a text enters.

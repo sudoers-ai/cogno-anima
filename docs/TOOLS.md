@@ -145,8 +145,58 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   `enforce` the wrapper is the shadow byte for byte (`test_pre_judge_enforce.py`, `docs/ACT_CONFIRM_READONLY.md` § enforcement). Build a fresh
   instance and sink per turn.
 
+- **The write policy: `WriteConfirmingDispatcher`, `HesitantWriteDispatcher`,
+  `DeEscalationDispatcher`** (`tools/write_policy.py`) — a write asks before it commits, by default.
+  Gate B holds what a source marks destructive; whether CREATING a record needs the person's OK is a
+  rule of the host, and leaving it to the prompt means a model that skips the proposal has already
+  written. The mechanism is here and **no tool is named here**: the four tables are arguments.
+  - **Where each one goes.** `WriteConfirmingDispatcher` around each source, INSIDE the router.
+    `DeEscalationDispatcher` and then `HesitantWriteDispatcher` around the composed dispatcher. The
+    last two read `TurnSignals`, an object the caller places before the turn and fills after the ID
+    (`signals_from_id`).
+  - **`exempt`** — writes that ask nobody. An exemption never lowers what the source itself marked
+    destructive. `extra_confirm` holds a name whatever the tables say and is read first. `aliases`
+    (`{function: the name in the tables}`) is for a skill whose functions are one entry of the
+    catalog: the tables are read under both names.
+  - **`self_confirming`** (`{tool: argument}`) — a tool that reads and then asks (gate C) is not held
+    by name, because held by name it never runs and never asks. It counts only while the source
+    DECLARES that argument in its schema: a probe of capability, not a list of trusted names. The
+    argument carries what the proposal hands back, so it has to be something a caller cannot know
+    before the proposal. `confirms_itself(name)` is the same question for a layer above; where a
+    layer does not forward it, nobody answers and the write is held.
+  - **`never_held`** — writes for which being asked is the harm (the way out to a human being). It is
+    read BEFORE the inner verdict, on every turn, and never waives what the source marked
+    destructive (`source_requires_confirmation`, which the router forwards). A name here belongs in
+    `exempt` as well: if asking is the harm, it is whichever gate asks.
+  - **`allow`** (required) — what a frustrated turn still offers besides the reads. It has to hold
+    everything in `never_held`: a held write is offered again on the next turn and a masked one is
+    not. It is read by name, before any question to the policy, so the way out does not depend on a
+    source that answers. `confirmed` adds what the person already said yes to.
+  - **A tentative turn only tightens.** The exempt writes ask too; a read does not, and a source with
+    no policy does not, because without the protocol gate B does not exist. `checked_elsewhere` is for
+    a write that a layer above asks about after checking the call.
+  - **What the source says needs confirmation is held**, whatever a table says and even when the same
+    source says that the tool does not write. A layer is asked `source_requires_confirmation` and
+    `requires_confirmation`; a member that is absent or `None` is no answer, and the other one decides.
+    The one thing that is not held is a name in `never_held` whose confirmation is only a gate's: its
+    blanket rule, or its `extra_confirm`.
+  - **What lets a write through is exactly `False`.** A policy that raises, or answers with something
+    that is no boolean, is read as the strict answer (`event=policy_unreadable`). In the mask, a tool
+    nobody could classify is not offered. `offer_unclassified=True` offers it: it is the unsafe legacy
+    behaviour, and over a source with no policy it lifts the whole mask. Each time it offers something
+    the log says so (`event=deescalation_mask_degraded offered_unclassified=True`).
+  - **With no envelope** (`turn=None`) every turn is tentative, and masked.
+  - `delegation_record(signals, stop_reason=…)` is the record of a hand-over to another persona. A
+    record with a target never leaves with `offered=None`, and a `False` always says why.
+  - `tests/unit/test_a_write_asks_first.py` tries each rule on the composed chain, not only on its
+    class, and walks every cell of the decision: each answer a source may give, the layers over it, the
+    turn, and the tables.
+
 The two recorders, the idempotency guard and the pre-judge bind their policy conditionally (they add
-no verdict of their own, so claiming one would be a lie about the source); the provenance guard and the router DECLARE it, answering the EGO's
-own fail-safe defaults, because both must answer on behalf of a source that may have none.
+no verdict of their own, so claiming one would be a lie about the source), and so does the mask. The
+tentative-turn wrapper overrides `requires_confirmation`, which it tightens, and binds `is_mutating`.
+The provenance guard, the write gate and the router DECLARE it: the first and the last answer the EGO's
+own fail-safe defaults, and the write gate that everything writes, because all three must answer on
+behalf of a source that may have none.
 `tests/unit/test_protocol_probe_contract.py` derives the wrapper list from the package and fails a new
 wrapper that arrives without the binding — the rule is pinned by mechanism, not by a hand-written list.
