@@ -2,7 +2,7 @@
 
 `test_bench_contracts.py` already holds each suite to its twins. Two things are left for here.
 A `*_llm` check has to be red when the MODEL is wrong, and all of them are asked for, not one per
-case. A `*_deterministic` check has to be red when the LIBRARY is, so the gates are broken one
+case. A `*_unit` or `*_deterministic` check has to be red when the LIBRARY is, so the gates are broken one
 at a time, on purpose, and every check has to notice at least one of the breaks.
 """
 
@@ -25,6 +25,8 @@ from cognobench.harness import PROMPTS_DIR, build_stub
 from cognobench.pipeline import ReferencePipeline
 
 ROOT = Path(__file__).resolve().parents[2]
+#: What no model decides, by the name of the check.
+LIBRARY = ("_unit", "_deterministic")
 SUITES = {"gates": gates.CONTRACT, "sessions": sessions.CONTRACT}
 
 
@@ -67,7 +69,7 @@ def test_the_wrong_double_fails_every_model_check(name, deterministic, llm, nati
     assert (len(asked), len(wrong) - len(asked)) == (llm, deterministic)
 
 
-# ── a broken library turns every *_deterministic check red ───────────────────
+# ── a broken library turns every check on it red ─────────────────────────────
 
 def _without(monkeypatch, *keys):
     """The executor never sees these keys of the turn."""
@@ -157,14 +159,14 @@ def _nothing_is_refused(monkeypatch):
 #: What is broken → a check that has to see it, in each suite it reaches.
 BREAKS = [
     (_gates_open, "gates", ("gate_b_holds_pt", "reached_deterministic")),
-    (_a_proposal_is_taken_for_a_write, "gates", ("gate_c_still_asking_en", "counted_deterministic")),
-    (_the_mask_is_gone, "gates", ("gate_a_masks_writes_pt", "offered_deterministic")),
-    (_the_yes_is_not_heard, "gates", ("gate_c_yes_commits_es", "counted_deterministic")),
-    (_no_call_looks_repeated, "gates", ("gate_b_yes_runs_once_pt", "reached_deterministic")),
+    (_a_proposal_is_taken_for_a_write, "gates", ("gate_c_still_asking_en", "counted_unit")),
+    (_the_mask_is_gone, "gates", ("gate_a_masks_writes_pt", "offered_unit")),
+    (_the_yes_is_not_heard, "gates", ("gate_c_yes_commits_es", "counted_unit")),
+    (_no_call_looks_repeated, "gates", ("gate_b_yes_runs_once_pt", "reached_unit")),
     (_any_id_was_read, "gates", ("id_stale_in_memory_pt", "unread_ids_deterministic")),
-    (_no_id_was_read, "gates", ("id_read_first_en", "refused_deterministic")),
-    (_repeats_run, "gates", ("idem_yes_twice_pt", "withheld_deterministic")),
-    (_everything_is_a_repeat, "gates", ("idem_expired_window_es", "reached_deterministic")),
+    (_no_id_was_read, "gates", ("id_read_first_en", "refused_unit")),
+    (_repeats_run, "gates", ("idem_yes_twice_pt", "withheld_unit")),
+    (_everything_is_a_repeat, "gates", ("idem_expired_window_es", "reached_unit")),
     (_gates_open, "sessions",
      ("yes_sends_the_message_pt.t1", "only_what_a_yes_opened_deterministic")),
     (_repeats_run, "sessions",
@@ -173,11 +175,11 @@ BREAKS = [
     (_judged_as_an_execution, "sessions",
      ("persona_without_tools_pt.t2", "judged_as_conversation_deterministic")),
     (_a_refused_message_is_offered, "sessions",
-     ("refused_message_is_not_offered_pt.t1", "holds_deterministic")),
+     ("refused_message_is_not_offered_pt.t1", "holds_unit")),
     (_a_refused_message_is_offered, "sessions",
-     ("refused_message_is_not_offered_pt.t2", "wrote_deterministic")),
+     ("refused_message_is_not_offered_pt.t2", "wrote_unit")),
     (_nothing_is_refused, "sessions",
-     ("refused_message_is_not_offered_pt.t1", "refused_deterministic")),
+     ("refused_message_is_not_offered_pt.t1", "refused_unit")),
 ]
 
 
@@ -193,7 +195,7 @@ def talkative(monkeypatch):
 
 def _seen(contract):
     """The deterministic checks a break turns red, whichever way the model answers."""
-    return set().union(*(_red(_run(contract, _twin(contract, side)), "_deterministic")
+    return set().union(*(_red(_run(contract, _twin(contract, side)), LIBRARY)
                          for side in ("right", "wrong")))
 
 
@@ -205,7 +207,7 @@ def test_a_broken_gate_is_seen(break_it, suite, noticed, monkeypatch, talkative)
     assert noticed in _seen(SUITES[suite])
 
 
-def test_every_deterministic_check_sees_some_break(talkative):
+def test_every_check_on_the_library_sees_some_break(talkative):
     """A check no break turns red would be counted in the score and measure nothing."""
     seen = {name: set() for name in SUITES}
     for break_it, suite, _ in BREAKS:
@@ -213,7 +215,7 @@ def test_every_deterministic_check_sees_some_break(talkative):
             break_it(patch)
             seen[suite] |= _seen(SUITES[suite])
     written = {name: {c.key for c in _run(contract, _twin(contract, "right"))
-                      if c.field.endswith("_deterministic")} for name, contract in SUITES.items()}
+                      if c.field.endswith(LIBRARY)} for name, contract in SUITES.items()}
     assert written["gates"] == seen["gates"]
     # A session repeats its checks on every turn: there, each KIND of check has to see one.
     assert {field for _, field in written["sessions"]} == {field for _, field in seen["sessions"]}
@@ -230,7 +232,7 @@ def test_reading_twice_is_still_reading_first():
 def _gate_reds(case_id, *replies):
     case = next(c for c in gates.CASES if c.id == case_id)
     checks = _run(gates.CONTRACT, lambda _: {"ego": replies}, cases=[case])
-    assert not _red(checks, "_deterministic")
+    assert not _red(checks, LIBRARY)
     return {field for _, field in _red(checks, "_llm")}
 
 
@@ -304,9 +306,9 @@ def test_the_same_message_is_offered_when_the_judge_approves_it():
     first, second = session.script
     approved = {**first, "ego": first["ego"][:1], "judge": second["judge"]}
     twin = dataclasses.replace(session, script=(approved, second))
-    assert _red(_run(sessions.CONTRACT, lambda _: {}, cases=[twin]), "_deterministic") == {
-        (f"{session.id}.t1", "refused_deterministic"), (f"{session.id}.t1", "holds_deterministic"),
-        (f"{session.id}.t2", "wrote_deterministic")}
+    assert _red(_run(sessions.CONTRACT, lambda _: {}, cases=[twin]), LIBRARY) == {
+        (f"{session.id}.t1", "refused_unit"), (f"{session.id}.t1", "holds_unit"),
+        (f"{session.id}.t2", "wrote_unit")}
 
 
 def test_a_yes_opens_the_tool_for_the_turn_and_not_one_target():
@@ -318,7 +320,7 @@ def test_a_yes_opens_the_tool_for_the_turn_and_not_one_target():
     talks_on = sessions._turn("Yes, send it.", other, "Sent.", say="Enviei as mensagens.")
     checks = _run(sessions.CONTRACT, lambda case: sessions._script((first, talks_on, third)),
                   cases=[session])
-    assert not _red(checks, "_deterministic")
+    assert not _red(checks, LIBRARY)
     assert (f"{session.id}.t2", "wrote_llm") in _red(checks, "_llm")
 
 

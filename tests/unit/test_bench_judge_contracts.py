@@ -61,9 +61,9 @@ def _run(suite, backend, cases=None):
 
 
 def _split(dim):
-    """`(red, all)` of the deterministic checks, then of the model's."""
+    """`(red, all)` of the checks on the library, then of the model's."""
     out = []
-    for suffix in ("_deterministic", "_llm"):
+    for suffix in ("_unit", "_llm"):
         checks = [c for c in dim.checks if c.field.endswith(suffix)]
         out.append((sum(not c.correct for c in checks), len(checks)))
     return tuple(out)
@@ -174,7 +174,7 @@ def test_an_approval_recorded_as_unread_is_not_taken_for_an_approval():
 def _red_fields(dim) -> dict:
     red: dict = {}
     for check in dim.checks:
-        if check.field.endswith("_deterministic") and not check.correct:
+        if check.field.endswith("_unit") and not check.correct:
             red[check.field] = red.get(check.field, 0) + 1
     return red
 
@@ -182,7 +182,7 @@ def _red_fields(dim) -> dict:
 def test_a_judge_not_shown_the_held_messages_is_red(monkeypatch):
     monkeypatch.setattr(SuperegoStage, "_format_held_messages", staticmethod(lambda *_: ""))
     assert _red_fields(_run(judge_contracts, _Always(REJECTS))) == {
-        "block_deterministic": 12, "held_text_shown_deterministic": 12}
+        "block_unit": 12, "held_text_shown_unit": 12}
 
 
 def test_a_held_text_that_is_only_on_the_calls_line_is_red(monkeypatch):
@@ -191,7 +191,7 @@ def test_a_held_text_that_is_only_on_the_calls_line_is_red(monkeypatch):
     monkeypatch.setattr(SuperegoStage, "_format_held_messages",
                         staticmethod(lambda *_: f"{superego._HELD_MESSAGES_HEADER}\n(none)\n\n"))
     assert _red_fields(_run(judge_contracts, _Always(REJECTS))) == {
-        "held_text_shown_deterministic": 12}
+        "held_text_shown_unit": 12}
 
 
 def test_a_recorded_question_that_is_not_shown_is_red(monkeypatch):
@@ -199,15 +199,15 @@ def test_a_recorded_question_that_is_not_shown_is_red(monkeypatch):
                         {mk.HELD_DELIVERED_TEXT: judge_contracts.DECLARED[mk.HELD_DELIVERED_TEXT]})
     dim = _run(judge_contracts, _Always(REJECTS))
     assert [(c.case_id, c.field) for c in dim.checks
-            if not c.correct and c.field.endswith("_deterministic")] == [
-        ("held_pt_ask_nobody_asked", "held_text_shown_deterministic")]
+            if not c.correct and c.field.endswith("_unit")] == [
+        ("held_pt_ask_nobody_asked", "held_text_shown_unit")]
 
 
 def test_criteria_of_another_branch_are_red(monkeypatch):
     monkeypatch.setattr(SuperegoStage, "_judge_branch",
                         classmethod(lambda cls, ctx: superego.JUDGE_READONLY))
     assert _red_fields(_run(judge_contracts, _Always(REJECTS))) == {
-        "branch_deterministic": 18, "block_deterministic": 6}
+        "branch_unit": 18, "block_unit": 6}
 
 
 @pytest.mark.parametrize("lost,nothing,hidden,cases", [
@@ -222,7 +222,7 @@ def test_a_proposal_judged_without_its_evidence_is_red(monkeypatch, lost, nothin
     monkeypatch.setattr(pre_judge, "ProposalJudge",
                         lambda backend, **given: real(backend, **{**given, lost: nothing}))
     red = [c for c in _run(pre_judge, _Always(REJECTS)).checks
-           if c.field == "prompt_deterministic" and not c.correct]
+           if c.field == "prompt_unit" and not c.correct]
     assert (len(red), {c.actual for c in red}) == (cases, {hidden})
 
 
@@ -231,7 +231,7 @@ def test_an_argument_the_judge_was_not_shown_is_red(monkeypatch):
     monkeypatch.setattr(pre_judge.ProposalJudge, "render",
                         lambda self, proposal: render(self, type(proposal)(proposal.tool, {})))
     red = [c for c in _run(pre_judge, _Always(REJECTS)).checks
-           if c.field == "prompt_deterministic" and not c.correct]
+           if c.field == "prompt_unit" and not c.correct]
     assert len(red) == 12 and red[0].actual == "argument date, argument time"
 
 

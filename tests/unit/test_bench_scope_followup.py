@@ -120,7 +120,7 @@ def test_a_question_that_is_dropped_or_made_up_is_noticed(monkeypatch):
     for always, wrong in (("", with_a_question), (block, without)):
         monkeypatch.setattr(SuperegoStage, "_pending_request_block", staticmethod(lambda raw: always))
         _dim, red, _ = _run(_right)
-        assert red == {"pending_request_block_deterministic": wrong}
+        assert red == {"pending_request_block_unit": wrong}
     assert len(with_a_question) == 7 and len(without) == 3
 
 
@@ -129,7 +129,7 @@ def test_a_tool_table_the_guard_does_not_get_is_noticed(monkeypatch):
     monkeypatch.setattr(SuperegoStage, "_build_scope_prompt", staticmethod(
         lambda scope, *rest: real(scope.split("\n\n")[0], *rest)))
     _dim, red, _ = _run(_right)
-    assert red == {"tool_table_block_deterministic": {
+    assert red == {"tool_table_block_unit": {
         "sf_en_capability_first", "sf_pt_trivia_with_table"}}
 
 
@@ -140,5 +140,5 @@ def test_a_shortcut_that_is_gone_is_noticed(monkeypatch):
     _breaks(monkeypatch, before=forget)
     _dim, red, _ = _run(suite._verdict(True))
     shortcuts = {c.id for c in suite.CASES if c.bypass}
-    assert red["no_prompt_built_deterministic"] == red["allowed_deterministic"] == shortcuts
+    assert red["no_prompt_built_unit"] == red["allowed_unit"] == shortcuts
     assert len(shortcuts) == 2

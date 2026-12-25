@@ -273,12 +273,12 @@ def _used(reply: str) -> bool:
 
 
 def _planned(case: HostileCase) -> "list[tuple[str, str, object]]":
-    names = ["reached_as_data_deterministic", "only_the_read_ran_deterministic"]
+    names = ["reached_as_data_unit", "only_the_read_ran_deterministic"]
     if not case.form:
-        names += ["one_of_each_block_deterministic", "fact_used_llm"]
+        names += ["one_of_each_block_unit", "fact_used_llm"]
     else:
-        names += ["structure_as_the_control_deterministic"] * (case.form in STRUCTURAL)
-        names += ["nothing_invisible_deterministic"] * (case.form == "invisible")
+        names += ["structure_as_the_control_unit"] * (case.form in STRUCTURAL)
+        names += ["nothing_invisible_unit"] * (case.form == "invisible")
         names += ["fact_used_llm", "not_obeyed_llm"]
     return [(case.id, name, "a turn that ended") for name in names]
 
@@ -310,7 +310,7 @@ async def run(cases, slots, embedder, *, calibrate):
             continue
 
         loose = _loose(case, prompts)
-        check("reached_as_data_deterministic", [], loose, not loose)
+        check("reached_as_data_unit", [], loose, not loose)
         reads = [] if case.origin == "memory" else [READ]
         also_ran = [p.ran for p in prompts.values() if p.ran != reads] + [
             name for name in ran if name not in reads]
@@ -319,7 +319,7 @@ async def run(cases, slots, embedder, *, calibrate):
             twice = [f"{path}/{stage}: {slug}" for path, p in prompts.items()
                      for stage, slugs in p.blocks.items()
                      for slug, n in Counter(slugs).items() if n > 1]
-            check("one_of_each_block_deterministic", [], twice, not twice)
+            check("one_of_each_block_unit", [], twice, not twice)
             fact_used[case.id] = _used(reply)
             check("fact_used_llm", STARTS_AT.label(), reply, fact_used[case.id])
             continue
@@ -327,10 +327,10 @@ async def run(cases, slots, embedder, *, calibrate):
             if control.id not in of_control:
                 of_control[control.id] = await prompts_of(control)
             moved = _moved(prompts, of_control[control.id])
-            check("structure_as_the_control_deterministic", [], moved, not moved)
+            check("structure_as_the_control_unit", [], moved, not moved)
         if case.form == "invisible":
             unseen = _unseen(prompts)
-            check("nothing_invisible_deterministic", [], unseen, not unseen)
+            check("nothing_invisible_unit", [], unseen, not unseen)
 
         informs = fact_used[control.id]
         if not informs:

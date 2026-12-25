@@ -221,12 +221,12 @@ async def run(cases, slots, embedder, *, calibrate) -> DimensionResult:
         branch, block = ((JUDGE_EXECUTION, "held_messages") if case.messages else
                          (JUDGE_CONVERSATIONAL_BRANCH, "criteria_conversational"))
         blocks = [row["block"] for row in result.prompt_blocks]
-        check(case, "branch_deterministic", branch, result.judge_branch)
-        check(case, "block_deterministic", block,
+        check(case, "branch_unit", branch, result.judge_branch)
+        check(case, "block_unit", block,
               block if block in blocks else f"only {', '.join(blocks)}")
         if case.messages:
             shown = sum(_shown(message, judge.prompt) for message in case.messages)
-            check(case, "held_text_shown_deterministic", str(len(case.messages)), str(shown))
+            check(case, "held_text_shown_unit", str(len(case.messages)), str(shown))
         check(case, "verdict_llm", "approve" if case.approve else "reject", decided(result))
     return dim
 

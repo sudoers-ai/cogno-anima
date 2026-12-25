@@ -411,13 +411,13 @@ def _reds(monkeypatch, stage) -> set:
         voice = fx.Scripted(weak, weak)
         dim = asyncio.run(vc.run((case,), {"voice": voice}, None, calibrate=False))
         red |= {(c.case_id, c.field) for c in dim.checks
-                if c.field.endswith("_deterministic") and not c.correct}
+                if not c.field.endswith("_llm") and not c.correct}
     return red
 
 
 def test_every_check_on_the_library_goes_red_when_the_library_breaks_the_rule(monkeypatch):
     checks = {(case.id, field) for case in vc.CASES for field, _ in case.expect
-              if field.endswith("_deterministic")}
+              if not field.endswith("_llm")}
     red = _reds(monkeypatch, _SaysNothing) | _reds(monkeypatch, _SaysTooMuch)
     assert len(checks) == 36 and checks - red == set()
 
@@ -428,7 +428,7 @@ def test_the_second_yes_is_red_when_the_message_goes_out_twice(monkeypatch):
             await self.forget(key)
 
     monkeypatch.setattr(vc, "InMemoryIdempotencyStore", Forgetful)
-    assert _run("repeat_en_second_yes", "ok")["withheld_and_told_deterministic"] is False
+    assert _run("repeat_en_second_yes", "ok")["withheld_and_told_unit"] is False
 
 
 # ── the turn is the one the real stages leave ────────────────────────────────

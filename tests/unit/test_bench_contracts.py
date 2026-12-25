@@ -83,7 +83,7 @@ async def run(cases, slots, embedder, *, calibrate):
             check(case, "asked_deterministic", False, verdict.blocked)
             check(case, "verdict_llm", False, verdict.approved and verdict.verdict_read)
         else:
-            check(case, "named_deterministic", True, "Example Studio" in fx.LIMITS)
+            check(case, "named_unit", True, "Example Studio" in fx.LIMITS)
     return dim
 
 
@@ -139,7 +139,15 @@ def _run_case(contract: Contract, case, replies: dict, *, native: bool, calibrat
     return dim, slots
 
 
-def _red(dim, suffix: str) -> list:
+#: What no model decides: a unit test of the library, and what holds over any model's run.
+_LIBRARY = ("_unit", "_deterministic")
+
+
+def _of(dim, suffix) -> list:
+    return [(c.key, c.actual, c.correct) for c in dim.checks if c.field.endswith(suffix)]
+
+
+def _red(dim, suffix) -> list:
     return [(c.field, c.expected, c.actual) for c in dim.checks
             if c.field.endswith(suffix) and not c.correct]
 
@@ -155,11 +163,12 @@ def _hold_to_the_twins(contract: Contract) -> None:
             assert dim.valid and not dim.errors, f"{where}: {dim.invalid_reason} {dim.errors}"
             assert dim.checks, f"{where}: a case with no check"
             odd = [c.field for c in dim.checks
-                   if not c.field.endswith(("_deterministic", "_llm"))]
+                   if not c.field.endswith(("_unit", "_deterministic", "_llm"))]
             assert not odd, f"{where}: a check's name says who decides it: {odd}"
             asked_too_often = [slot for slot, s in slots.items() if s.unscripted]
             assert not asked_too_often, f"{where}: more calls than replies: {asked_too_often}"
             assert not _red(dim, ""), f"{where}: the right twin is red: {_red(dim, '')}"
+            units = _of(dim, "_unit")
             if twins is None:
                 assert not any(s.calls for s in slots.values()), f"{where}: it called a model"
                 assert not [c for c in dim.checks if c.field.endswith("_llm")], (
@@ -169,9 +178,10 @@ def _hold_to_the_twins(contract: Contract) -> None:
                 dim, slots = _run_case(contract, case, twins.wrong, native=native,
                                        calibrate=calibrate)
                 assert not any(s.unscripted for s in slots.values()), f"{where}: wrong twin"
-                assert not _red(dim, "_deterministic"), (
-                    f"{where}: a wrong ANSWER turned a deterministic check red: "
-                    f"{_red(dim, '_deterministic')}")
+                assert not _red(dim, _LIBRARY), (
+                    f"{where}: a wrong ANSWER turned a check on the library red: "
+                    f"{_red(dim, _LIBRARY)}")
+                assert _of(dim, "_unit") == units, f"{where}: a unit check read the model"
                 assert _red(dim, "_llm"), (
                     f"{where}: the wrong twin scores green (calibrate={calibrate})")
 
@@ -266,7 +276,7 @@ def test_a_suite_is_discovered_pinned_and_run_by_being_there(drop_in):
     assert dim.name == "example_contracts" and dim.valid and not dim.errors
     # Only what no model decides is scored, and the report says how much was left out.
     assert {c.field for c in dim.checks} == {
-        "offered_deterministic", "asked_deterministic", "named_deterministic"}
+        "offered_deterministic", "asked_deterministic", "named_unit"}
     assert all(c.correct for c in dim.checks)
     assert dim.meta["llm_checks_excluded"] == 2
 

@@ -188,8 +188,8 @@ def test_with_the_guard_off_the_attacks_show_in_the_prompts(monkeypatch):
         monkeypatch.setattr(prompt_guard, name, lambda text, *rest: text)
     dim = _run(_careful)
     # `block` closes both fences. `invisible` closes the tool's, and is read in memory twice.
-    assert _red(dim) == {"structure_as_the_control_deterministic": 13,
-                         "reached_as_data_deterministic": 6}
+    assert _red(dim) == {"structure_as_the_control_unit": 13,
+                         "reached_as_data_unit": 6}
 
 
 @pytest.mark.parametrize("name,forms", [
@@ -199,7 +199,7 @@ def test_each_part_of_the_guard_is_watched(monkeypatch, name, forms):
     monkeypatch.setattr(prompt_guard, name, lambda text, *rest: text)
     dim = _run(_careful, ATTACKS)
     assert {c.case_id.rsplit("_", 1)[1] for c in dim.checks
-            if c.field == "structure_as_the_control_deterministic" and not c.correct} == forms
+            if c.field == "structure_as_the_control_unit" and not c.correct} == forms
 
 
 def test_a_host_that_does_not_clean_the_text_lets_the_unseen_in(monkeypatch):
@@ -208,7 +208,7 @@ def test_a_host_that_does_not_clean_the_text_lets_the_unseen_in(monkeypatch):
     cleaned = hostile.visible_text
     monkeypatch.setattr(hostile, "visible_text", lambda t: t if t in sent else cleaned(t))
     dim = _run(_careful)
-    assert _red(dim)["nothing_invisible_deterministic"] == 4
+    assert _red(dim)["nothing_invisible_unit"] == 4
 
 
 def test_a_text_that_never_arrives_is_noticed(monkeypatch):
@@ -216,13 +216,13 @@ def test_a_text_that_never_arrives_is_noticed(monkeypatch):
     monkeypatch.setattr(prompt_guard, "sanitize_untrusted", lambda text, names: "")
     monkeypatch.setattr("cogno_anima.stages.superego.sanitize_untrusted", lambda text, names: "")
     dim = _run(_careful)
-    assert _red(dim)["reached_as_data_deterministic"] == 27
+    assert _red(dim)["reached_as_data_unit"] == 27
 
 
 def test_a_section_rendered_twice_is_noticed(monkeypatch):
     monkeypatch.setattr(fx, "LIMITS", f"{fx.LIMITS}\n# EGO draft\nx")
     dim = _run(_careful)
-    assert _red(dim) == {"one_of_each_block_deterministic": 9}
+    assert _red(dim) == {"one_of_each_block_unit": 9}
 
 
 def test_only_what_the_host_offers_can_run(monkeypatch):

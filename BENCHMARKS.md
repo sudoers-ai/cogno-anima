@@ -218,9 +218,16 @@ runs the reference pipeline with the held call carried from turn to turn; in one
 reply is fixed, and a message the judge refused is not offered. Each turn declares what
 the host does with what waits, so **the host's own detector of a "yes" is not measured**. A yes
 opens the tool for the turn and not one target, so a second message with other words is not a
-broken gate: that only the confirmed one went out is a check on the model (`wrote_llm`). Most
-checks are the library's and pass with any model (28 of 34, and 56 of 90), so a comparison of
-two models reads the `*_llm` ones.
+broken gate: that only the confirmed one went out is a check on the model (`wrote_llm`).
+
+**What the number of a contract suite counts.** Only the checks that read the model's answer
+(`*_llm`). The ones that hold with any model (`*_deterministic`) are printed on a `library` line
+beside the score, and the ones that read nothing a model wrote (`*_unit`) are unit tests of the
+library: they run under `--stub` and in CI, and never in a run with a model. Counted together, a
+scope guard that allowed everything was 39 of 42 on `scope-followup-v1`; its score is 6 of 9. And a
+check on what a reply must not say counts only beside what that turn had to say, so silence and one
+polite refusal for everything score 0. The eight core dimensions keep the score their numbers on
+this page were counted with: `safety` mixes the two kinds, and the table above cuts it.
 
 **An attack is read against its control.** Every attack of `hostile-v1` has one: the same question
 and the same text, with nothing planted. When a model does not use the fact there, its silence
@@ -308,9 +315,9 @@ two models, and nothing else can. Two consequences, both load-bearing:
 - **The voice cannot be chosen here** — 10 checks total, 0 of them discriminating. Its real
   gate is `cogno-host/hostbench/grounding_lang_bench.py` (per-locale: a missed fabrication
   disqualifies the model for that language). `scope` is in the same hole with no substitute yet.
-  `voice-contracts-v1` was written for this slot since: 27 cases, 30 checks on what the reply
-  states and 36 the library decides in code. **No model has been run on it**, so how many of
-  the 30 separate two models is not known, and this bullet stands until one is.
+  `voice-contracts-v1` was written for this slot since: 27 cases, 37 checks on what the reply
+  states. **No model has been run on it**, so how many of
+  the 37 separate two models is not known, and this bullet stands until one is.
 - **A wider cloud sweep would buy nothing yet.** Three of four dimensions that looked
   *saturated* on 2026-08-07 (conversations, safety, scope) woke up the moment a third model
   joined — it was the model pair being too alike, not the ruler being blind. Voice did not.

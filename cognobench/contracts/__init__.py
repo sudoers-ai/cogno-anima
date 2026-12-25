@@ -8,12 +8,15 @@ finds it, and the runner, the registry of versions and the tests read `discover`
 
 What a suite promises, and `tests/unit/test_bench_contracts.py` holds every one of them to:
 
-* **The name of a check says who decides it.** `*_deterministic` holds with ANY model, so it
-  has to pass under `--stub`. `*_llm` depends on the model: it is left out of a stub's score,
-  and `--calibrate` never turns it green.
+* **The name of a check says who decides it.** `*_llm` reads the model's answer: those are the
+  score of a run, they are left out of a stub's, and `--calibrate` never turns one green.
+  `*_deterministic` is read over the model's run and holds with ANY model, so it has to pass under
+  `--stub`; a run reports it beside its score. `*_unit` reads nothing a model wrote: it is a unit
+  test of the library that needs the suite's turns, run under `--stub` and by the tests, and left
+  out of a run with a model.
 * **Every case brings its red twin.** `twins(case)` gives scripted replies that satisfy every
   check, and scripted replies that must turn at least one `*_llm` check red while the
-  deterministic ones stay green — on both of the executor's paths. A case whose wrong answer
+  others stay green — on both of the executor's paths. A case whose wrong answer
   scores green measures nothing. A case that calls no model answers `None`, and then a call to
   any slot is an error.
 

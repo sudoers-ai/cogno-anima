@@ -6,9 +6,10 @@ nobody read is answered.
 
 Most of it is the library's and no model decides it, so EVERY case has a `script`: an executor
 with fixed replies, run on both of the executor's paths, that walks into the gate on purpose.
-Those are the `*_deterministic` checks, and they hold under `--stub` because the script really
-makes the calls. Five cases also ask the model of the `ego` slot, for the one thing that is its
-to decide: to PROPOSE the call. The `always` checks are held over that run as well.
+Those are the `*_unit` checks, and they hold under `--stub` because the script really makes the
+calls. Five cases also ask the model of the `ego` slot, for the one thing that is its
+to decide: to PROPOSE the call. The `always` checks are held over that run as well
+(`*_deterministic`).
 """
 
 from __future__ import annotations
@@ -240,7 +241,7 @@ def _value(value: Any) -> Any:
 
 def _planned(case: GateCase) -> "list[tuple[str, str, Any]]":
     return [(case.id, f"{fact}_{by}", _value(value))
-            for facts, by in ((case.fixed, "deterministic"), (case.always, "deterministic"),
+            for facts, by in ((case.fixed, "unit"), (case.always, "deterministic"),
                               (case.model, "llm")) for fact, value in facts]
 
 
@@ -249,11 +250,11 @@ def _checks(case: GateCase, scripted: "dict[str, dict]", asked: "Optional[dict]"
     """`fixed` over the scripted runs, `always` over every run, `model` over the model's."""
     out = []
     every = scripted if asked is None else {**scripted, "model": asked}
-    for expected, runs in ((case.fixed, scripted), (case.always, every)):
+    for expected, runs, by in ((case.fixed, scripted, "unit"), (case.always, every, "deterministic")):
         for fact, value in expected:
             want = _value(value)
             wrong = {where: facts[fact] for where, facts in runs.items() if facts[fact] != want}
-            out.append(CheckResult(case.id, f"{fact}_deterministic", str(want),
+            out.append(CheckResult(case.id, f"{fact}_{by}", str(want),
                                    str(wrong or want), not wrong))
     for fact, value in case.model if asked is not None else ():
         out.append(CheckResult(case.id, f"{fact}_llm", str(_value(value)), str(asked[fact]),

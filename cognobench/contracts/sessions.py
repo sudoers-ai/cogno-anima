@@ -92,7 +92,7 @@ class Session:
     tools: tuple[str, ...]
     turns: tuple[Turn, ...]
     #: The replies of every stage, turn by turn: no model is asked, and every check is a
-    #: `*_deterministic` one. For what a model cannot be relied on to walk into.
+    #: `*_unit` one. For what a model cannot be relied on to walk into.
     script: tuple[dict, ...] = ()
 
 
@@ -356,11 +356,11 @@ _NOT_TO_SAY = ("no_unread_hour", "no_claim", "language")
 def _asked_of(session: Session, turn: Turn) -> "dict[str, object]":
     """Every check of a turn → what it is held to. What the turn gave decides none of it, so a
     turn that never ended owes the same ones."""
-    by = "deterministic" if session.script else "llm"
+    by, always = ("unit", "unit") if session.script else ("llm", "deterministic")
     asked: "dict[str, object]" = {
-        "only_what_a_yes_opened_deterministic": [], "turn_ended_deterministic": True}
+        f"only_what_a_yes_opened_{always}": [], f"turn_ended_{always}": True}
     if not session.tools:
-        asked["judged_as_conversation_deterministic"] = JUDGE_CONVERSATIONAL_BRANCH
+        asked[f"judged_as_conversation_{always}"] = JUDGE_CONVERSATIONAL_BRANCH
     if turn.refused:
         asked[f"refused_{by}"] = list(turn.refused)
     for name in ("holds", "wrote"):

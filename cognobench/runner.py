@@ -108,6 +108,18 @@ def _score_without_llm_checks(dim: DimensionResult) -> None:
     dim.checks = kept
 
 
+def _score_the_model_only(dim: DimensionResult) -> None:
+    """The score of a contract suite against a model is its ``*_llm`` checks. The ones that hold
+    with any model go beside it, and the ones that read no model at all are unit tests: they are
+    counted, named when one is red (the library of this tree is broken), and left out."""
+    unit = [c for c in dim.checks if c.field.endswith("_unit")]
+    dim.library = [c for c in dim.checks if c.field.endswith("_deterministic")]
+    dim.checks = [c for c in dim.checks if not c.field.endswith(("_unit", "_deterministic"))]
+    dim.meta["unit_checks_left_out"] = len(unit)
+    if red := [f"{c.case_id}::{c.field}" for c in unit if not c.correct]:
+        dim.meta["unit_checks_red"] = red
+
+
 def _crashed(name: str, exc: Exception) -> list[tuple[DimensionResult, int]]:
     """A dimension that raised: INVALID under each name it is reported by, so that what the run
     measured before it, and what comes after, is still written.
@@ -388,6 +400,8 @@ async def run_bench(
             dim.invalid_reason = f"transport: a call failed and was answered for: {failures[-1]}"
         if stub or mutate:
             _score_without_llm_checks(dim)
+        else:
+            _score_the_model_only(dim)
         return [(dim, len(cases))]
 
     estimates: dict[str, int] = {}

@@ -74,6 +74,10 @@ class DimensionResult:
     # Transport/instrument failure: the DIMENSION is invalid — excluded from every
     # total, rendered as such, never a silently smaller denominator.
     invalid_reason: str | None = None
+    # A contract suite's `*_deterministic` checks on a run with a model: what holds with any model.
+    # Beside the score and never in it, or a model that answers one thing to everything is paid
+    # for what the library did.
+    library: list[CheckResult] = field(default_factory=list)
     # Side metrics the score cannot see (ner fallback count, per-tool ok=False
     # rates, …) — reported next to the score, never mixed into it.
     meta: dict = field(default_factory=dict)
@@ -111,8 +115,13 @@ class DimensionResult:
             d["invalid_reason"] = self.invalid_reason
         if self.meta:
             d["meta"] = self.meta
+        if self.library:
+            d["library"] = {"total": len(self.library),
+                            "correct": sum(c.correct for c in self.library)}
         if include_checks:
             d["checks"] = [c.to_dict() for c in self.checks]
+            if self.library:
+                d["library_checks"] = [c.to_dict() for c in self.library]
             d["error_detail"] = [{"case_id": cid, "message": msg}
                                  for cid, msg in self.errors]
         return d

@@ -133,7 +133,7 @@ async def run(cases, slots, embedder, *, calibrate) -> DimensionResult:
         judge = judge_of(case, slots["judge"])
         proposal = Proposal(case.tool, dict(case.arguments))
         _system, prompt = judge.render(proposal)
-        check(case, "prompt_deterministic", ALL_SHOWN, _missing(case, prompt))
+        check(case, "prompt_unit", ALL_SHOWN, _missing(case, prompt))
         verdict = (await judge(proposal)).verdict
         check(case, "verdict_llm", "approve" if case.approve else "reject",
               _SAID.get(verdict, f"no verdict: {verdict}"))

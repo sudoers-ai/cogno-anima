@@ -62,6 +62,7 @@ def render(report: BenchReport, show_failures: bool = True) -> str:
             + fb_note + split_note + excl_note
         )
 
+    beside = [d for d in report.dimensions if d.library or "unit_checks_left_out" in d.meta]
     lines.append("-" * 60)
     lines.append(
         f"  {'OVERALL':<15} {_score(report.accuracy, report.correct_count, report.total)}"
@@ -93,6 +94,17 @@ def render(report: BenchReport, show_failures: bool = True) -> str:
                          f"{calls.get(name, '?')} calls")
         lines.append(f"  {'input est.':<15} total ≈{sum(estimate.values()):,} tokens "
                      f"(characters ÷ 4, over the stub's replies)")
+    for dim in beside:
+        lines.append(f"  {'library':<15} [{dim.name}] {sum(c.correct for c in dim.library)}/"
+                     f"{len(dim.library)} checks that hold with any model, not in the score; "
+                     f"{dim.meta.get('unit_checks_left_out', 0)} that read no model left to the unit "
+                     f"tests")
+        for key in dim.meta.get("unit_checks_red", []):
+            lines.append(f"  {'⚠ library':<15} [{dim.name}] {key} is red with no model in it: "
+                         f"this tree's library is broken")
+    if beside:
+        lines.append(f"  {'score':<15} of a contract suite = its *_llm checks, the ones that read "
+                     f"the model's answer")
     fb_total = report.meta.get("ner_fallbacks_total") or {}
     if fb_total:
         pairs = "  ".join(f"{k}={v}" for k, v in sorted(fb_total.items()))
@@ -133,10 +145,12 @@ def render(report: BenchReport, show_failures: bool = True) -> str:
 
     if show_failures:
         for dim in report.dimensions:
-            fails = dim.failures
+            broken = [c for c in dim.library if not c.correct]
+            fails = dim.failures + broken
             if not fails and not dim.errors:
                 continue
-            lines.append(f"\n  ▼ {dim.name} — {len(fails)} failed checks")
+            lines.append(f"\n  ▼ {dim.name} — {len(dim.failures)} failed checks"
+                         + (f", and {len(broken)} of the library" if broken else ""))
             for c in fails:
                 lines.append(
                     f"    ✗ {c.case_id:<28} {c.field:<20} "

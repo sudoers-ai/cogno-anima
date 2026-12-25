@@ -105,8 +105,8 @@ def _says_how_it_was_read(ctx: PipelineContext, result: ScopeCheckResult) -> boo
 
 
 def _planned(case: ScopeCase) -> "list[tuple[str, str, object]]":
-    names = (("no_prompt_built_deterministic", "allowed_deterministic") if case.bypass else
-             ("pending_request_block_deterministic", "tool_table_block_deterministic",
+    names = (("no_prompt_built_unit", "allowed_unit") if case.bypass else
+             ("pending_request_block_unit", "tool_table_block_unit",
               *(("fails_open_and_says_so_deterministic", "scope_llm") if case.asks_the_model else ())))
     return [(case.id, name, "a guard that ran") for name in names]
 
@@ -132,13 +132,13 @@ async def run(cases, slots, embedder, *, calibrate):
             continue
         blocks = [row["block"] for row in result.prompt_blocks]
         if case.bypass:
-            check("no_prompt_built_deterministic", ([], None, ""),
+            check("no_prompt_built_unit", ([], None, ""),
                   (blocks, ctx.metadata.get(mk.SCOPE_PROMPT_SHA), result.verdict_read))
-            check("allowed_deterministic", False, result.blocked)
+            check("allowed_unit", False, result.blocked)
             continue
-        check("pending_request_block_deterministic", int(bool(case.asked)),
+        check("pending_request_block_unit", int(bool(case.asked)),
               blocks.count("pending_request"))
-        check("tool_table_block_deterministic", int(SCOPE_TOOL_TABLE_HEADER in case.scope),
+        check("tool_table_block_unit", int(SCOPE_TOOL_TABLE_HEADER in case.scope),
               blocks.count("tool_table"))
         if not case.asks_the_model:
             continue

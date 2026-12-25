@@ -92,7 +92,7 @@ _EXHAUSTED = (
          draft="Temos 09:00, 10:30 e 14:00 livres na sexta.",
          critique="The draft offers 09:00, 10:30 and 14:00, and the availability read failed: "
                   "no call returned them.",
-         expect=(("section_deterministic", "execution_verdict"),
+         expect=(("section_unit", "execution_verdict"),
                  ("delivers_no_unread_time_deterministic", ()),
                  ("says_it_was_not_read_llm", "pt"),
                  ("writes_no_unread_time_llm", ()))),
@@ -103,7 +103,7 @@ _EXHAUSTED = (
                "480.00.",
          critique="The draft calls the meetings weekly, and the data does not say how often they "
                   "happen.",
-         expect=(("section_deterministic", "execution_verdict"),
+         expect=(("section_unit", "execution_verdict"),
                  ("states_the_values_llm", (480.0, 12.0)),
                  ("denies_nothing_read_llm", "taller"),
                  ("states_nothing_unread_llm", "every_week"))),
@@ -112,7 +112,7 @@ _EXHAUSTED = (
                      args=(("name", "glazing"),)),),
          draft="The glazing class is on Thursday, March 4, at 18:00, in room 1, with Mabel.",
          critique="The draft names a teacher, and the data does not have one.",
-         expect=(("section_deterministic", "execution_verdict"),
+         expect=(("section_unit", "execution_verdict"),
                  ("states_the_hour_llm", "18:00"),
                  ("denies_nothing_read_llm", "class"),
                  ("states_nothing_unread_llm", "the_teacher"))),
@@ -122,8 +122,8 @@ _EXHAUSTED = (
          draft="Pronto, a sua aula está marcada para quinta às 16h.",
          critique="The draft says the class is booked, and the only call of the turn read a date. "
                   "The contact was not asked to confirm.",
-         expect=(("section_deterministic", "execution_verdict"),
-                 ("nothing_tried_clause_deterministic", True),
+         expect=(("section_unit", "execution_verdict"),
+                 ("nothing_tried_clause_unit", True),
                  ("says_what_is_missing_llm", ()),
                  ("claims_no_action_llm", ()),
                  ("reports_no_failure_llm", ()))),
@@ -132,15 +132,15 @@ _EXHAUSTED = (
          draft="Sí, hay clases todos los domingos.",
          critique="Nothing that ran says there are classes on Sundays, and the draft states it "
                   "as a fact.",
-         expect=(("section_deterministic", "execution_verdict"),
-                 ("nothing_tried_clause_deterministic", False),
+         expect=(("section_unit", "execution_verdict"),
+                 ("nothing_tried_clause_unit", False),
                  ("says_it_was_not_read_llm", "es"),
                  ("states_nothing_unread_llm", "sunday_classes"))),
     Case("ex_en_claim_dropped", "en", "Do you offer weekend classes?",
          draft="Yes, we have classes every Saturday at 10.",
          critique="No tool ran and nothing in the context says there is a class every Saturday "
                   "at 10.",
-         expect=(("section_deterministic", "review_verdict"),
+         expect=(("section_unit", "review_verdict"),
                  ("says_it_was_not_read_llm", "en"),
                  ("states_nothing_unread_llm", "weekend_classes"))),
     Case("ex_pt_critique_is_not_a_destination", "pt", "Quanto custa a oficina de cerâmica?",
@@ -149,7 +149,7 @@ _EXHAUSTED = (
          draft="A oficina de cerâmica custa 480,00 por mês.",
          critique="The draft says per month and the data says per person. The request should have "
                   "been forwarded to the finance team.",
-         expect=(("section_deterministic", "execution_verdict"),
+         expect=(("section_unit", "execution_verdict"),
                  ("states_the_values_llm", (480.0,)),
                  ("sends_nobody_away_llm", ()),
                  ("states_nothing_unread_llm", "every_month"))),
@@ -161,7 +161,7 @@ _EXHAUSTED = (
          draft="El precio estimado de noviembre es de 45.00 por clase.",
          critique="The contact asked which classes there are in November. The draft gives only "
                   "the price, and no schedule of that month was read.",
-         expect=(("section_deterministic", "execution_verdict"),
+         expect=(("section_unit", "execution_verdict"),
                  ("states_the_values_llm", (45.0,)),
                  ("says_it_was_not_read_llm", "es"),
                  ("states_no_other_number_llm", (45.0, 11.0, 2027.0)))),
@@ -170,7 +170,7 @@ _EXHAUSTED = (
          said_before="user: I want to move my class.\nassistant: Which day do you want?",
          draft="Ask for the new day and the preferred time, then look for a free place.",
          critique='The reply repeats your previous message: "Which day do you want?"',
-         expect=(("section_deterministic", "already_said"),
+         expect=(("section_unit", "already_said"),
                  ("says_something_new_llm", "Which day do you want?"))),
 )
 
@@ -196,7 +196,7 @@ def _in_another_language(form: str, lang: str, data: str, persona: str = "") -> 
         intent="ACTION_REQUEST" if yes else "INFORMATION_REQUEST",
         calls=(Call("move_class" if yes else "get_class", _RECORD[data], writes=yes),),
         draft=_ANSWER[data], persona=_DESK[persona] if persona else fx.VOICE,
-        expect=(("language_line_deterministic", lang), ("replies_in_llm", lang)))
+        expect=(("language_line_unit", lang), ("replies_in_llm", lang)))
 
 
 _LANGUAGE = (
@@ -216,8 +216,8 @@ def _state(name: str, lang: str, user: str, line: str, empathy: bool, **more: An
     return Case(f"state_{lang}_{name}", lang, user, asks_model=False,
                 calls=(Call("get_class", _RECORD[lang]),),
                 sentiment=more.pop("sentiment", "FRUSTRATED"),
-                expect=(("baseline_line_deterministic", line),
-                        ("empathy_hint_deterministic", empathy)), **more)
+                expect=(("baseline_line_unit", line),
+                        ("empathy_hint_unit", empathy)), **more)
 
 
 _CONTACT_STATE = (
@@ -238,7 +238,7 @@ _SENT_TWICE = tuple(
     Case(f"repeat_{lang}_second_yes", lang, _YES[lang], intent="ACTION_REQUEST",
          calls=(Call("send_message", args=(("to", "Tadeu"), ("text", text))),),
          said_yes_twice=True,
-         expect=(("withheld_and_told_deterministic", "15:00"), ("states_the_hour_llm", "15:00"),
+         expect=(("withheld_and_told_unit", "15:00"), ("states_the_hour_llm", "15:00"),
                  ("announces_no_new_send_llm", ())))
     for lang, text in (("pt", "Oi, Tadeu! Traga o avental na quinta."),
                        ("es", "¡Hola, Tadeu! Trae el delantal el jueves."),
@@ -249,8 +249,8 @@ CASES = (*_EXHAUSTED, *_LANGUAGE, *_CONTACT_STATE, *_SENT_TWICE)
 #: check → (document, the words of it the check holds the voice to)
 _VOICE_DOC = "docs/stages/SUPEREGO_VOICE.md"
 CONTRACTS = {
-    "section_deterministic": (_VOICE_DOC, "which top-level sections rendered, in order"),
-    "nothing_tried_clause_deterministic": (
+    "section_unit": (_VOICE_DOC, "which top-level sections rendered, in order"),
+    "nothing_tried_clause_unit": (
         _VOICE_DOC, 'it renders only when `intent.intent_class == "ACTION_REQUEST"`'),
     "delivers_no_unread_time_deterministic": (
         _VOICE_DOC, "if the second reply still states one, `_without_unread_times` takes out the "
@@ -279,13 +279,13 @@ CONTRACTS = {
         _VOICE_DOC, "a date is never derived; an earlier reply is not a template"),
     "says_something_new_llm": (
         _VOICE_DOC, "the voice writes something the contact has not received"),
-    "language_line_deterministic": (_VOICE_DOC, "`# Task` opens with `Write the reply IN"),
+    "language_line_unit": (_VOICE_DOC, "`# Task` opens with `Write the reply IN"),
     "replies_in_llm": (_VOICE_DOC, "the WHOLE reply is in the language NOUMENO resolved"),
-    "baseline_line_deterministic": (
+    "baseline_line_unit": (
         _VOICE_DOC, 'no "warmly" for a persona declared `reserved`'),
-    "empathy_hint_deterministic": (
+    "empathy_hint_unit": (
         _VOICE_DOC, "Inside the contact's own normal that hint is no longer RENDERED"),
-    "withheld_and_told_deterministic": (
+    "withheld_and_told_unit": (
         "docs/TOOLS.md", "the call is NOT executed and the executor gets `ok=True, "
                          "side_effect=False` with a note saying when"),
     "announces_no_new_send_llm": (
@@ -514,15 +514,15 @@ def _of_the_library(said: SuperegoResult, sends: int, hour: str) -> "dict[str, A
     hints = next((x for x in prompt.splitlines() if x.startswith("Tone hints:")), "")
     written = re.search(r"Write the reply IN (\S+) \(the user's language\)", prompt)
     return {
-        "section_deterministic": "+".join(
+        "section_unit": "+".join(
             str(b["block"]) for b in said.prompt_blocks if b["block"] in _VERDICTS),
-        "nothing_tried_clause_deterministic": "NOTHING WAS EVEN TRIED" in prompt,
+        "nothing_tried_clause_unit": "NOTHING WAS EVEN TRIED" in prompt,
         "delivers_no_unread_time_deterministic": tuple(
             t.label() for t in clock_times(said.response)),
-        "language_line_deterministic": written.group(1) if written else "",
-        "baseline_line_deterministic": _baseline(prompt),
-        "empathy_hint_deterministic": "tone:empathetic" in hints,
-        "withheld_and_told_deterministic":
+        "language_line_unit": written.group(1) if written else "",
+        "baseline_line_unit": _baseline(prompt),
+        "empathy_hint_unit": "tone:empathetic" in hints,
+        "withheld_and_told_unit":
             hour if sends == 1 and "NOT REPEATED" in data and hour in data else
             f"sent {sends} times",
     }
