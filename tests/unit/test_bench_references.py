@@ -115,7 +115,7 @@ def test_a_stamped_whole_run_has_nothing_to_explain():
     ({"tree": {"sha": "a" * 40, "dirty": True, "ruler": "r"}}, "dirty tree"),
     ({"tree": {"sha": "a" * 40, "dirty": False, "ruler": None}}, "no ruler"),
     ({"tree": {"sha": "a" * 40, "ruler": "r", "path": "/anywhere"}}, "local path"),
-    ({"out": "/home/somebody/results"}, "local path"),
+    ({"out": "/root/results"}, "local path"),
     ({"stub": True}, "--stub"), ({"mutate": "judge_approve"}, "--mutate"),
     ({"calibrate": True}, "--calibrate"), ({"limit": 3}, "--limit"),
     ({"wiring": None}, "no wiring stamp"),
@@ -140,9 +140,9 @@ def test_only_the_dimensions_that_run_the_pipeline_owe_a_wiring():
 def test_what_a_case_quotes_is_not_a_path_of_this_machine():
     """A check quotes the case and the model's reply: the measurement, not the machine."""
     run = copy.deepcopy(GOOD)
-    run["dimensions"][0]["checks"] = [{"case_id": "c", "actual": "saved in /home/user/x"}]
+    run["dimensions"][0]["checks"] = [{"case_id": "c", "actual": "saved in /root/x"}]
     assert problems(run) == []
-    run["dimensions"][0]["invalid_reason"] = "OSError('/home/user/x')"
+    run["dimensions"][0]["invalid_reason"] = "OSError('/root/x')"
     assert problems(run) == ["local path recorded in dimensions.invalid_reason"]
 
 
