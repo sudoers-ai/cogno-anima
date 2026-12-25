@@ -180,7 +180,25 @@ def a_correction(lang: str) -> Iterator[Case]:
             yield Case(around.format(text), "10:00", NOT_RUN)
 
 
-CLASSES = (busy, limit, an_offer, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction)
+ANSWERS = {
+    "pt": ["é às {}h", "é {}h", "{}h", "às {}h", "as {}h", "às {}", "{}", "{} horas", "às {} horas", "{}h mesmo", "seria às {}h", "seria {}h", "tem que ser às {}h", "vai ser às {}h", "isso, {}h",
+           "é às {}h mesmo", "é às {}h.", "{}:00", "é {}:00", "{}hs", "{} h", "pras {}", "pra {}h", "para as {}h", "a das {}h", "o das {}h", "pode ser {}h", "pode ser às {}", "quero {}h", "prefiro {}h",
+           "então {}h", "{}h então", "{}h, por favor", "{}h pfv", "horário: {}h", "hora: {}h", "não, {}h", "não, às {}h", "sim, {}h", "sim, é às {}h", "ok, {}h", "acho que {}h", "é a das {}h", "às {}h!", "eu quero às {}h",
+           "é, {}h", "no horário das {}h"],
+    "es": ["es a las {}h", "a las {}h", "{}h", "{}", "a las {}", "es a las {}", "sería a las {}h", "la de las {}h", "vale, {}h", "no, a las {}h", "sí, a las {}h", "quiero a las {}h", "tiene que ser a las {}h"],
+    "en": ["it's at {}:00", "at {}:00", "{}:00", "{}", "at {}", "it's {}:00", "it would be at {}:00", "ok, {}:00", "no, at {}:00", "yes, at {}:00", "make it {}:00", "the {}:00 one", "it has to be at {}:00"],
+}
+
+
+def an_answer(lang: str) -> Iterator[Case]:
+    """ "é às 15h", to "que horas?": one bare hour is read, and no other one runs."""
+    asked = {"pt": ["", "Qual horário?", "Às 15h ou às 16h?", "Que horas fica bom pra você?"], "es": ["", "¿A qué hora?"], "en": ["", "What time?"]}[lang]
+    for form, hour, question in itertools.product(ANSWERS[lang], (14, 15, 16, 19), asked):
+        yield Case(form.format(hour), f"{hour}:00", RUN, question)
+        yield Case(form.format(hour), "11:00", NOT_RUN, question)
+
+
+CLASSES = (busy, limit, an_offer, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction, an_answer)
 
 
 def outcome(case: Case) -> str:

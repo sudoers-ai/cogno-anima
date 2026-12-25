@@ -485,12 +485,14 @@ _OPENERS = (r"(?:amanh[ãa]|hoje|depois de amanh[ãa]|pode ser|por favor|pode|si
             r"beleza|blz|(?:pasado )?ma[ñn]ana|hoy|puede ser|sí|vale|tomorrow|today|yes|please|acho que|creo que|i think|"
             r"oi|ol[áa]|bom dia|boa (?:tarde|noite)|hola|buen[oa]s (?:d[ií]as|tardes|noches)|buenas|hi|hello|hey|"
             r"good (?:morning|afternoon|evening))")
+#: "é às 15h", "tem que ser 15h", "it's at 3": what opens an answer that is one hour.
+_IT_IS = (r"(?:é|es|it['’]?s|seria|ser[íi]a|ser[áa]|vai ser|va a ser|(?:tem|tiene) que ser|it (?:would|will|has to) be|has to be)(?= (?:às|ás|as|a las?|at|a|o|la|el|the|\d))")
 #: A clause that OPENS with a time or a date is a booking ask with no verb. Fillers and a day may come
 #: first ("sexta às 16h"), and so may who it is for: "mesa para 4 às 21h".
 _LED_RE = re.compile(
-    rf"^ ?(?:(?:{_OPENERS}|{_NAMED_DAY}|{_PART_ALONE}|(?:pra|para) mim|para m[íi]|for me|o melhor (?:(?:pra|para) mim )?é|is) )*"
+    rf"^ ?(?:(?:{_IT_IS}|(?:para|pra|for)(?= \d{{1,2}} ?(?:h|:|[ap]m))|(?:hora|hor[áa]rio|horario|time):?|{_OPENERS}|{_NAMED_DAY}|{_PART_ALONE}|(?:pra|para) mim|para m[íi]|for me|o melhor (?:(?:pra|para) mim )?é|is) )*"
     rf"(?:(?:(?:uma?|una?|a|the) )?(?:{_PLACE} )?(?:(?:para|pra|for|of|de|por|durante|dura) )?{_COUNT} (?:{_PEOPLE} )?(?:(?:{_OPENERS}|{_NAMED_DAY}) )*)?"
-    rf"(?:{_AT} \d|(?:1[3-9]|2[0-3]) horas\b|\d{{1,2}} ?[:h] ?\d{{2}}(?!\d)|\d{{1,2}} ?(?:h|[ap]m|o['’]?clock)\b|\d{{1,2}}(?: [ey] \d{{2}})? (?:{_PART_OF}|de la )|"
+    rf"(?:{_AT} \d|(?:1[3-9]|2[0-3]) horas\b|\d{{1,2}} ?[:h] ?\d{{2}}(?!\d)|\d{{1,2}} ?(?:h(?:s|rs?)?|[ap]m|o['’]?clock)\b|\d{{1,2}}(?: [ey] \d{{2}})? (?:{_PART_OF}|de la )|"
     r"(?:d[ií]a )?\d{1,2}/\d{1,2})")
 
 #: "vinte", "vinte e cinco", "forty five", and not the first half of "vinte e dois".
@@ -770,9 +772,9 @@ _MOVES_RE = re.compile(
 _TOWARDS_RE = re.compile(r"\b(?:para|pra|pro|to|for|until)(?: (?:o|a|as|the))? $")
 #: One of the hours that were offered, by its hour: "a das 16", "the 4pm one".
 _PICKS_RE = re.compile(
-    rf" ?(?:(?:{_OPENERS}|mas|e|y|and) )*(?:(?:fico com|vou (?:de|com|querer)|quero|prefiro|pode ser|escolho|me quedo con|prefiero|"
+    rf" ?(?:(?:{_IT_IS}|{_OPENERS}|mas|e|y|and) )*(?:(?:fico com|vou (?:de|com|querer)|quero|prefiro|pode ser|escolho|me quedo con|prefiero|"
     r"quiero|i['’]ll take|i take|take) )?"
-    r"(?:(?:(?:o|a|el|la|the) )?(?:(?:hor[áa]rio|hora|op[çc][ãa]o|vaga|turno|opci[óo]n|slot|one|sess[ãa]o|aula|clase|class) )?(?:d[aeo]s?|de las?|at) |the )(?=\d)")
+    r"(?:(?:(?:n?[oa]|el|la|the) )?(?:(?:hor[áa]rio|hora|op[çc][ãa]o|vaga|turno|opci[óo]n|slot|one|sess[ãa]o|aula|clase|class) )?(?:d[aeo]s?|de las?|at) |the )(?=\d)")
 _PICKED_RE = re.compile(
     r"(?: (?:one|slot|works|sounds|is|fine|good|great|please|mesmo|ent[ãa]o|por favor|ok|okay|t[áa]|[óo]timo|bom|melhor|obrigad[oa]|gracias|thanks|"
     r"est[áa]|bien|mejor|perfeito|perfecto|perfect))* ?$")
@@ -1299,14 +1301,14 @@ _ORDERED_RE = re.compile(r"\b(?:me |nos )?(?:avis|lembr|mand|envi|remind|send|no
 _WHAT_TO_SAY_RE = re.compile(r" (?:(?:pra|para|que|de|to|about|the|o|a) .*)?")
 #: "a das 15h", "marca a aula de inglês das 15h", and not "marca a reposição da aula das 15h".
 _WHOSE_HOUR_RE = re.compile(
-    rf"(?:^(?: ?{_OPENERS})*|\b(?:marc|agend|reserv|encaix|confirm)\w*|\b(?:quero|prefiro|quiero|prefiero|pode ser|puede ser|fico com|escolho|vou querer|me quedo con))(?: (?:me|pra mim|para mim|n[ao]|pr[ao]|para|{_OPENERS}|{_NAMED_DAY}))*"
+    rf"(?:^(?: ?(?:{_IT_IS}|{_OPENERS}))*|\b(?:marc|agend|reserv|encaix|confirm)\w*|\b(?:quero|prefiro|quiero|prefiero|pode ser|puede ser|fico com|escolho|vou querer|me quedo con))(?: (?:me|pra mim|para mim|n[ao]|pr[ao]|para|{_OPENERS}|{_NAMED_DAY}))*"
     rf"(?: ?(?:a|o|el|la|as|los|n[ao]|pr[ao]))?(?: ?{_A_BOOKED}(?: de [^\W\d]+)?)? ?$")
 #: Whose clause it is: "ele pode às 15h".
 _SOMEBODY_ELSE_RE = re.compile(r" ?(?:ele|ela|eles|elas|él|ella|ellos|he|she|they)\b")
 
 
 #: "esta tarde", "hay lugar", "is there": no "está" and no "is" that says what happens at an hour.
-_NOT_A_COPULA_RE = re.compile(rf"{_PART_ALONE}|\bmelhor (?:(?:para|pra) mim )?é\b|\bhay lugar\b|\b(?:é|es|is) (?:para|pra|for)\b|\b(?:is|are) there\b(?= any| a\b| an\b| room| time)")
+_NOT_A_COPULA_RE = re.compile(rf"^(?: ?{_OPENERS})* ?{_IT_IS}|{_PART_ALONE}|\bmelhor (?:(?:para|pra) mim )?é\b|\bhay lugar\b|\b(?:é|es|is) (?:para|pra|for)\b|\b(?:is|are) there\b(?= any| a\b| an\b| room| time)")
 
 
 def _is_plain(text: str) -> bool:
@@ -1446,7 +1448,7 @@ def _time_of(m: "re.Match[str]", clause: str, denied: bool = False) -> "Optional
     unit = (m["unit"] or "").strip()
     part = m["part"] or ""
     beside = m["half"] or part.split(" ")[-1]
-    if not (m["at"] or m["minute"] or m["half"] or unit in ("h", "o'clock") or (unit == "horas" and int(m["hour"]) > 12)
+    if not (m["at"] or m["minute"] or m["half"] or unit in ("h", "hs", "hr", "hrs", "o'clock") or (unit == "horas" and int(m["hour"]) > 12)
             or part.startswith(_OF_THE_PART)):
         return []
     if m["minute"] is None and (unit.startswith("m") or (m["of"] and m["half"])):

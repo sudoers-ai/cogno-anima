@@ -382,7 +382,7 @@ def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():
     ("marca no horário:5 da tarde", (17, 0)), ("marca às 8h30 da manhã - 2 pessoas", (8, 30)),
     ("marca às 8h30 da manhã - 18/3", (8, 30)), ("marca às 8h30 da manhã a 2ª aula", None),
     ("marca 10:3 da tarde", None),
-    ("marca o turno de 15hs", None),
+    ("marca o turno de 15hs", (15, 0)),
     # two hours, or a range
     ("marca 14h 16h", None), ("marca às 14 16h", None), ("marca às 9 e 10h", None),
     ("marca às 9 e 18/3", None), ("marca às 15:30h e às 17", None),
