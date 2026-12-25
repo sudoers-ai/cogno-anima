@@ -1473,6 +1473,11 @@ def test_the_log_lines_carry_the_tool_and_the_part_and_no_value(caplog):
 
 # ── the cost ────────────────────────────────────────────────────────────────────────────────
 
+#: What a message of this length may cost. A reading that costs its length takes under a second on a
+#: desk and two or three on a slow shared runner; one that costs its square takes minutes. The bound
+#: sits between the two, far from both, so the machine never decides the test.
+_LINEAR_S = 20.0
+
 #: Pieces of another clause or role, and the ones of an hour.
 _ROLES = ("20 de ", "aliás 4 ", "não, ", "sexta ", "na sexta ", "sim ", "pode ser ", "dia 20 ", "depois da ", "antes das 3 ", "tenho ",
           "às 3 tenho ", "vou ", "quero ", "remarca ", "para as 3 ", "a segunda ", "ou às 4 ", "em vez de ", "porque ")
@@ -1492,7 +1497,7 @@ def test_a_long_message_costs_its_length(opening, piece):
     asked_time(text)
     asked_date(text, TODAY, readers=ClockReaders(mentions=lambda c, t: (), written=lambda c: (),
                                                  when=_when))
-    assert time.perf_counter() - start < 2.0
+    assert time.perf_counter() - start < _LINEAR_S
 
 
 @pytest.mark.parametrize("form", ["marca às 9 {}zz", "marca {}às 9", "às 9 {}zz", "{} a das 9h", "às 9h. {}. marca"])
@@ -1501,4 +1506,4 @@ def test_a_long_message_of_the_words_of_a_booking_costs_its_length(form, piece):
     """Each of these words can be read in more than one way, and no two of them are tried together."""
     start = time.perf_counter()
     asked_time(form.format(piece * (40_000 // len(piece))))
-    assert time.perf_counter() - start < 2.0
+    assert time.perf_counter() - start < _LINEAR_S
