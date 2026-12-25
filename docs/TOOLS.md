@@ -77,8 +77,10 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   message is read clause by clause, and only a booking ask that names a single point counts; none,
   two, a bound, a range or a refused value compare nothing. An hour written with minutes is read
   whole (`15h30`, `15:30h`, `15h30min`, `às 15.30`, `3:30 p.m.`, `3:30 da tarde`) or not at all, never as the hour
-  without them: one that contradicts the word beside it or has two readings (`3:30 da noite`), or
-  whose minutes are in words (`às 3 e meia`), could not be compared. `1h30min` with no `às` before
+  without them. Minutes in words or apart are read too (`15h e meia`, `às 15 30`, `quinze pras 4`,
+  `a las 4 menos cuarto`, `half past 3`). An hour that contradicts the word beside it or has two
+  readings (`3:30 da noite`), or whose minutes can be something else (`às 15 e 30`, `às 9 e dez
+  pessoas`, `marca 15 pras 4`), could not be compared. `1h30min` with no `às` before
   it is a length of time, and no hour. An hour of 1 to 12 agrees with a call for either half of the
   day (`às 3:30` with 03:30 and 15:30) unless the message says which (`da tarde`, `de la tarde`, `in
   the afternoon`, `pm`), and then only with that one. The hour is read in Portuguese, Spanish and

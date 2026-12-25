@@ -206,12 +206,20 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     "marca às 9.75", "marca às 15.5", "marca às 9,10,11", "marca às 15.10.2027", "marca às 10,15 pessoas",
     "agenda a las 15,3", "reserve at 3.50 dollars",
     "marca às 9:75", "marca às 15:75h", "marca às 15:3", "marca às 15:305", "marca às 15h30min30",
-    # minutes in words, or apart from the hour
-    "marca às 3 e meia", "marca às 3 e meia da tarde", "marca às 15h e meia",
-    "marca pras 3 horas e meia", "marca pra as 3 e meia", "marca às 9 e quinze", "marca às 15 e 30", "marca às 15 e 05",
-    "marca às 9 e 20 pra mim", "marca às 3h 15 da tarde",
+    # numbers that can be the minutes or something else
+    "marca às 15 e 30", "marca às 15 e 05", "marca às 9 e 20 pra mim", "marca às 3h 15 da tarde",
+    "marca 1h 10 da manhã", "marca às 9 e dez pessoas vão", "marca às 15 30 pessoas", "marca às 15h 30 pessoas",
+    "marca às 14 15", "marca às 15 32", "marca às 3 e meia dúzia de pessoas", "marca às 3 e vinte e dois",
+    "marca às 3 e pouco", "marca às 20 e um quarto pra 2", "agenda a las 3 y un cuarto", "agenda a las 15 y 30",
+    "reserve at 3 and a half", "reserve at 3 and 20",
+    # minutes before an hour, or people for it
+    "marca 15 pras 4", "marca às 15 pras 4", "reserva dez pras 4", "marca às 20 pra 2", "marca dez pra 4",
+    "marca um quarto pras 4", "agenda 15 para las 4", "agenda un cuarto para las 4",
+    "reserve quarter to 12pm", "marca às quinze pras 13 da tarde",
+    # a word said before the hour that cannot be its own
+    "marca amanhã de manhã às 20", "marca a prova de manhã às 15", "reserve tonight at 5",
     # …and one nobody could read is not covered up by another
-    "marca às 3 e meia, marca às 4",
+    "marca às 15 e 30, marca às 4",
 ])
 def test_an_hour_with_minutes_nobody_can_read_is_not_an_hour_nobody_asked_for(text):
     assert asked_time(text) is None and asked_hour(text) is None
@@ -225,7 +233,7 @@ def test_an_hour_with_minutes_nobody_can_read_is_not_an_hour_nobody_asked_for(te
 
 
 def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():
-    found = _differs(RENT, _call(day="2027-03-19"), "marca 18/3 às 3 e meia")
+    found = _differs(RENT, _call(day="2027-03-19"), "marca 18/3 às 15 e 30")
     assert found is not None and found.part == "date"
 
 
@@ -242,7 +250,7 @@ def test_a_date_that_differs_is_said_beside_an_hour_nobody_can_read():
     ("marca 10:3 da tarde", None),
     ("marca o turno de 15hs", None),
     # two hours, or a range
-    ("marca 14h 16h", None), ("marca 1h 10 da manhã", None), ("marca às 9 e 10h", None),
+    ("marca 14h 16h", None), ("marca às 14 16h", None), ("marca às 9 e 10h", None),
     ("marca às 9 e 18/3", None), ("marca às 15:30h e às 17", None),
     ("marca das 3:30pm às 5pm", None), ("marca 3:30pm e 5pm", None), ("marca 3:30pm-5", None),
     ("marca 14:30hs a 16 horas", None), ("marca das 14:30hs às 16hs", None),
@@ -363,10 +371,38 @@ def test_whatever_joins_it_to_the_hour_the_word_leaves_one_reading(ask, part, ho
     # said just before the hour…
     ("marca hoje à tarde às 3", {"15:00"}), ("marca amanhã de manhã às 8:30", {"08:30"}),
     ("agenda mañana por la mañana a las 8", {"08:00"}), ("reserve tomorrow evening at 8", {"20:00"}),
-    # …of something else, or of an hour it cannot be of
-    ("marca a aula da manhã às 3", {"03:00", "15:00"}), ("marca a prova de manhã às 15", {"15:00"}),
+    # …and of something else
+    ("marca a aula da manhã às 3", {"03:00", "15:00"}), ("marca a aula da manhã às 15", {"15:00"}),
 ])
 def test_the_half_of_the_day_in_the_three_languages(text, meant):
+    assert _means(text) == meant
+
+
+@pytest.mark.parametrize("text,meant", [
+    ("marca às 3 e meia", {"03:30", "15:30"}), ("marca às 15h e meia", {"15:30"}), ("marca 15h e meia", {"15:30"}),
+    ("marca às 3 e meia da tarde", {"15:30"}), ("marca 3 e meia da tarde", {"15:30"}),
+    ("marca pras 3 horas e meia", {"03:30", "15:30"}), ("marca às 15 e quinze", {"15:15"}),
+    ("marca às 9 e vinte e cinco da noite", {"21:25"}), ("marca às 15 horas e 30 minutos", {"15:30"}),
+    ("marca às 15 30", {"15:30"}), ("marca às 3 30 da tarde", {"15:30"}), ("marca às 15 30 com a Ombrosa", {"15:30"}),
+    ("marca às 15 menos dez", {"14:50"}), ("marca às 15 trinta", {"15:30"}),
+    ("agenda a las 3 y media de la tarde", {"15:30"}), ("agenda a las 15 y cuarto", {"15:15"}),
+    ("agenda a las 4 menos cuarto", {"03:45", "15:45"}), ("agenda a las 4 menos 10 de la tarde", {"15:50"}),
+    ("agenda a la 1 menos cuarto", {"12:45", "00:45"}), ("agenda a la 1 menos cuarto de la tarde", {"12:45"}),
+    ("agenda a las 15 30", {"15:30"}), ("reserve at 3 thirty pm", {"15:30"}), ("reserve at 15 30", {"15:30"}),
+    # before the hour
+    ("marca às quinze pras 4", {"03:45", "15:45"}), ("quinze pras 4", {"03:45", "15:45"}),
+    ("pode ser quinze pras 4 da tarde?", {"15:45"}), ("marca às dez para as 16", {"15:50"}),
+    ("marca faltando 5 pras 4", {"03:55", "15:55"}), ("marca às cinco minutos pras 12 da noite", {"23:55"}),
+    ("marca às quinze pra 1", {"12:45", "00:45"}), ("agenda a las cuarto para las 4", {"03:45", "15:45"}),
+    ("reserve at quarter to 4", {"03:45", "15:45"}), ("reserve at a quarter to 4pm", {"15:45"}),
+    ("reserve quarter to 4 in the afternoon", {"15:45"}), ("reserve half past 3 pm", {"15:30"}),
+    ("reserve at 10 past 3", {"03:10", "15:10"}),
+    # the number is a day, a room or people, and the hour is what it was
+    ("marca dia 15 pras 4", {"04:00", "16:00"}), ("marca 18/3 pras 4", {"04:00", "16:00"}),
+    ("reserva às 20 um quarto pra 2", {"20:00"}), ("marca às 20 pra 2 pessoas", {"20:00"}),
+    ("marca às 9 20 de março", {"09:00", "21:00"}), ("marca 3 pras 16", {"16:00"}),
+])
+def test_minutes_said_in_words_or_apart_are_never_left_behind(text, meant):
     assert _means(text) == meant
 
 
