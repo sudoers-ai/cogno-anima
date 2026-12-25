@@ -217,6 +217,17 @@ _REFUSAL_RE = re.compile(
     r"|\b(?:n[ãa]o|no|nunca|jamais|never) ?$"
     rf"|\bn[ãa]o (?:(?:me|nos|o|a|precisa|é|era) )*(?:(?:marc|agend|reserv)\w+|{_AT} \d)"
     r"|\bno (?:me )?(?:agend|reserv)\w+|\bno (?:a|para) las? \d")
+#: What takes back the hour just said, for the one that follows: "às 15, aliás 16", "at 3, I mean 4".
+_TAKE_BACK = (
+    r"(?:ali[áa]s|na verdade|quer dizer|quero dizer|ou melhor|melhor dizendo|melhor|digo|ops|opa|corrigindo|"
+    r"corrijo|desculp[ae]|perd[ãa]o|errei|me enganei|espera|prefiro|"
+    r"i mean|i meant|actually|sorry|oops|wait|or rather|rather|better|make (?:it|that)|i(?:['’]d)? prefer|"
+    r"o mejor|mejor dicho|mejor|quiero decir|en realidad|m[áa]s bien|perd[óo]n|prefiero)\b")
+_TAKEN_BACK_RE = re.compile(rf" ?(?:(?:e|y|and) )?(?:(?:(?:n[ãa]o|no) )?{_TAKE_BACK} )+(?:(?:é|era|it['’]?s|es) )?(?=\S)")
+#: A clause that is only that, or a "não" of its own: "às 15, não, 16".
+_ONLY_TAKES_BACK_RE = re.compile(rf" ?(?:(?:n[ãa]o|no|nope|nah|{_TAKE_BACK}) ?)+$")
+#: "às 15, não 16": it denies the 16, or it takes the 15 back.
+_NO_AND_A_NUMBER_RE = re.compile(r" ?(?:n[ãa]o|no)(?= \d)")
 #: What opens the clause that says the hour INSTEAD of a refused one, and the little that may close it.
 #: Without a refusal before it "só às 16" may be anything: "só às 16 saio do trabalho".
 _INSTEAD_RE = re.compile(
@@ -418,6 +429,20 @@ _NOON_RE = re.compile(
     rf"(?:(?: (?:e|y|and))? (?P<after>{_FRACTION}|{_NUMBER})(?!{_COUNTED})"
     rf"| (?:e|y|and) (?P<digits>[0-5]\d)(?!\d|{_COUNTED})(?: ?min(?:utos?|utes)?)?)?(?!\w)")
 #: "half seven" is 7:30 for some and 6:30 for others.
+#: A clause whose hour nobody reads.
+_UNREADABLE = "às 0:0x"
+#: A date that opens a clause, for "dia 18/3, aliás 19/3".
+_DATE_OPENS_RE = re.compile(
+    rf" ?(?:(?:no|na|para|pra|el|on|the) )?(?:(?:d[ií]a )?\d{{1,2}}(?:/\d|{_OF_A_MONTH})|d[ií]a \d|hoje\b|amanh|depois de amanh|"
+    r"hoy\b|ma[ñn]ana\b|pasado ma|today\b|tomorrow\b|(?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|lunes|martes|"
+    r"mi[ée]rcoles|jueves|viernes|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)")
+#: A number that is only a number, where an hour is expected: the 16 of "às 15, aliás 16".
+_BARE_NUMBER_RE = re.compile(rf" ?(?P<number>\d{{1,2}})(?![\w/:%ªº°]|[.,]\d|{_OF_A_MONTH}|{_COUNTED})")
+_BARE_WORD_RE = re.compile(
+    rf"(?P<lead>\b(?:{_TAKE_BACK} (?:é )?|(?:n[ãa]o|no|{_TAKE_BACK}), ?))(?P<hour>{_IN_WORDS})(?!{_OF_A_MONTH}|{_COUNTED})")
+#: The same words with no comma before them: "às 15 aliás 16".
+_TAKEN_BACK_MIDWAY_RE = re.compile(
+    rf"(\d(?: ?{_CLOSED})?) (?=(?:(?:e|y|and) )?(?:{_TAKE_BACK} )+(?:é )?(?:{_AT} )?\d)")
 _HALF_AN_HOUR_RE = re.compile(rf"\bhalf (?P<hour>\d{{1,2}}|{_any_of(_HOURS_EN)})(?!\w)")
 #: An hour in words after what announces an hour. Only the accent tells "às duas" from "as duas" (both).
 _SPELT_AFTER_AT_RE = re.compile(
@@ -570,6 +595,7 @@ def _spelt_in_digits(text: str) -> str:
     text = _SPELT_BEFORE_A_PART_RE.sub(lambda m: str(_HOURS[m["hour"]]), text)
     text = _SPELT_FIRST_END_RE.sub(lambda m: f"{m['lead']}{_HOURS[m['hour']]}", text)
     text = _SPELT_OTHERS_RE.sub(lambda m: re.sub(_IN_WORDS, lambda w: str(_HOURS[w[0]]), m[0]), text)
+    text = _BARE_WORD_RE.sub(lambda m: f"{m['lead']}{_HOURS[m['hour']]}", text)
     return _SPELT_BEFORE_AT_RE.sub(_end_or_count, text)
 
 
@@ -591,7 +617,7 @@ def _in_one_writing(text: str) -> str:
     text = _HALF_AN_HOUR_RE.sub(lambda m: f"às {_hour_said(m['hour'])}:0x", _NOON_RE.sub(_noon, text))
     text = _FROM_THE_HOUR_RE.sub(_from_the_hour, _DOTTED_MINUTES_RE.sub(_with_a_colon, text))
     text = _FOR_SOME_RE.sub(_for_some, _spelt_in_digits(text))
-    return _LISTED_RE.sub(r"\1 ou ", text)
+    return _LISTED_RE.sub(r"\1 ou ", _TAKEN_BACK_MIDWAY_RE.sub(r"\1, ", text))
 
 
 def _is_the_hour_instead(clause: str) -> bool:
@@ -601,20 +627,53 @@ def _is_the_hour_instead(clause: str) -> bool:
     return hour is not None and _AND_NO_MORE_RE.match(clause, hour.end()) is not None
 
 
-def _ask_clauses(text: str) -> "list[str]":
-    """The clauses that REQUEST a value: a booking ask, not refused, and a point."""
-    found = []
-    refused_before = False
+def _said_instead(rest: str, after_an_hour: bool) -> Optional[str]:
+    """``rest``, what follows the words that take a value back, where it opens with the value that
+    takes its place. A number alone is an hour only there, and only after an hour."""
+    if _DATE_OPENS_RE.match(rest):
+        return rest
+    bare = _BARE_NUMBER_RE.match(rest) if after_an_hour else None
+    if bare:
+        return f"às {rest.lstrip()}" if int(bare["number"]) < 24 else _UNREADABLE
+    opens = 1 if rest.startswith(" ") else 0
+    hour = _HOUR_RE.match(rest, opens)
+    if hour is not None and _time_of(hour, rest) != []:
+        return rest
+    bound = after_an_hour and (_NOT_A_POINT_RE.match(rest, opens) or _RANGE_RE.match(rest, opens))
+    return _UNREADABLE if bound else None      # "às 15, melhor depois das 16"
+
+
+def _ask_clauses(text: str) -> "list[tuple[str, bool]]":
+    """The clauses that REQUEST a value: a booking ask, not refused, and a point. With each, whether
+    it takes back what the ones before it asked for: "às 15, aliás 16" asks for 16:00."""
+    found: "list[tuple[str, bool]]" = []
+    refused_before = taken_back = hour_before = False
     for clause in _CLAUSE_SPLIT_RE.split(_in_one_writing(text)):
         refused = _REFUSAL_RE.search(clause) is not None
-        asks = bool(_SCHEDULE_VERB_RE.search(clause) or _LED_RE.match(clause)
+        if _ONLY_TAKES_BACK_RE.match(clause):
+            taken_back, refused_before = True, refused_before or refused
+            continue
+        led = None if refused else _TAKEN_BACK_RE.match(clause)
+        instead = None
+        if not refused and (led or taken_back) and (hour_before or found):
+            instead = _said_instead(clause[led.end():] if led else clause, hour_before)
+        asks = bool(instead or _SCHEDULE_VERB_RE.search(clause) or _LED_RE.match(clause)
                     or (refused_before and _is_the_hour_instead(clause)))
+        corrects = bool(led or taken_back)
+        has_hour = _clause_times(clause) != []
+        no = _NO_AND_A_NUMBER_RE.match(clause)
+        if no and hour_before and _BARE_NUMBER_RE.match(clause, no.end()):
+            found.append((_UNREADABLE, True))
         refused_before = refused or (refused_before and not asks)
+        taken_back = refused and has_hour
+        hour_before = hour_before or ((asks or refused) and has_hour)
         if refused or not asks:
             continue
         if any(rx.search(clause) for rx in (_NOT_A_POINT_RE, _RANGE_RE, _DAYS_RE, _COUNT_RE)):
+            if instead and corrects:      # "às 15, aliás 16 ou 17": 15 is no longer asked for
+                found.append((_UNREADABLE, True))
             continue
-        found.append(clause)
+        found.append((instead or clause, corrects))
     return found
 
 
@@ -717,18 +776,30 @@ def _the_one(times: "list[_Time]") -> Optional[_Time]:
     return _Said(*common) if len(common) == 1 else times[0] if common else None
 
 
+def _beside(new: "list[_Time]", old: Optional[_Time]) -> "list[_Time]":
+    """The hour that takes the place of ``old``, in the half of the day that leaves it near: the 4 of
+    "às 3 da tarde, aliás 4" is 16:00. Where neither half is near, or both, it keeps the two."""
+    if old is None or len(new) != 1 or len(meant_times(old)) != 1:
+        return new
+    near = [(hour, minute) for hour, minute in meant_times(new[0])
+            if abs((hour - old[0]) * 60 + minute - old[1]) <= 180]
+    return [_Said(near[0])] if len(near) == 1 else new
+
+
 def _read_time(text: str) -> "tuple[Optional[_Time], bool]":
     """The ONE time the message asks for, or ``None``, and whether that is because it writes an
-    hour that nobody can read for certain."""
+    hour that nobody can read for certain. The last one said wins where it takes the others back."""
     times: "list[_Time]" = []
-    for clause in _ask_clauses(str(text or "")):
+    unread = several = False
+    for clause, corrects in _ask_clauses(str(text or "")):
         found = _clause_times(clause)
-        if found is None:
-            return None, True
-        if len(set(found)) > 1:
-            return None, False
-        times += found
-    return _the_one(times), False
+        if corrects and found != []:
+            found = found and _beside(found, _the_one(times))
+            times, unread, several = [], False, False
+        unread = unread or found is None
+        several = several or len(set(found or ())) > 1
+        times += found or ()
+    return (None if unread or several else _the_one(times)), unread
 
 
 def asked_time(text: str) -> Optional[_Time]:
@@ -747,6 +818,16 @@ def asked_hour(text: str) -> Optional[int]:
     return asked[0] if asked is not None else None
 
 
+def _days_of(clauses: "list[tuple[str, bool]]",
+             named_in: "Callable[[str], Iterable[tuple[int, int]]]") -> "set[tuple[int, int]]":
+    """The days the clauses name, without the ones a later clause takes back."""
+    days: "set[tuple[int, int]]" = set()
+    for clause, corrects in clauses:
+        named = set(named_in(clause))
+        days = named if corrects and named else days | named
+    return days
+
+
 def asked_date(text: str, today: date, *, readers: ClockReaders) -> Optional[_Date]:
     """The ONE date the message asks for as ``(day, month, year or None)``, or ``None``.
 
@@ -754,19 +835,19 @@ def asked_date(text: str, today: date, *, readers: ClockReaders) -> Optional[_Da
     message WRITES it: the year a reader chose to complete "20/11" is not something the person
     asked for, and is never compared."""
     clauses = _ask_clauses(str(text or ""))
-    days = {(d.day, d.month) for clause in clauses for d in readers.mentions(clause, today)}
+    days = _days_of(clauses, lambda clause: ((d.day, d.month) for d in readers.mentions(clause, today)))
     if len(days) != 1:
         return None
     (day, month), = days
-    years = {y for clause in clauses for d, m, y in readers.written(clause)
+    years = {y for clause, _corrects in clauses for d, m, y in readers.written(clause)
              if y is not None and (d, m) == (day, month)}
     return day, month, (next(iter(years)) if len(years) == 1 else None)
 
 
 def _writes_one_date(text: str, readers: ClockReaders) -> bool:
     """Does a booking ask write exactly one date in DIGITS? A relative day does not count."""
-    return len({(d, m) for clause in _ask_clauses(str(text or ""))
-                for d, m, _y in readers.written(clause)}) == 1
+    return len(_days_of(_ask_clauses(str(text or "")),
+                        lambda clause: ((d, m) for d, m, _y in readers.written(clause)))) == 1
 
 
 # ── what the call carries ────────────────────────────────────────────────────────────────────

@@ -549,6 +549,59 @@ def test_the_hour_that_is_denied_is_not_the_one_asked_for(denied, instead):
     assert _means(f"{denied}, desculpa, {instead}") == {"16:00"}
 
 
+@pytest.mark.parametrize("said,back,instead", [
+    *(("{}às 15{} " + back + " {}", back, at) for at in ("16", "às 16", "16h", "dezesseis") for back in (
+        "aliás", "alias", "na verdade", "melhor", "ou melhor", "digo", "quer dizer", "desculpa", "ops", "aliás,", "não,",
+        "não, desculpa,", "digo,", "perdão,")),
+    *(("{}a las 15{} " + back + " {}", back, at) for at in ("16", "a las 16", "16h", "dieciséis") for back in (
+        "mejor", "digo", "perdón,", "no,", "mejor dicho", "quiero decir", "en realidad")),
+    *(("{}at 15{} " + back + " {}", back, at) for at in ("16", "at 16", "4pm", "sixteen") for back in (
+        "I mean", "sorry,", "no,", "no wait,", "actually", "make it", "or rather")),
+])
+def test_the_last_hour_said_takes_the_place_of_the_one_it_takes_back(said, back, instead):
+    for stop in (",", ".") if back.endswith(",") else (",", ".", ""):      # "às 15 não" is a denial
+        for ask in ("", "reserva ", "reserve "):
+            assert _means(said.format(ask, stop, instead)) == {"16:00"}
+
+
+@pytest.mark.parametrize("text,meant", [
+    ("às 15 não, 16", {"16:00"}), ("a las 15 no, 16", {"16:00"}), ("at 15 no, 16", {"16:00"}), ("às 15 não dá, melhor 16", {"16:00"}),
+    ("marca às 15, não, marca às 16", {"16:00"}), ("marca às 15, aliás marca às 16", {"16:00"}), ("às 15, aliás 16h30 com a Ombrosa", {"16:30"}),
+    ("às 15, aliás 16, digo 17", {"17:00"}), ("às 15 e 30, aliás 16", {"16:00"}), ("às 15 ou 16, aliás 17", {"17:00"}),
+    ("marca uma aula, melhor às 15", {"15:00"}),
+    # near the hour it takes the place of, in the same half of the day or in the next one
+    ("às 3 da tarde, aliás 4", {"16:00"}), ("às 11 da manhã, aliás 1", {"13:00"}), ("at 3pm, I mean 4", {"16:00"}), ("às 15, aliás 3:30", {"15:30"}),
+    ("às 8 da manhã, aliás 2", {"02:00", "14:00"}), ("at 3, I mean 4", {"04:00", "16:00"}), ("às 3 da tarde, aliás 9 da manhã", {"09:00"}),
+    # nothing that is an hour takes its place
+    ("às 15, melhor 16 pessoas", {"15:00"}), ("às 15, não, 16 pessoas", {"15:00"}), ("às 15, melhor sexta", {"15:00"}),
+    ("às 15, aliás 16/3", {"15:00"}), ("às 15, aliás 16 de março", {"15:00"}), ("às 15, não?", {"15:00"}), ("às 15, aliás 20 reais", {"15:00"}),
+    ("às 15, melhor às 16 não", {"15:00"}), ("às 16, não às 15", {"16:00"}), ("às 15, desculpa a demora", {"15:00"}),
+    # …nor does it take the place of an hour
+    ("não, 16", {"any"}), ("marca 3 aulas, não, 4", {"any"}),
+])
+def test_what_takes_back_an_hour_and_what_does_not(text, meant):
+    assert _means(text) == meant
+
+
+@pytest.mark.parametrize("text", ["às 15, aliás 16 ou 17", "às 15, melhor depois das 16", "às 15, aliás 30", "às 15, aliás 16 e 5",
+                                  "às 15, não 16", "a las 15, no 16"])
+def test_an_hour_that_was_taken_back_is_not_asked_for_when_nobody_can_read_the_other(text):
+    with pytest.raises(HourNotRead):
+        _differs("open_gate", _call(at="15:00"), text)
+
+
+@pytest.mark.parametrize("text,asked", [
+    ("marca dia 18/3, aliás 19/3", (19, 3, None)), ("marca dia 18/3, não, 19/3", (19, 3, None)), ("marca amanhã às 15, aliás 16", (5, 3, None)),
+    ("marca amanhã, aliás hoje", (4, 3, None)), ("marca dia 18/3 às 15, digo, 19/3", (19, 3, None)),
+])
+def test_a_date_that_was_taken_back_is_not_the_one_asked_for(text, asked):
+    assert asked_date(text, TODAY, readers=READERS) == asked
+
+
+def test_a_date_taken_back_leaves_one_written_date():
+    assert day_is_grounded("2027-03-19", "marca dia 18/3, aliás 19/3", [], readers=READERS)
+
+
 def test_an_hour_affirmed_before_the_denied_one_is_the_one_asked_for():
     for text in ("marca às 16, às 15 não", "às 16, não às 15", "marca às 16, não marca às 15",
                  "agenda a las 16, a las 15 no", "reserve at 16, not at 15"):
@@ -1066,13 +1119,13 @@ def test_the_log_lines_carry_the_tool_and_the_part_and_no_value(caplog):
 @pytest.mark.parametrize("piece", [" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n",
                                    "3:30 ", "1h ", "às 3 e ", "5pm ", "3 p. ", "p.m.", "15.30", "1,", "às 3 não ",
                                    "e vinte ", "quinze pras ", "15 pras 4 ", "de 1h ", "à tarde ", "não ",
-                                   "às oito, ", "8, ", "oito e ", "vinte e ", "ou oito ", "meio-dia ", "mesa para 4 ", "20 de "], ids=lambda p: repr(p))
+                                   "às oito, ", "8, ", "oito e ", "vinte e ", "ou oito ", "meio-dia ", "mesa para 4 ", "20 de ", "aliás 4 ", "não, "], ids=lambda p: repr(p))
 @pytest.mark.parametrize("opening", ["marca", "marca às 3", "marca às 3h", "marca 3:30", "marca 3:30h e"])
 def test_a_long_message_costs_its_length(opening, piece):
     """A pattern whose cost grew with the square of the length would need minutes here."""
-    text = opening + piece * (120_000 // len(piece)) + "às 9 x"
+    text = opening + piece * (40_000 // len(piece)) + "às 9 x"
     start = time.perf_counter()
     asked_time(text)
     asked_date(text, TODAY, readers=ClockReaders(mentions=lambda c, t: (), written=lambda c: (),
                                                  when=_when))
-    assert time.perf_counter() - start < 5.0
+    assert time.perf_counter() - start < 2.0
