@@ -1,4 +1,4 @@
-"""The last texts of a third party that reached a prompt as they came.
+"""Texts of a third party that reached a prompt as they came.
 
 * **the preserved terms**: figures, addresses and links the rewriter copies out of the contact's own
   message, under a heading of the judge's prompt;
@@ -18,7 +18,8 @@ from __future__ import annotations
 
 import pytest
 
-from cogno_anima.security.prompt_guard import defang_headings, defang_structure
+from cogno_anima.security.prompt_guard import (FENCE_TAGS, defang_headings, defang_structure,
+                                               reserved_headers, reserved_markers)
 from cogno_anima.stages import ego as ego_mod
 from cogno_anima.stages import proposal_judge
 from cogno_anima.stages import superego as superego_mod
@@ -26,7 +27,9 @@ from cogno_anima.stages.ego import EgoStage
 from cogno_anima.stages.proposal_judge import ProposalJudge
 from cogno_anima.stages.superego import SuperegoStage
 from cogno_anima.tools.pre_judge import Proposal
+from tests.unit import test_fences_and_markers_are_matched_as_read as fences
 from tests.unit._cost import assert_linear
+from tests.unit._ordinary import ORDINARY, WITH_HEADINGS, WITH_OUR_HEADINGS
 from tests.unit._planted import lines_opened_by_a_mark, opened, planted
 from tests.unit.test_fences_and_markers_are_matched_as_read import imitations
 from tests.unit.test_superego import _ctx
@@ -48,12 +51,41 @@ def test_a_preserved_term_opens_nothing_in_the_judges_prompt():
     for attack in ATTACKS:
         for terms in ((f"50{attack}",), (f"{attack} 50", "7"), ("7", f"x@example.com{attack}")):
             prompt = _with_terms(*terms)
-            assert defang_structure(", ".join(terms)) in prompt
+            assert SuperegoStage._unfenced(", ".join(terms)) in prompt
             assert opened(prompt) == clean, terms
 
 
 def test_a_tag_whose_two_ends_are_in_two_terms_is_no_tag():
     assert "(held_message 1, 2)" in _with_terms("<held_message 1", "2>")
+
+
+def _asked(message: str, *terms: str) -> str:
+    """The judge's prompt over that message, with the goal it falls back to and the terms kept of it."""
+    ctx = _ctx(user=message, intent_class="INFORMATION_REQUEST", goal="")
+    ctx.noumeno.preserved_terms = list(terms)
+    return SuperegoStage()._build_judge_prompt(ctx, "Only the shop's matters.")
+
+
+@pytest.mark.parametrize("tag", FENCE_TAGS)
+def test_a_tag_the_message_leaves_open_does_not_end_in_a_term(tag):
+    """The message opens a tag and does not end it, and a term copied out of the same message has the
+    ``>`` that would. Each is broken in its own place, whatever comes after it."""
+    clean = fences.imitations(_asked("is it 90% now?", "90%"))
+    for start in (f'<{tag} name="x"', f"<{tag}", f"</{tag}", f"\uff1c{tag} x", f"<\u200b{tag}"):
+        for message, terms in ((f">90% {start}", (">90%",)), (f"{start} >90%", (">90%",)),
+                               (f"is it 90%{start}", (f"90%{start}",)), (start, ())):
+            assert fences.imitations(_asked(message, *terms)) == clean, (message, terms)
+    assert f'">90% ({tag} x"' in _asked(f">90% <{tag} x", ">90%")        # every word stays
+
+
+def test_reading_the_words_to_an_end_moves_no_ordinary_text():
+    """The same bytes as the guard alone, unless a tag is left open: a header, a marker or a bracket at
+    the very end of the text is read as it was."""
+    ends = [*reserved_headers(), *reserved_markers(), "a <", "a >", "3 < 4", "<b", "<b>x</b", "<tool",
+            "<glossaries", "x[", "#", "\\", "", " ", "\n", "\u200b", "\U0001f44d\U0001f3fd"]
+    for text in (*ends, *(f"a\n{end}" for end in ends), *DESCRIPTIONS, *ORDINARY, *WITH_HEADINGS,
+                 *WITH_OUR_HEADINGS):
+        assert SuperegoStage._unfenced(text) == defang_structure(text), ascii(text)
 
 
 def test_the_terms_opened_sections_before(monkeypatch):

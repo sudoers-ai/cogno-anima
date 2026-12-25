@@ -204,7 +204,7 @@ def the_guard_of_before(monkeypatch):
         real = module.defang_structure
         monkeypatch.setattr(module, "defang_structure", lambda text: (
             text if sys._getframe(1).f_code.co_name in callers else real(text)))
-    off(superego_mod, "_build_voice_prompt", "_format_preserved")
+    off(superego_mod, "_build_voice_prompt", "_unfenced")
     off(ego_mod, "_render_tools")
     monkeypatch.setattr(SuperegoStage, "_executor_draft", staticmethod(
         lambda ctx, in_pieces=False: ctx.ego_result.draft or ""))

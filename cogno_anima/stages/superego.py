@@ -2879,7 +2879,16 @@ class SuperegoStage:
         on the executor's ``Goal:`` line, the executor's task on the text path
         (``EgoStage._task_text``) and the selector's message (``scope_options._prompt``).
         """
-        return defang_structure(ctx.user_input)
+        return SuperegoStage._unfenced(ctx.user_input)
+
+    @staticmethod
+    def _unfenced(text: str) -> str:
+        """The contact's words where no fence holds them: :func:`defang_structure`, read as if a ``>``
+        came right after ``text``.
+
+        A tag the words open and do not end would end at the next ``>`` of the prompt, and one of the
+        contact's own preserved terms (``>90%``) may bring it. The added character is taken off again."""
+        return defang_structure((text or "") + ">")[:-1]
 
     @staticmethod
     def _executor_draft(ctx: PipelineContext, *, in_pieces: bool = False) -> str:
@@ -2923,8 +2932,9 @@ class SuperegoStage:
 
     @staticmethod
     def _tool_name(name: object) -> str:
-        """A tool's name as the judge and the voice carry it: one line, and no tag, marker or
-        header of a prompt.
+        """A tool's name on the judge's call lines and in the voice's prompt: one line, and no tag,
+        marker or header of a prompt. The places that do not ask for it are listed in
+        ``docs/PROMPT_GUARD.md``, *What is not guarded yet*.
 
         It is the catalogue's name for a call that ran. For a call to a tool that was never
         offered, which native function calling records too, it is what the model wrote. The name of
@@ -3486,7 +3496,7 @@ class SuperegoStage:
         # The rewriter's terms are the contact's words, and they open a line of this prompt. Joined
         # first: the two ends of one tag may be in two terms.
         return ("# Preserved terms — VALUES (figures, emails, URLs)\n"
-                + defang_structure(", ".join(terms)) + "\n" + _PRESERVED_IS_A_VALUE + "\n")
+                + SuperegoStage._unfenced(", ".join(terms)) + "\n" + _PRESERVED_IS_A_VALUE + "\n")
 
     @staticmethod
     def _preserved_mutated(preserved: list[str], payload: str, response: str) -> bool:
