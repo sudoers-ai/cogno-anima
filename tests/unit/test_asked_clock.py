@@ -128,7 +128,7 @@ def test_the_hour_asked_for(text, asked):
 
 
 @pytest.mark.parametrize("text", [
-    "", "bom dia", "amanhã", "5 da tarde", "às nove", "meio-dia",
+    "", "bom dia", "amanhã", "5 da tarde",
     # the hour of something else
     "cheguei às 9h", "tenho aula às 9h, agenda no fim do dia",
     # refused
@@ -230,6 +230,11 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
     "reserve at 3 and a half", "reserve at 3 and 20",
     # …or a day: no space, or a month whose short name is another word
     "marca às 15h20 de novembro", "marca às 15h 20 dez", "reserva para 4 às 6", "agenda para 4 a las 6h", "reserve at 15 30 may I bring a friend",
+    # "eight and seven", and which "half seven" it is
+    "marca às 9 e 5", "marca às oito e sete", "marca às três e pouco", "reserve half seven", "reserve at half 7",
+    # people for an hour, or minutes before it
+    "marca 15 para as oito", "marca dez pras oito", "agenda diez para las ocho", "marca dez pra oito", "marca oito às dez",
+    "marca 15 pro meio-dia", "marca dez para o meio-dia", "reserve five to eight",
     # minutes before an hour, or people for it
     "marca 15 pras 4", "marca às 15 pras 4", "reserva dez pras 4", "marca às 20 pra 2", "marca dez pra 4",
     "marca um quarto pras 4", "pode ser um quarto pras 4", "agenda 15 para las 4", "agenda un cuarto para las 4",
@@ -548,6 +553,69 @@ def test_an_hour_affirmed_before_the_denied_one_is_the_one_asked_for():
     for text in ("marca às 16, às 15 não", "às 16, não às 15", "marca às 16, não marca às 15",
                  "agenda a las 16, a las 15 no", "reserve at 16, not at 15"):
         assert _means(text) == {"16:00"}
+
+
+_HALF, _BOTH = {"20:00"}, {"08:00", "20:00"}
+
+
+@pytest.mark.parametrize("text,meant", [
+    # pt: after "às", with minutes, and with a word for the half of the day
+    ("marca às oito", _BOTH), ("marca às oito horas", _BOTH), ("às oito", _BOTH), ("marca pras oito", _BOTH), ("marca as oito", _BOTH),
+    ("marca às oito da noite", _HALF), ("marca oito da noite", _HALF), ("marca às oito à noite", _HALF), ("marca às vinte", _HALF),
+    ("marca às vinte e duas", {"22:00"}), ("marca às dezesseis", {"16:00"}), ("marca às vinte e três", {"23:00"}),
+    ("marca à uma", {"01:00", "13:00"}), ("marca uma da tarde", {"13:00"}), ("marca às duas e meia", {"02:30", "14:30"}),
+    ("marca às oito e quinze", {"08:15", "20:15"}), ("oito e quinze", {"08:15", "20:15"}), ("marca oito e meia da noite", {"20:30"}),
+    ("marca às vinte e cinco", {"20:05"}), ("marca às vinte e duas e quinze", {"22:15"}), ("marca às quinze e trinta", {"15:30"}),
+    ("marca às três e vinte e cinco da tarde", {"15:25"}), ("pode ser 8 e meia?", {"08:30", "20:30"}),
+    # pt: before the hour
+    ("15 para as oito", {"07:45", "19:45"}), ("às 15 para as oito", {"07:45", "19:45"}), ("quinze para as oito", {"07:45", "19:45"}),
+    ("marca às quinze para as oito", {"07:45", "19:45"}), ("marca às 15 pras oito da noite", {"19:45"}),
+    ("marca às dez para as dezesseis", {"15:50"}), ("faltando cinco pras oito", {"07:55", "19:55"}),
+    ("quinze para a uma", {"12:45", "00:45"}), ("dez pra uma", {"12:50", "00:50"}), ("quinze para a uma da tarde", {"12:45"}),
+    # pt: noon and midnight, which leave one reading
+    ("meio-dia", {"12:00"}), ("marca ao meio-dia", {"12:00"}), ("marca amanhã meio dia", {"12:00"}), ("meio-dia e meia", {"12:30"}),
+    ("marca ao meio-dia e meia", {"12:30"}), ("marca meio dia e quinze", {"12:15"}), ("marca ao meio-dia e 20", {"12:20"}),
+    ("marca à meia-noite", {"00:00"}), ("marca meia noite e meia", {"00:30"}), ("marca às quinze para o meio-dia", {"11:45"}),
+    ("dez para a meia-noite", {"23:50"}),
+    # es
+    ("agenda a las ocho", _BOTH), ("agenda a las ocho de la noche", _HALF), ("agenda ocho de la noche", _HALF), ("a la una", {"01:00", "13:00"}),
+    ("las ocho menos cuarto", {"07:45", "19:45"}), ("agenda a las ocho menos cuarto", {"07:45", "19:45"}),
+    ("agenda a las ocho menos cuarto de la noche", {"19:45"}), ("agenda a las ocho y media", {"08:30", "20:30"}),
+    ("las ocho y cuarto", {"08:15", "20:15"}), ("cuarto para las ocho", {"07:45", "19:45"}), ("agenda a las once", {"11:00", "23:00"}),
+    ("agenda a la una menos cuarto", {"12:45", "00:45"}), ("agenda a las veintidós", {"22:00"}), ("agenda al mediodía", {"12:00"}),
+    ("agenda al mediodía y media", {"12:30"}), ("agenda a medianoche", {"00:00"}), ("agenda al medio día", {"12:00"}),
+    # en
+    ("reserve at eight", _BOTH), ("reserve at eight pm", _HALF), ("reserve eight pm", _HALF), ("reserve eight o'clock", _BOTH),
+    ("quarter to eight", {"07:45", "19:45"}), ("reserve at quarter to eight", {"07:45", "19:45"}), ("reserve at ten to eight", {"07:50", "19:50"}),
+    ("half past seven", {"07:30", "19:30"}), ("reserve at half past seven pm", {"19:30"}), ("quarter past eight", {"08:15", "20:15"}),
+    ("reserve at eight thirty", {"08:30", "20:30"}), ("reserve eight thirty pm", {"20:30"}), ("reserve at twenty past eight", {"08:20", "20:20"}),
+    ("reserve at noon", {"12:00"}), ("reserve at midnight", {"00:00"}), ("reserve at quarter to noon", {"11:45"}),
+])
+def test_an_hour_in_words_is_read_as_the_same_one_in_digits(text, meant):
+    assert _means(text) == meant
+
+
+@pytest.mark.parametrize("text", [
+    # a number in words that is no hour
+    "marca as duas aulas", "marca vinte e cinco pessoas", "marca três aulas", "reserve at once", "agenda para las dos personas",
+    "marca uma e quinze pessoas", "marca duas horas de aula", "marca uma aula de duas horas", "agenda por dos horas", "reserve for two hours",
+    "marca meio dia de aula", "reserva por meio dia", "reserve a table for eight", "marca duas e meia horas de aula",
+    # bounds, ranges and alternatives
+    "marca antes das oito", "marca depois das oito e meia", "marca até às oito", "marca antes do meio-dia", "marca até o meio-dia",
+    "marca perto do meio-dia", "agenda hasta el mediodía", "agenda antes de las ocho", "reserve before noon", "reserve after eight pm",
+    "marca das oito às dez", "marca de oito às dez", "oito às dez", "marca entre as oito e as nove", "marca entre oito e dez",
+    "agenda de las ocho a las diez", "agenda entre las ocho y media y las nueve", "reserve from eight to ten", "reserve between eight and ten",
+    "marca às oito ou nove", "marca às 8 ou nove", "marca às oito, nove ou dez", "agenda a las ocho o nueve", "reserve at eight or nine",
+    "marca às oito e às nove", "marca do meio-dia às 14",
+])
+def test_the_words_that_are_not_one_hour(text):
+    assert asked_time(text) is None and _differs("open_gate", _call(at="07:07"), text) is None
+
+
+def test_an_hour_in_words_is_read_beside_a_number_that_is_not_one():
+    for text in ("marca as duas aulas às oito", "marca uma às oito", "marca vinte e cinco pessoas às oito", "agenda dos clases a las ocho",
+                 "reserve two seats at eight", "marca às oito, três pessoas"):
+        assert _means(text) == _BOTH
 
 
 @pytest.mark.parametrize("count,ask", [
@@ -997,7 +1065,8 @@ def test_the_log_lines_carry_the_tool_and_the_part_and_no_value(caplog):
 
 @pytest.mark.parametrize("piece", [" ", "marca ", "às 1 ", "as 2  ", "1", " mas", "depois ", "\t\n",
                                    "3:30 ", "1h ", "às 3 e ", "5pm ", "3 p. ", "p.m.", "15.30", "1,", "às 3 não ",
-                                   "e vinte ", "quinze pras ", "15 pras 4 ", "de 1h ", "à tarde ", "não "], ids=lambda p: repr(p))
+                                   "e vinte ", "quinze pras ", "15 pras 4 ", "de 1h ", "à tarde ", "não ",
+                                   "às oito, ", "8, ", "oito e ", "vinte e ", "ou oito ", "meio-dia ", "mesa para 4 ", "20 de "], ids=lambda p: repr(p))
 @pytest.mark.parametrize("opening", ["marca", "marca às 3", "marca às 3h", "marca 3:30", "marca 3:30h e"])
 def test_a_long_message_costs_its_length(opening, piece):
     """A pattern whose cost grew with the square of the length would need minutes here."""

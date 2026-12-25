@@ -234,6 +234,30 @@ _NUMBERS = {"cinco": 5, "five": 5, "dez": 10, "diez": 10, "ten": 10, "quinze": 1
             "treinta": 30, "thirty": 30, "quarenta": 40, "cuarenta": 40, "forty": 40,
             "cinquenta": 50, "cincuenta": 50, "fifty": 50}
 _FRACTIONS = {"meia": 30, "media": 30, "half": 30, "cuarto": 15, "quarter": 15}
+#: The hours in words, by language: "at once" is not eleven o'clock.
+_HOURS_PT = {
+    "uma": 1, "duas": 2, "três": 3, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9,
+    "dez": 10, "onze": 11, "doze": 12, "treze": 13, "catorze": 14, "quatorze": 14, "quinze": 15, "dezesseis": 16,
+    "dezasseis": 16, "dezessete": 17, "dezassete": 17, "dezoito": 18, "dezenove": 19, "dezanove": 19, "vinte": 20,
+    "vinte e uma": 21, "vinte e um": 21, "vinte e duas": 22, "vinte e dois": 22, "vinte e três": 23, "vinte e tres": 23}
+_HOURS_ES = {
+    "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
+    "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15, "dieciséis": 16, "dieciseis": 16,
+    "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veintiuna": 21, "veintiuno": 21,
+    "veintidós": 22, "veintidos": 22, "veintitrés": 23, "veintitres": 23}
+_HOURS_EN = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19, "twenty": 20, "twenty one": 21, "twenty two": 22, "twenty three": 23}
+_HOURS = {**_HOURS_PT, **_HOURS_ES, **_HOURS_EN}
+
+
+def _any_of(words: "Iterable[str]") -> str:
+    """One pattern for any of these words, the longest first: "vinte e duas" is not "vinte"."""
+    return rf"(?:{'|'.join(sorted(words, key=len, reverse=True))})\b"
+
+
+_IN_WORDS = _any_of(_HOURS)
 #: The words that say the half of the day of the hour before them: "da tarde", "de tarde", "à tarde",
 #: "de la tarde", "in the afternoon", "amanhã à tarde". "de mañana" is not one: it says tomorrow.
 _PART = (
@@ -273,9 +297,10 @@ _CLOSED = (rf"(?:(?:h(?:oras?|ours?|rs?|s)?|m(?:in(?:uto)?s?)?)(?: ?[ap]m| {_PAR
 _SPAN = (r"(?:por|durante|during|dura|dure|(?:dura[cç][ãa]o|duraci[óo]n):?(?: de)?|mais|m[áa]s|cada|every|"
          r"daqui(?: a)?|dentro de|h[áa]|hace)")
 #: What it is a length OF: "1h de aula", "2h long". An hour is only "of" a day: "15h de amanhã".
-_OF_WHAT_RE = re.compile(
+_OF_WHAT = (
     r" (?:de (?!hoje\b|amanh|depois\b|prefer|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|"
     r"hoy\b|ma[ñn]ana|lunes|martes|mi[ée]rcoles|jueves|viernes)[a-zà-ÿ]|long\b)")
+_OF_WHAT_RE = re.compile(_OF_WHAT)
 
 #: An hour and all that belongs to it: what stands before it, its minutes, in digits or in words, a
 #: unit, and the half of the day. It is ONE pattern because an hour read without one of them is
@@ -306,6 +331,8 @@ _UNREAD_MINUTES_RE = re.compile(
     rf"|(?! {_DAY_IN_WORDS}) (?:(?:[ey]|and) )?(?:{'|'.join(_NUMBERS)})\b"
     rf"| (?:[ey]|and|menos) (?:(?:um |un |a )?(?:quarto|{'|'.join(_FRACTIONS)})|[0-5]\d(?!/)|"
     r"pouco|tanto|pico|algo)\b")
+#: "às 9 e 5", "às oito e sete": minutes too, unless they count what follows them ("às 9 e 2 pessoas").
+_UNREAD_UNITS_RE = re.compile(rf" (?:[ey]|and) (?:\d|{_IN_WORDS})(?![\d:/]| ?h)")
 #: The same, where the hour cannot be told from what follows it: "às 15h30min30".
 _CUT_RE = re.compile(rf"\b{_AT} \d{{1,2}} ?[:h]\d")
 
@@ -327,9 +354,9 @@ _HOUR_BESIDE = {
 
 #: A bound, an approximation or one of several alternatives.
 _NOT_A_POINT_RE = re.compile(
-    r"\b(?:antes|depois|até|ate|após|apos|partir|desde|volta|pelas|pelos|entre|"
+    r"\b(?:antes|depois|até|ate|após|apos|partir|desde|volta|pel[ao]s?|entre|perto|cerca|near|"
     r"despu[ée]s|hasta|alrededor|sobre|before|after|until|till|from|around|about|by|between) "
-    r"(?:(?:d[aoe]s?|às|as|à|a|o|os|the|at) )?(?:las? )?(?:dia )?\d"
+    r"(?:(?:d[aoe]s?|às|as|à|a|ao?|os?|the|at|del?|el|al) )?(?:las? )?(?:dia )?\d"
     r"|\b(?:ou|or) (?:(?:às|as|à|a|at) )?\d"
     # In Spanish "o" is an alternative, and in Portuguese it is the article of "o 2º turno".
     rf"|\d(?: ?{_CLOSED})? [ou] (?:a las? )?\d(?!\d?[ºª°])"
@@ -371,13 +398,56 @@ _DOTTED_MINUTES_RE = re.compile(
     r"(?P<minute>\d+)(?P<more>(?:[.,/]\d+)*)"
     rf"(?=(?P<after> ?(?:h(?:oras?|ours?|rs?|s)?\b|[ap]m\b|{_PART}))?)"
     rf"(?=(?P<other>{_COUNTED}| ?(?:reais\b|euros?\b|pesos\b|d[óo]lar|dollar|each\b|[€$%]))?)")
-#: "quinze pras 4", "cuarto para las 4", "quarter to 4", "half past 3".
+#: "quinze pras 4", "quinze para as oito", "cuarto para las 4", "quarter to eight", "half past 3".
 _FROM_THE_HOUR_RE = re.compile(
     rf"(?:\b(?P<at>às|ás|as|à|a las?|at|das|de las) )?(?:\b(?P<left>faltando|faltam|falta) )?"
     r"(?<!d[ií]a )(?<!from )(?<![\w/])(?:a (?=quarter))?"
     rf"(?P<minutes>(?:um |un )?(?:quarto\b|{_FRACTION}|{_NUMBER})|\d{{1,2}})(?: min(?:utos?|utes)?)? "
-    r"(?P<side>pras|pra as?|para as?|pra|para|para las?|to|past) (?P<hour>\d{1,2})(?![\d/])"
+    r"(?P<side>pras|pra as?|para as?|pra|para|para las?|to|past) "
+    rf"(?P<hour>\d{{1,2}}(?![\d/])|{_IN_WORDS}(?!/))"
     rf"(?! ?[:.,]\d)(?!{_COUNTED})(?=(?: ?(?P<beside>[ap]m\b|{_PART}))?)")
+#: Noon and midnight, which are said and not numbered, with the minutes around them. "meio dia" without
+#: its hyphen can be half a day ("meio dia de aula", "medio día"), and is left alone where it is.
+_NOON_RE = re.compile(
+    r"(?:(?:\b(?P<at>às|at|faltando|faltam|falta) )?(?:\ba (?=quarter))?"
+    rf"(?<!d[ií]a )(?<![\w/])(?P<minutes>(?:um |un )?(?:quarto\b|{_FRACTION}|{_NUMBER})|\d{{1,2}})"
+    r"(?: min(?:utos?|utes)?)? (?P<side>par[ao] [oa]|pr[oa]|pra [oa]|para el|para la|para|to|past) )?"
+    r"(?:\b(?P<article>ao|a la|a|al|at|the|o|el|la) )?"
+    r"(?<!\w)(?:(?P<noon>meio-dia|(?<!por )(?<!de )(?<!durante )meio dia"
+    rf"(?!{_OF_WHAT})|mediod[íi]a|(?<=al )medio d[íi]a|noon|midday)|meia[- ]noite|media ?noche|midnight)"
+    rf"(?:(?: (?:e|y|and))? (?P<after>{_FRACTION}|{_NUMBER})(?!{_COUNTED})"
+    rf"| (?:e|y|and) (?P<digits>[0-5]\d)(?!\d|{_COUNTED})(?: ?min(?:utos?|utes)?)?)?(?!\w)")
+#: "half seven" is 7:30 for some and 6:30 for others.
+_HALF_AN_HOUR_RE = re.compile(rf"\bhalf (?P<hour>\d{{1,2}}|{_any_of(_HOURS_EN)})(?!\w)")
+#: An hour in words after what announces an hour. Only the accent tells "às duas" from "as duas" (both).
+_SPELT_AFTER_AT_RE = re.compile(
+    rf"\b(?P<lead>às|ás|à|pras|as|das) (?P<pt>{_any_of(_HOURS_PT)})|\b(?P<las>las?) (?P<es>{_any_of(_HOURS_ES)})"
+    rf"|\b(?P<en_lead>at) (?P<en>{_any_of(_HOURS_EN)})")
+#: What announces an hour or a length, so that the number after it is not read here.
+_NOT_AFTER = "".join(f"(?<!{word} )" for word in (
+    "às", "ás", "as", "à", "la", "at", "de", "em", "com", "por", "en", "con", "for", "in", "dia", "día", " e", " y"))
+#: An hour with its minutes in words and nothing before it: "oito e quinze", "las ocho menos cuarto",
+#: "8 e meia", "eight thirty".
+_SPELT_WITH_MINUTES_RE = re.compile(
+    rf"(?<![\w:/.,])(?:(?<!a )(?<!de )(?<!para )las? |{_NOT_AFTER})(?<!\d )"
+    rf"(?:(?:(?P<hour>{_IN_WORDS})|(?P<digits>\d{{1,2}})(?= (?:[ey]|menos) {_FRACTION})) (?P<joint>[ey]|menos) "
+    rf"(?P<minutes>{_FRACTION}|{_NUMBER})"
+    rf"|(?P<en>{_any_of(_HOURS_EN)}) (?P<bare>(?:ten|fifteen|twenty|thirty|forty|fifty)\b(?: five\b)?))"
+    rf"(?! horas?\b| hours?\b|{_OF_A_MONTH}|{_COUNTED})")
+#: An hour in words that what follows it makes one: "oito da noite", "eight pm", "eight o'clock".
+_SPELT_BEFORE_A_PART_RE = re.compile(
+    rf"(?<!\w)(?<! [ey] )(?<!\d )(?P<hour>{_IN_WORDS})(?= ?(?:horas? |hours? )?(?:[ap]m\b|o['’]?clock\b|{_PART}))")
+#: The first end of a range, and then the second one or the other alternatives: "from eight to ten",
+#: "às 8, nove ou dez". "às 8 e quinze" is one hour.
+_SPELT_FIRST_END_RE = re.compile(
+    rf"(?P<lead>\b(?:de|da|from|between|entre) )(?P<hour>{_IN_WORDS})(?= (?:às|as|a|à|to|until|till|até|hasta|e|y|and)\b)")
+_SPELT_OTHERS_RE = re.compile(
+    rf"(?<![\d/])\d{{1,2}}(?:[:h]\d\d)?(?: ?{_CLOSED})?(?:(?:, (?:{_AT} )?(?:{_IN_WORDS}|\d{{1,2}})){{1,5}} (?:ou|or|o|u|e|y|and)"
+    rf"| (?:ou|or|o|u|to|until|till|até|hasta|-|–)) (?:{_AT} )?{_IN_WORDS}(?!\w|{_COUNTED})")
+#: "oito às 10": a range, or eight people at ten.
+_SPELT_BEFORE_AT_RE = re.compile(
+    rf"(?P<before>^|[,.;!?] ?|\bser |(?P<ordered>\b(?:marc|agend|reserv)\w{{1,4}} ))(?P<hour>{_IN_WORDS})"
+    r"(?= (?:às|ás|as|a las?) (?P<end>\d{1,2})(?!\d))")
 #: A verb that takes a quantity: "reserva dez pras 4" may be ten places.
 _VERB_BEFORE_RE = re.compile(r"\b(?:marc|agend|reserv)\w{1,4} $")
 #: The commas of "às 3, 4 ou 5", which is one list of alternatives and not a clause for each.
@@ -413,6 +483,11 @@ def _for_some(m: "re.Match[str]") -> str:
     return m["before"] + _COUNT
 
 
+def _hour_said(words: str) -> int:
+    """"vinte e duas" as 22, "8" as 8."""
+    return int(words) if words.isdigit() else _HOURS[words]
+
+
 def _minutes_said(words: str) -> int:
     """"vinte e cinco" as 25, "cuarto" as 15, "10" as 10."""
     said = {**_NUMBERS, **_FRACTIONS}
@@ -422,21 +497,80 @@ def _minutes_said(words: str) -> int:
 def _from_the_hour(m: "re.Match[str]") -> str:
     """"quinze pras 4" as "às 3:45". Where the first number can count something ("marca 15 pras 4",
     "reserva dez pras 4", "às 20 pra 2"), where "um quarto" can be a room, and where the word after
-    it can be of either hour ("quarter to 12pm"), it is left in a form that no hour has."""
-    words, side, hour = m["minutes"], m["side"], int(m["hour"])
+    it can be of either hour ("quarter to 12pm"), it is left in a form that no hour has. An hour in
+    words is somebody telling the time: "às 15 para as oito" is 7:45."""
+    words, side, hour = m["minutes"], m["side"], _hour_said(m["hour"])
+    spelt = not m["hour"].isdigit()
     minutes, digits, beside = _minutes_said(words), words.isdigit(), m["beside"] or ""
     singular, room = side in ("pra", "para"), words.endswith(("quarto", "un cuarto"))
-    if hour > 24 or (room and singular) or (
-            digits and (side == "to" or minutes not in (5, 10, 15, 20, 25))):
-        return m[0]
     announced = m["at"] or m["left"]
-    counts = (digits and side != "past" and not m["left"]) or (singular and not announced) or (
-        not announced and side != "past" and words != "quarter"
-        and _VERB_BEFORE_RE.search(m.string[max(0, m.start() - 20):m.start()]))
+    if hour > 24 or (room and singular):
+        return m[0]
+    if digits and ((side == "to" and not spelt) or minutes not in (5, 10, 15, 20, 25)):
+        return f"às {hour}:0x" if spelt and announced else m[0]
+    ordered = _VERB_BEFORE_RE.search(m.string[max(0, m.start() - 20):m.start()])
+    counts = (digits and side != "past" and not m["left"] and (not spelt or (ordered and not announced))) or (
+        singular and not announced and not (spelt and hour == 1)) or (
+        not announced and side != "past" and words != "quarter" and ordered)
     if counts or room or (hour == 12 and beside in ("am", "pm")) or (hour == 13 and beside):
         return f"às {hour}:0x"
     at = hour * 60 + (minutes if side == "past" else -minutes)
     return f"às {at // 60 % 24 or 12 * (hour == 1)}:{at % 60:02d}"
+
+
+def _noon(m: "re.Match[str]") -> str:
+    """"meio-dia e meia" as "12:30 da tarde", and "quinze para a meia-noite" as "às 23:45"."""
+    before, after, at = m["minutes"], m["after"] or m["digits"], 12 * 60 if m["noon"] else 0
+    lead = f"{m['article']} " if m["article"] else ""
+    if before:
+        ordered = _VERB_BEFORE_RE.search(m.string[max(0, m.start() - 20):m.start()])
+        if after or before.endswith("quarto") or not m["at"] and m["side"] != "past" and (
+                before.isdigit() or (ordered and before != "quarter")):
+            return "às 12:0x"
+        at += _minutes_said(before) * (1 if m["side"] == "past" else -1)
+    elif after:
+        at += _minutes_said(after)
+    if before or m["article"] in ("ao", "a", "a la", "al", "at"):
+        lead = "às "
+    hour, minute = divmod(at % (24 * 60), 60)
+    return f"{lead}{hour}:{minute:02d}" + {11: " da manhã", 12: " da tarde"}.get(hour, "")
+
+
+def _in_digits(m: "re.Match[str]") -> str:
+    """"às oito" as "às 8". "as duas aulas" counts them, and stays as it is."""
+    lead, words = m["lead"] or m["las"] or m["en_lead"], m["pt"] or m["es"] or m["en"]
+    if lead not in ("às", "ás", "à", "pras") and _COUNTED_RE.match(m.string, m.end()):
+        return m[0]
+    return f"{lead} {_HOURS[words]}"
+
+
+def _with_its_minutes(m: "re.Match[str]") -> str:
+    """"oito e quinze" as "8:15", and not the number "vinte e cinco"."""
+    hour, minutes = _hour_said(m["hour"] or m["digits"] or m["en"]), _minutes_said(m["minutes"] or m["bare"])
+    if hour > 23 or (hour == 20 and minutes < 10):
+        return m[0]
+    if m["joint"] == "menos":
+        hour, minutes = (hour - 1) % 24 or 12 * (hour == 1), 60 - minutes
+    return f"{hour}:{minutes:02d}"
+
+
+def _end_or_count(m: "re.Match[str]") -> str:
+    """The first number of "oito às 10". One or two are people, and so is what no range begins with."""
+    hour = _HOURS[m["hour"]]
+    if hour < 3 or not 0 < int(m["end"]) - hour <= 8:
+        return m[0]
+    return f"{m['before']}às {hour}:0x" if m["ordered"] else f"{m['before']}{hour}"
+
+
+def _spelt_in_digits(text: str) -> str:
+    """The hours the message writes in words, in digits, where what stands beside them makes them
+    hours. Any other number in words stays as it is."""
+    text = _SPELT_WITH_MINUTES_RE.sub(_with_its_minutes, text)
+    text = _SPELT_AFTER_AT_RE.sub(_in_digits, text)
+    text = _SPELT_BEFORE_A_PART_RE.sub(lambda m: str(_HOURS[m["hour"]]), text)
+    text = _SPELT_FIRST_END_RE.sub(lambda m: f"{m['lead']}{_HOURS[m['hour']]}", text)
+    text = _SPELT_OTHERS_RE.sub(lambda m: re.sub(_IN_WORDS, lambda w: str(_HOURS[w[0]]), m[0]), text)
+    return _SPELT_BEFORE_AT_RE.sub(_end_or_count, text)
 
 
 def _with_a_colon(m: "re.Match[str]") -> str:
@@ -454,8 +588,9 @@ def _in_one_writing(text: str) -> str:
     pras 4" names an hour that is not the one asked for, and "mesa para 4 às 21h" is no range."""
     text = _DOTTED_HALF_RE.sub(r"\1m", " ".join(text.split())).lower()
     text = _COUNT_OF_RE.sub(lambda m: (m["place"] or m["before"] or "") + _COUNT, text)
-    text = _FOR_SOME_RE.sub(_for_some, text)
+    text = _HALF_AN_HOUR_RE.sub(lambda m: f"às {_hour_said(m['hour'])}:0x", _NOON_RE.sub(_noon, text))
     text = _FROM_THE_HOUR_RE.sub(_from_the_hour, _DOTTED_MINUTES_RE.sub(_with_a_colon, text))
+    text = _FOR_SOME_RE.sub(_for_some, _spelt_in_digits(text))
     return _LISTED_RE.sub(r"\1 ou ", text)
 
 
@@ -502,8 +637,11 @@ def _minutes_of(m: "re.Match[str]", clause: str) -> Optional[int]:
     if words:
         minutes = _minutes_said(words)
         return -minutes if m["less"] else minutes
-    if minute is None and _UNREAD_MINUTES_RE.match(clause, m.end()):
-        return None
+    if minute is None:
+        units = _UNREAD_UNITS_RE.match(clause, m.end())
+        if _UNREAD_MINUTES_RE.match(clause, m.end()) or (
+                units and not _COUNTED_RE.match(clause, units.end())):
+            return None
     return int(minute or 0)
 
 
