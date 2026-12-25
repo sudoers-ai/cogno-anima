@@ -87,7 +87,8 @@
 - **`docs/HOST_INTEGRATION.md` shows the loop as the stages expect it**: the approval stamped before
   the voice, a hold and the turn of its yes, an exhausted turn voiced or handed off, and recalled
   memories in `ego_context_untrusted`. The signals table lists the seven stop reasons and says what to
-  do with `pending_confirmation`.
+  do with `pending_confirmation`, also when the judge refused the held message: it stays in that list
+  and is not offered.
 - **The first form of that example was wrong, and so was the reference pipeline.** When the judge
   refused an attempt and the next one ended in a hold, the loop kept the refusal: the voice explained
   a failure instead of asking for the yes, or, when the refused attempt had written, the turn went to

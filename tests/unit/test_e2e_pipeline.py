@@ -411,6 +411,30 @@ async def test_a_hold_after_a_refusal_is_a_hold(run, first):
     assert (len(rolled_back), len(committed)) == (1, 1)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("run", [_by_the_pipeline, _by_the_guide], ids=["pipeline", "guide"])
+async def test_a_held_message_refused_for_good_is_still_in_the_result(run):
+    """The judge refuses the message on every attempt. The call stays in `pending_confirmation`,
+    so a host that reads only that field offers the contact what was just refused: the row of the
+    signals table has to name the refusal beside it."""
+    ctx = PipelineContext(user_input="avisa o Tadeu que a aula mudou")
+    ctx.metadata[mk.HELD_DELIVERED_TEXT] = {"send_message": "text"}
+    disp = HoldingDispatcher(["send_message"], held={"send_message"})
+    message = _tool_tag("send_message", {"to": "Tadeu", "text": "A aula foi cancelada."})
+    slots = {"gen": SequenceBackend(ACTION), "judge": SequenceBackend([REJECTED] * 2),
+             "ego": SequenceBackend([message] * 2), "voice": SequenceBackend(["Ainda não avisei."])}
+    ctx = await run(ctx, disp, slots, on_rollback=lambda _: None, on_commit=lambda _: None)
+
+    assert [c.tool for c in ctx.ego_result.pending_confirmation] == ["send_message"]
+    assert (ctx.stop_reason, disp.executed) == ("judge_exhausted", [])
+    assert ctx.metadata[mk.JUDGE_VERDICT]["approved"] is False
+    assert ctx.superego_result.response == "Ainda não avisei."
+
+    row = next(line for line in GUIDE.read_text(encoding="utf-8").splitlines()
+               if line.startswith("| `ctx.ego_result.pending_confirmation`"))
+    assert "judge_exhausted" in row and "do not offer it" in row
+
+
 def _yes(call):
     """The turn of the contact's yes, as the host opens it: the message perception reads as
     small talk, and the held call it confirms."""

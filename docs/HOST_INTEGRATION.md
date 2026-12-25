@@ -356,7 +356,7 @@ The core never decides policy — it raises flags you act on:
 | `ctx.id_result.blocked` + `block_reason` | ID (PII-CRITICAL) | short-circuit, block message |
 | `ctx.stop_reason` (`vocab.VALID_STOP_REASONS`) | terminal | route/log the terminal (`completed`/`pii_blocked`/`scope_blocked`/`human_handoff`/`judge_exhausted`/`needs_clarification`/`semantic_cache`) |
 | `ctx.needs_handoff` | a rejected turn that had already written, or host policy | escalate to a human agent |
-| `ctx.ego_result.pending_confirmation` | EGO | a call is HELD: ask the contact yourself (when the skill asked, the held call's `result` is the question), keep the calls, and on the yes stamp `mk.EGO_CONFIRMED` and `mk.EGO_CONFIRMED_CALLS` on the next turn |
+| `ctx.ego_result.pending_confirmation` | EGO | a call is HELD: ask the contact yourself (when the skill asked, the held call's `result` is the question), keep the calls, and on the yes stamp `mk.EGO_CONFIRMED` and `mk.EGO_CONFIRMED_CALLS` on the next turn. **A held message the judge refused is still in this list**: when the turn ends on the refusal (`ctx.stop_reason` is `judge_exhausted` or `human_handoff`), do not offer it and do not keep it, so that a later yes has nothing to send |
 | `ctx.drift.drift_action` (`none/warn/ask_user/self_correct`) | Drift | warn / ask clarification / trigger a correction — but see the note below on what `none` means |
 | `ctx.ego_result.interrupted` + `interrupt_reason` | EGO | budget/convergence hit → surface partial result |
 

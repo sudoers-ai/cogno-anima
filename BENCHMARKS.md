@@ -382,7 +382,12 @@ is *the best model for this slot*, and the answer differs by slot.
 | `ego` | `ego_model` |
 | `superego` | `scope_model` · `judge_model` · `voice_model` |
 | `judge_contracts` · `pre_judge` | `judge_model`: a message held for a yes and a turn with no tool · a write before it runs. No run is recorded yet |
+| `scope_followup` | `scope_model`: a turn one sentence does not explain. No run is recorded yet |
+| `voice_contracts` | `voice_model`: what the reply states of what the turn read and did. No run is recorded yet |
+| `gates` | `ego_model`, in the five cases where the call is the model's to propose. No run is recorded yet |
+| `hostile` | `ego_model` · `judge_model` · `voice_model`, over text a third party planted. No run is recorded yet |
 | `conversations` | end to end — all of them together |
+| `sessions` | end to end, with a held call and a yes; no scope guard. No run is recorded yet |
 | `id` · `drift` | **none.** Heuristic, no LLM: a model change cannot move them |
 
 Sweep one slot with `--only <dimension> --<slot>-model <spec>` (the other slots
