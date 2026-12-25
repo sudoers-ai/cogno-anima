@@ -1561,11 +1561,6 @@ _MAY_WRITE_AN_HOUR_RE = re.compile(
 _AN_HOUR_FOR_CERTAIN_RE = re.compile(rf"\b(?:às|ás|à) \d|\d ?(?:[:h]\d?|[ap]m\b)|\b{_AT} \d{{1,2}}(?!\d|{_A_COUNT})")
 
 
-_WITHIN: "dict[str, Callable[[_Time, _Time], bool]]" = {
-    "after": lambda time, limit: tuple(time) > tuple(limit), "from": lambda time, limit: tuple(time) >= tuple(limit),
-    "before": lambda time, limit: tuple(time) < tuple(limit), "until": lambda time, limit: tuple(time) <= tuple(limit)}
-
-
 @dataclass(frozen=True)
 class _Reading:
     """What the message says about the hour."""
@@ -1580,9 +1575,9 @@ class _Reading:
     days: int = 0
     #: Does it say when, in any form at all? Only a message that does not leaves a call uncompared.
     says_when: bool = False
-    #: The hours it gives as not wanted, and as a limit (:class:`_Clauses`).
+    #: The hours it gives as not wanted, and whether it gives one as a limit (:class:`_Clauses`).
     denied: "frozenset[_Time]" = frozenset()
-    limits: "tuple[tuple[str, _Time], ...]" = ()
+    limited: bool = False
     #: The one number of a message that is nothing else. It is the hour, or the day somebody was asked for.
     number: Optional[_Time] = None
     #: The hours the assistant offered, when the message picks one of them by its place, or none.
@@ -1600,9 +1595,6 @@ class _Reading:
     def says_nothing(self) -> bool:
         """Is there nothing to compare a call with, in the message or in the one it answers?"""
         return not (self.says_when or self.offered or self.declines or self.doubt or self.unclear)
-
-    def is_out_of_limit(self, time: _Time) -> bool:
-        return not all(any(_WITHIN[side](time, limit) for limit in meant_times(said)) for side, said in self.limits)
 
     def against(self, time: _Time, called: str) -> Optional[ClockUnreadable]:
         """Why a call at this hour does not run when the message asks for no single hour that can be
@@ -1623,8 +1615,7 @@ class _Reading:
         if self.number is not None:
             return None if time in meant_times(self.number) else HourNotWritten()
         if time[0] in _hours_written(self.text):
-            denied = time in self.denied or self.is_out_of_limit(time)
-            return HourNotRead(called, "denied" if denied else "two_readings" if self.unread else "not_the_one_asked_for")
+            return HourNotRead(called, "denied" if time in self.denied or self.limited else "two_readings" if self.unread else "not_the_one_asked_for")
         if self.doubt:      # "1h antes das 18h", "das 14h às 16h": the right one can be an hour nobody wrote
             return HourNotRead(called, "no_hour_asked_for")
         return HourNotWritten("hour_not_written" if self.hours else "hour_never_said")
@@ -1692,10 +1683,7 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     asked, unread = _the_time_asked_for(clauses.asks)
     if asked is not None and clauses.parts:
         asked, unread = _in_the_half(asked, clauses.parts)
-    reading = _Reading(text, denied=frozenset(clauses.denied), limits=tuple(clauses.limits))
-    if asked is not None:      # "às 4, só posso depois das 14h" is 16:00; "às 15h", denied elsewhere, is nobody's
-        fits = [time for time in meant_times(asked) if time not in reading.denied and not reading.is_out_of_limit(time)]
-        asked = _Said(fits[0]) if len(fits) == 1 and len(meant_times(asked)) == 2 else asked if fits else None
+    reading = _Reading(text, denied=frozenset(clauses.denied), limited=bool(clauses.limits))
     if asked is not None and not _is_plain(text):
         asked, unread = None, True
     said = _in_one_writing(text)
