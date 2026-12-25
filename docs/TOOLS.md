@@ -60,6 +60,9 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   Anything else to that tool is a recoverable refusal. The comparison is exact, over JSON with
   sorted keys: `"15:00"` is not `"15h"`. Arguments that are not plain JSON (a `NaN`, a tuple, a key
   that is not text) match nothing, and a row whose arguments cannot be read keeps its tool held.
+  **It stops no other tool**: one that no row names passes through it and is gate B's to hold, and
+  with `ego_confirmed=True` gate B holds nothing, so any other write of that turn runs. Stamp the
+  names, or leave the key out.
   `confirmed_calls` has no default. `leave_third_party=True` leaves out the tools `CallFacts`
   declares as delivering a text to another person, and is right only where another wrapper of the
   stack holds them to the same rule. It goes above whatever injects the caller's ids and below the
@@ -70,7 +73,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   words is a new call to them. The repeat gets the first outcome behind `[ALREADY TRIED]`, as a
   recoverable refusal. **An attempt counts when it starts**: a first call that raised, returned
   `None` or is still running may have taken effect, so its repeat is refused and told that the
-  outcome is unknown; `repeat_when_unknown=True` runs it again. `terminal_tools` is the caller's
+  outcome is unknown; `repeat_when_unknown=True` runs it again. **It stops only the repeat of the SAME
+  tool**: it does not end the turn, and any other call, a write included, still runs after it. `terminal_tools` is the caller's
   catalog and has no default. Fresh per turn. Import from `cogno_anima.tools.terminal_once`.
 - **`AskedClockDispatcher` + `divergence`/`held_proposal`** (`tools/asked_clock.py`) — a declared
   write runs with the ONE hour and the ONE date the person asked for, or it does not run. The
@@ -344,6 +348,6 @@ request.
 A host that has to keep `ego_confirmed` wraps `execute` of the composed dispatcher and refuses
 (`ToolResult(ok=False, error=…)`) a destructive call whose tool and arguments are not among the approved
 ones. `ConfirmedCallDispatcher` (`tools/confirmed_calls.py`) is that wrapper, for the tools of the approved
-calls. Answering `needs_confirmation=True` there asks nobody: for a name already confirmed the EGO records
+calls and for no other: under `True`, a call to a tool that no approved row names still runs. Answering `needs_confirmation=True` there asks nobody: for a name already confirmed the EGO records
 a failed call. `PreJudgeDispatcher`'s `confirmed(tool, arguments)`
 does compare the arguments, but it only spares a confirmed call a second judgement.

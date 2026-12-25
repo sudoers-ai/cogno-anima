@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from cogno_anima.stages.ego import EgoStage
 from cogno_anima.tools import ToolPolicyDispatcher
 from cogno_anima.tools.confirmed_calls import (
     NOT_THE_CONFIRMED_CALL,
@@ -112,6 +113,16 @@ def test_a_tool_no_row_names_is_not_held_here(confirmed):
     source = _Source()
     gate = ConfirmedCallDispatcher(source, confirmed_calls=confirmed)
     assert _run(gate, "read_tides", {"pier": "west"}).ok and gate.refused == 0
+
+
+def test_what_holds_another_write_is_gate_b_and_only_when_it_is_given_names():
+    """The wrapper passes it, so with ``ego_confirmed=True`` nothing holds it: a host stamps the names."""
+    source = _SourceWithPolicy()
+    assert _run(ConfirmedCallDispatcher(source, confirmed_calls=HELD), "sell_kayak", {}).ok
+    assert source.calls == [("sell_kayak", {})]
+    assert EgoStage._is_confirmed(True, "sell_kayak")
+    assert not EgoStage._is_confirmed([RENT], "sell_kayak")
+    assert not EgoStage._is_confirmed(None, "sell_kayak")
 
 
 def test_the_refusal_is_the_callers_when_it_brings_one():

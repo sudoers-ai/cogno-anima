@@ -11,8 +11,12 @@ confirmed too. What it writes was never shown to anybody.
 (``mk.EGO_CONFIRMED_CALLS``), a call to one of THOSE tools reaches the source only when its tool
 and arguments are one of the confirmed rows, and each row is good for ONE call. Anything else to
 the same tool, other arguments or the same call again, is refused recoverably: ``ok=False``, no
-side effect, and a reason the executor can act on. A tool no row names is not held here; gate B
-holds it, as on any turn.
+side effect, and a reason the executor can act on.
+
+**It stops no OTHER tool.** A tool that no row names passes through here, whatever it writes. What
+holds it is gate B, and only when ``mk.EGO_CONFIRMED`` lists the confirmed names: with ``True`` in it
+gate B is open for every tool of the turn, and a write nobody was asked about runs. A host that wants
+one yes to run one call gives gate B the names, or leaves the key out, and never ``True``.
 
 **The comparison is exact and never by likeness.** :func:`canonical_arguments` writes the
 arguments as JSON with sorted keys, so the order of the keys does not count and the spelling of a

@@ -12,6 +12,10 @@ later call to it on the same turn does not: it is answered with the first call's
 marker :data:`ALREADY_TRIED`, as a recoverable refusal (``ok=False``, no side effect), so the
 executor reads that the attempt was made and closes its answer.
 
+**It stops the repeat of the same tool and nothing else.** It does not end the turn: a call to any
+other tool, a write included, still runs after a terminal one. What must not run after it is the
+host's to refuse.
+
 **An attempt counts when it starts, not when it ends well.** A first call that raised, or that
 returned nothing, may have reached the person before it broke. The repeat is refused then too, and
 is told that the outcome is unknown.

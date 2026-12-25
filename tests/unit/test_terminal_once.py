@@ -102,6 +102,13 @@ def test_a_tool_that_is_not_terminal_runs_every_time():
     assert len(source.calls) == 2 and gate.blocked == 0
 
 
+def test_another_write_still_runs_after_a_terminal_call():
+    source = _Source()
+    gate = _once(source)
+    _run(gate, (RING, {}), ("sell_kayak", {}), (RING, {}))
+    assert source.calls == [(RING, {}), ("sell_kayak", {})] and gate.blocked == 1
+
+
 def test_two_terminal_tools_do_not_block_each_other():
     source = _Source()
     gate = TerminalOnceDispatcher(source, terminal_tools=[RING, "close_the_gate"])
