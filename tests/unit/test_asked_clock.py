@@ -738,7 +738,7 @@ _H = "{:02d}:00".format
     # the hour is somebody else's, or it can be of either
     ("às 15h começa a reunião, marca pra mim", [], [16], [15]), ("o ônibus passa às 15h, marca a aula", [], [16], [15]),
     ("marca depois da aula às 15h", [], [16], [15]), ("reserve after lunch at 3pm", [], [16], [15]),
-    ("reserve from 7 o'clock in the afternoon to 8 o'clock in the afternoon", [], [9, 7], [19, 20]), ("marca antes das 22 05pm", [], [9, 22], []),
+    ("reserve from 7 o'clock in the afternoon to 8 o'clock in the afternoon", [], [9, 7], [19, 20]), ("marca antes das 22 05pm", [], [9, 22], [17]),
     ("marca as 1 não dá", [], [1, 13], [16]), ("às 10 horas menos quinze da manhã", [], [10, 22, 9], []), ("marca às 1 horaspm", [13], [1], []),
     # …and it is the one asked for
     ("às 15h tá bom", [15], [16], []), ("às 15h fica ótimo", [15], [16], []), ("às 15h tenho livre", [15], [16], []), ("at 3pm is fine", [15], [16], []),
