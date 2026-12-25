@@ -104,6 +104,35 @@ def an_hour_worked_out(lang: str) -> Iterator[Case]:
         yield Case(around.format(text), at, ASK)
 
 
+OFFER = {"pt": ["Tenho às {}, pode ser?", "Consigo te encaixar às {}. Confirma?", "Só tem vaga às {}."], "es": ["¿Le va bien a las {}?", "Tengo a las {}."],
+         "en": ["Does {} work?", "I have an opening at {}."]}
+NO = {"pt": ["não posso", "não", "não dá", "não consigo", "nao posso", "não vai dar", "não quero", "infelizmente não", "esse não", "nesse horário não", "nem pensar", "não rola",
+             "não posso, obrigado", "puxa, não consigo", "não dá pra mim", "ñ posso", "não serve", "esse horário não serve", "não vou conseguir", "melhor não"],
+      "es": ["no puedo", "no", "no me sirve", "no, gracias", "imposible", "a esa hora no", "no quiero", "lo siento, no puedo"],
+      "en": ["I can't", "no", "no thanks", "that doesn't work", "I can not", "not that one", "sorry, I can't make it", "nope", "I won't be able to"]}
+#: No word of it says no for certain, and none says yes.
+NEITHER = {"pt": ["tô ocupado", "vou pensar", "quanto custa?", "tenho médico", "muito cedo", "tem outro?", "é longe?", "depois te falo", "complicado", "prefiro outro", "talvez",
+                  "quem atende?", "deixa pra lá", "não sei", "não tem problema, pode ser", "não é longe?"],
+           "es": ["estoy ocupado", "muy temprano", "¿cuánto cuesta?", "tal vez", "no sé", "¿hay otro?"],
+           "en": ["I'm busy", "too early", "how much is it?", "maybe", "let me think", "anything else?", "not sure"]}
+YES = {"pt": ["sim", "pode ser", "ok", "fechado, obrigado", "sim, por favor", "pode marcar", "isso", "perfeito!", "combinado", "beleza", "claro", "serve", "tá ótimo"],
+       "es": ["sí", "vale", "perfecto", "sí, por favor", "de acuerdo"], "en": ["yes", "ok", "sounds good", "yes please", "perfect", "works for me", "sure"]}
+
+
+def an_offer(lang: str) -> Iterator[Case]:
+    """ "não posso", after "tenho às 15h": the hour that was offered is the one they turned down."""
+    for offer, (hour, at) in itertools.product(OFFER[lang], [("15h", "15:00"), ("16:30", "16:30")] if lang != "en" else [("3pm", "15:00"), ("4:30pm", "16:30")]):
+        said = offer.format(hour)
+        yield from (Case(text, at, REFUSE, said) for text in NO[lang])
+        yield from (Case(text, at, ASK, said) for text in NEITHER[lang])
+        yield from (Case(text, at, RUN, said) for text in YES[lang])
+        yield from (Case(text, "11:00", NOT_RUN, said) for text in (*NO[lang], *NEITHER[lang], *YES[lang]))
+        yield from (Case(text, "15:00", REFUSE, "Pode confirmar?") for text in NO[lang])
+        yield from (Case(text, at, NOT_RUN, f"{said} {offer.format('17h')}") for text in (*NO[lang], *YES[lang]))
+        taken = {"pt": f"Às {hour} já está ocupado.", "es": f"A las {hour} está ocupado.", "en": f"We are fully booked at {hour}."}[lang]
+        yield from (Case(text, at, NOT_RUN, taken) for text in (*NO[lang], *YES[lang], *NEITHER[lang]))
+
+
 NEGATED = {
     "pt": ["não pode ser {}?", "não dá pra ser {}?", "não tem {}?", "não teria {}?", "não consegue {}?", "não rola {}?", "não daria {}?", "não seria melhor {}?", "por que não {}?",
            "não era {}?", "não ficou {}?", "não pode {}? é o único horário que tenho", "não tem como marcar {}?", "não quer marcar {}?", "vocês não atendem {}?"],
@@ -151,7 +180,7 @@ def a_correction(lang: str) -> Iterator[Case]:
             yield Case(around.format(text), "10:00", NOT_RUN)
 
 
-CLASSES = (busy, limit, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction)
+CLASSES = (busy, limit, an_offer, a_question_that_says_no, a_no_beside_the_hour, an_hour_worked_out, a_correction)
 
 
 def outcome(case: Case) -> str:

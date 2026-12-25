@@ -499,7 +499,7 @@ OFFER = "Tenho às 14h e às 15h30, mas às 17h não posso. Qual prefere?"
     ("a segunda opção", OFFER, ["15:30"], []), ("a primeira", OFFER, ["14:00"], []), ("a última opção", OFFER, ["15:30"], []),
     ("a terceira opção", OFFER, [], ["14:00", "15:30"]),
     # an hour in the message is stronger, and so is a day
-    ("prefiro às 16h", OFFER, ["16:00"], []), ("pode ser sexta", OFFER, [], []),
+    ("prefiro às 16h", OFFER, ["16:00"], []), ("pode ser sexta", OFFER, [], ["14:00", "15:30"]),
     # nobody can tell which hours these are
     ("a segunda opção", "Tenho dois horários.", [], EACH), ("a segunda opção", None, [], EACH),
 ])

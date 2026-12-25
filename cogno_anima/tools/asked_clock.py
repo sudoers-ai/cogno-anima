@@ -229,7 +229,8 @@ class HourNotWritten(ClockUnreadable):
         super().__init__()
         #: Why, from a closed list: ``hour_not_written``, or ``hour_never_said`` when the message says
         #: when ("sexta", "de manhã") and no number of it can be an hour, ``hour_not_offered`` when the message
-        #: takes up what the assistant offered and it is none of those hours.
+        #: takes up what the assistant offered and it is none of those hours, ``offer_declined`` when the message is
+        #: a no and nothing else ("não posso").
         self.part = part
 
 
@@ -246,7 +247,8 @@ class HourNotRead(ClockUnreadable):
         #: be ("não pode ser às 15h?"), ``not_the_one_asked_for`` when the message does not ask for the hour it writes, or asks
         #: for no single one, ``no_hour_asked_for`` when a word of it says no, gives a limit or measures from
         #: another hour ("1h antes das 18h") and this hour is none that it writes, ``several_offered`` when the message accepts an offer of more than one,
-        #: ``an_option`` when it picks one by its place and nobody knows the hours.
+        #: ``an_option`` when it picks one by its place and nobody knows the hours, ``not_an_answer`` when it is
+        #: neither a yes nor a no to what was offered.
         self.reason = reason
 
 
@@ -1322,6 +1324,21 @@ def _is_plain(text: str) -> bool:
     return all(_is_plainly_asked(clause, asked, known) for clause in timed)
 
 
+#: A yes to what was offered. A word that is not here leaves the answer open.
+_YES_RE = re.compile(
+    r" ?(?:sim|s[íi]|sip|isso|eso|claro|com certeza|certeza|con gusto|perfeit[oa]|perfect[oa]?|fechad[oa]|fechou|combinado|beleza|blz|top|show|maravilha|excelente|[óo]tim[oa]|serve|sirve|aceito|acepto|"
+    r"confirm[aoe]d?[oa]?|pode(?: (?:ser|marcar|agendar|confirmar|reservar|fechar|deixar))?|puede ser|quero|quiero|marca|marque|agenda|agende|reserva|reserve|topo|vamos|bora|dale|vale|de acuerdo|por supuesto|"
+    r"sounds (?:good|great)|that works|works(?: for (?:me|us))?|sure|yes|yep|yeah|yup|great|deal|book it|do it|go ahead|let['’]s do it|agreed|of course|it|that)(?!\w)")
+#: …and a no, with what may stand around it and says nothing else. "não tem problema" is not made of these.
+_SAYS_NO_RE = re.compile(
+    r"(?<!\w)(?:n[ãa]o|ñ|naum|nope|nah|no|not|nem pensar|nunca|jamais|never|imposs[íi]vel|imposible|impossible|can['’]?t|cannot|won['’]?t|doesn['’]?t|don['’]?t)(?!\w)")
+_NO_RE = re.compile(
+    rf" ?(?:{_SAYS_NO_RE.pattern}|(?:posso|podemos|d[áa]|consigo|conseguimos|quero|queremos|serve|rola|vou|vai|dar|conseguir|poder|funciona|cabe|puedo|podemos|quiero|queremos|sirve|me|va|voy a|"
+    r"can|be able to|work|works|want|make|do|it|that|one|then|good|"
+    r"infelizmente|unfortunately|desculp[ae]|sorry|lo siento|perd[óo]n|puxa|poxa|ah|oh|oi|obrigad[oa]|gracias|thanks|thank you|eu|a gente|yo|i|we|esse|essa|este|esta|ese|esa|"
+    r"hor[áa]rio|horario|hora|nesse|neste|a ess?a|(?:para|pra) (?:mim|m[íi])|for me|melhor|mejor|better|mesmo|por favor|please)(?!\w)|[ !])")
+
+
 def _is_made_of(text: str, *words: "re.Pattern[str]") -> bool:
     """Is there nothing in the text but these words? One after the other, and no word is tried in two ways."""
     at = 0
@@ -1557,6 +1574,16 @@ class _Reading:
     an_option: bool = False
     #: Is there a word in it that leaves its hour in doubt, or a range of hours?
     doubt: bool = False
+    #: Is it a no to what the assistant offered, and nothing else, or a yes and nothing else?
+    declines: bool = False
+    accepts: bool = False
+    #: Did the assistant's message write an hour that is not one of those offered for certain?
+    unclear: bool = False
+
+    @property
+    def says_nothing(self) -> bool:
+        """Is there nothing to compare a call with, in the message or in the one it answers?"""
+        return not (self.says_when or self.offered or self.declines or self.doubt or self.unclear)
 
     def is_out_of_limit(self, time: _Time) -> bool:
         return not all(any(_WITHIN[side](time, limit) for limit in meant_times(said)) for side, said in self.limits)
@@ -1564,14 +1591,19 @@ class _Reading:
     def against(self, time: _Time, called: str) -> Optional[ClockUnreadable]:
         """Why a call at this hour does not run when the message asks for no single hour that can be
         read, or ``None`` when it says nothing about when."""
-        if self.offered and (self.an_option or not self.says_when):
-            if not any(time in meant_times(said) for said in self.offered):
+        among = any(time in meant_times(said) for said in self.offered)
+        if self.declines:
+            return HourNotWritten("offer_declined")
+        if not self.says_when and not self.offered:
+            return HourNotRead(called, "denied" if self.doubt else "not_an_answer") if self.doubt or self.unclear else None
+        if self.an_option or not self.says_when:
+            if self.accepts and self.offered and not among:
                 return HourNotWritten("hour_not_offered")
-            return HourNotRead(called, "several_offered") if len(self.offered) > 1 else None
-        if self.an_option:
-            return HourNotRead(called, "an_option")
-        if not self.says_when:
-            return None
+            if self.accepts and len(self.offered) == 1:
+                return None
+            return HourNotRead(called, "an_option" if self.an_option else "several_offered" if self.accepts else "not_an_answer")
+        if among and time[0] not in _hours_written(self.text):      # "sexta", to "tenho às 16h"
+            return HourNotRead(called, "not_an_answer")
         if self.number is not None:
             return None if time in meant_times(self.number) else HourNotWritten()
         if time[0] in _hours_written(self.text):
@@ -1592,12 +1624,16 @@ def _numbers_that_can_be_hours(said: str) -> int:
     return found
 
 
+#: What the assistant says of an hour that is no longer there.
+_TAKEN_RE = re.compile(r"\b(?:ocupad|lotad|chei[oa]|preenchid|indispon|reservad|llen[oa]|busy|unavailable|booked|taken|full\b)")
+
+
 def _times_offered(text: Optional[str]) -> "tuple[_Time, ...]":
     """The hours an assistant's message offers, in its order. None for the ones it says are taken or that are
     the ends of a range, and none at all when one of them cannot be read for certain."""
     offered: "list[_Time]" = []
     for clause in _clauses_of(text) if isinstance(text, str) else ():
-        if _REFUSAL_RE.search(clause) or _BUSY_RE.search(clause) or _RANGE_RE.search(clause) or _FROM_TO_RE.search(clause):
+        if _REFUSAL_RE.search(clause) or _TAKEN_RE.search(clause) or _RANGE_RE.search(clause) or _FROM_TO_RE.search(clause):
             continue
         beside = 0
         for hour in _HOUR_RE.finditer(clause):
@@ -1649,7 +1685,10 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     said = _in_one_writing(text)
     number, choices = None, _times_offered(offered)
     an_option, picked = _the_option(said, choices)
-    if an_option and asked is None and not unread:
+    clauses_said = list(_clauses_of(text))
+    doubt = bool(clauses.denied or clauses.limits) or any(map(_leaves_a_doubt, clauses_said)) or any(
+        rx.search(clause) for clause in clauses_said for rx in (_RANGE_RE, _FROM_TO_RE))
+    if an_option and asked is None and not unread and not doubt:
         asked = picked
     elif asked is None and not unread:
         alone = _ONLY_A_NUMBER_RE.match(said)
@@ -1658,10 +1697,12 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     hours, days = _numbers_that_can_be_hours(said), len(_SAYS_A_DAY_RE.findall(said))
     says_when = bool(asked is not None or unread or clauses.denied or clauses.limits or an_option or number or hours
                      or days or _SAYS_WHEN_RE.search(said) or _AN_HOUR_FOR_CERTAIN_RE.search(said))
-    parts = list(_clauses_of(text))
-    doubt = bool(clauses.denied or clauses.limits) or any(map(_leaves_a_doubt, parts)) or any(
-        rx.search(clause) for clause in parts for rx in (_RANGE_RE, _FROM_TO_RE))
-    return replace(reading, doubt=doubt, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
+    answers = "?" not in text and bool(clauses_said)
+    accepts = answers and not doubt and (an_option or all(
+        _is_made_of(clause, _YES_RE, _WITH_SOMEBODY_RE, _FOR_WHOM_RE, _KIND_WORD_RE) for clause in clauses_said))
+    declines = answers and not says_when and all(_is_made_of(clause, _NO_RE) for clause in clauses_said) and any(map(_SAYS_NO_RE.search, clauses_said))
+    unclear = not choices and any(_first_hour(clause) or _numbers_that_can_be_hours(clause) for clause in _clauses_of(offered or ""))
+    return replace(reading, doubt=doubt, unclear=unclear, accepts=accepts, declines=declines, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
                    offered=choices, an_option=an_option)
 
 
@@ -1906,7 +1947,7 @@ def _compared(tool: str, arguments: Any, text: str, *, today: date, declared: "M
         called = f"{time[0]:02d}:{time[1]:02d}" if time is not None else ""
         if time is None and not _carried(arguments.get(spec.hour), loose=False):
             passes("hour", NO_VALUE)
-        elif not reading.says_when and not reading.offered:
+        elif reading.says_nothing:
             passes("hour", NOTHING_SAID)
         elif time is None:
             not_compared = ClockUnreadable()
