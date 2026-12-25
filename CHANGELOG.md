@@ -45,6 +45,12 @@
   the call execute under either direction. It now takes the path of a store that raised: refused under
   `fail_closed`, with the same result, event and hook, and executed otherwise.
 
+### Tests
+
+- Two assertions that could not fail now can: each payload of the prompt guard's list says whether the
+  parser runs it as a call before the guard, and the protocol probe is held to the answer of the
+  interpreter that runs it. The list gained the bracket calls the parser does run.
+
 ## 0.1.33 — a no-goal follow-up after an abandonment stays ONGOING
 
 ### Fixed
