@@ -2911,12 +2911,13 @@ class SuperegoStage:
         draft = (ego.draft or "") if ego else ""
         if ego is None or not draft:
             return ""
-        # A stand-in for the trace may carry a draft and no steps: then nothing says that it ended
-        # on a call, and the draft is guarded whole.
+        # A stand-in for the trace may carry a draft and no steps, or steps with no calls on them: then
+        # nothing says that it ended on a call, and the draft is guarded whole.
         steps = getattr(ego, "steps", None) or []
         names = {*(getattr(ego, "tools_offered", None) or ()),
                  *(t.tool for t in ego.tools_executed if t.tool)}
-        text = beside_the_calls(draft, names) if steps and steps[-1].tool_calls else draft
+        ended_on_a_call = bool(steps) and bool(getattr(steps[-1], "tool_calls", None))
+        text = beside_the_calls(draft, names) if ended_on_a_call else draft
         text = (sanitize_before_headers if in_pieces else sanitize_untrusted)(text, names)
         return text if text == draft else text.strip()
 

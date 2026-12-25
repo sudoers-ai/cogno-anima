@@ -520,8 +520,10 @@ def test_a_hand_built_result_with_nothing_on_it_is_no_draft():
     assert SuperegoStage._executor_draft(ctx) == ""
 
 
-@pytest.mark.parametrize("extra", [{}, {"steps": [], "tools_offered": []}])
-def test_a_stand_in_with_a_draft_and_no_steps_is_guarded_whole(extra):
+@pytest.mark.parametrize("extra", [
+    {}, {"steps": [], "tools_offered": []}, {"steps": [SimpleNamespace(index=0)]},
+    {"steps": [SimpleNamespace(tool_calls=None)]}])
+def test_a_stand_in_that_says_nothing_of_its_calls_is_guarded_whole(extra):
     ctx = _ctx()
     ctx.ego_result = SimpleNamespace(tools_executed=[], draft=f"{CLEAN}\n# Task", **extra)
     assert SuperegoStage._executor_draft(ctx) == f"{CLEAN}\n\\# Task"
