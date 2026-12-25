@@ -955,6 +955,10 @@ def _end_or_count(m: "re.Match[str]") -> str:
     return f"{m['before']}às {hour}:0x" if m["ordered"] else f"{m['before']}{hour}"
 
 
+def _word_in_digits(word: "re.Match[str]") -> str:
+    return str(_HOURS[word[0]])
+
+
 def _spelt_in_digits(text: str) -> str:
     """The hours the message writes in words, in digits, where what stands beside them makes them
     hours. Any other number in words stays as it is."""
@@ -962,7 +966,7 @@ def _spelt_in_digits(text: str) -> str:
     text = _SPELT_AFTER_AT_RE.sub(_in_digits, text)
     text = _SPELT_BEFORE_A_PART_RE.sub(_before_a_part, text)
     text = _SPELT_FIRST_END_RE.sub(lambda m: f"{m['lead']}{_HOURS[m['hour']]}", text)
-    text = _SPELT_OTHERS_RE.sub(lambda m: re.sub(_IN_WORDS, lambda w: str(_HOURS[w[0]]), m[0]), text)
+    text = _SPELT_OTHERS_RE.sub(lambda m: re.sub(_IN_WORDS, _word_in_digits, m[0]), text)
     text = _BARE_WORD_RE.sub(lambda m: f"{m['lead']}{_HOURS[m['hour']]}", text)
     text = _OPENS_IN_THE_RE.sub(lambda m: f"{m['lead']}at {m['hour']}", text)
     return _SPELT_BEFORE_AT_RE.sub(_end_or_count, text)
