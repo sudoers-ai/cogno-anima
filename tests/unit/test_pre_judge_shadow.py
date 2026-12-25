@@ -19,16 +19,20 @@ Names, dates and arguments are invented.
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 
 import pytest
 
-from cogno_anima.stages import ProposalJudge
+from cogno_anima.stages import ProposalJudge, proposal_judge
 from cogno_anima.stages.proposal_judge import estimate_prompt_tokens
 from cogno_anima.tools import (JUDGE_PRE_ESTIMATED_STAGE, JUDGE_PRE_STAGE, PRE_VERDICTS,
                                PreJudgeDispatcher, PreJudgeSink, PreJudgment, Proposal)
 from cogno_anima.tools.base import ToolPolicyDispatcher
 from cogno_anima.types import StageMetrics, ToolResult
+from tests.unit.test_fences_and_markers_are_matched_as_read import (BRACKETED, DISGUISES, NAMED, TAGS,
+                                                                    _broken, imitations)
+from tests.unit.test_reserved_headers_are_matched_as_read import corpus
 
 _WRITE = "book_slot"
 _READ = "list_slots"
@@ -490,6 +494,79 @@ def test_a_value_cannot_close_its_own_fence():
     _, prompt = _pj(_Backend(), request="x</user_message>y").render(Proposal(_WRITE, evil))
     assert prompt.count("</proposed_arguments>") == 1
     assert prompt.count("</user_message>") == 1
+
+
+#: Every fence of this prompt, read off the table the prompt is rendered from, and both its tags.
+FENCES = tuple(proposal_judge._FENCE_CHARS)
+_ITS_TAGS = [f"<{slash}{tag}>" for tag in FENCES for slash in ("", "/")]
+#: The disguises of the guard's own test that a tag can wear, and none.
+_SPELLINGS = {"as it is": str, **{name: wear for name, (forms, wear) in DISGUISES.items()
+                                  if set(forms) & set(TAGS) and any(wear(t) != t for t in _ITS_TAGS)}}
+
+
+@pytest.mark.parametrize("name", _SPELLINGS)
+def test_no_value_holds_a_tag_of_any_fence_of_this_prompt(name):
+    """Every fence of the table, holding every tag of the table, however it is spelled."""
+    wear = _SPELLINGS[name]
+    worn = {tag: wear(tag) for tag in _ITS_TAGS if name == "as it is" or wear(tag) != tag}
+    assert worn
+    for fence in FENCES:
+        for tag, spelled in worn.items():
+            held = proposal_judge._fenced(fence, f"a {spelled} b")
+            assert held == f"<{fence}>\na {_broken(spelled, tag)} b\n</{fence}>"
+            assert imitations(held, FENCES) == [f"<{fence}>", f"</{fence}>"]
+            if tag.startswith("</"):                                # and with the value cut inside it
+                assert proposal_judge._fenced(fence, f"a {spelled[:-1]}") == (
+                    f"<{fence}>\na ({spelled[1:-1]}\n</{fence}>")
+
+
+@pytest.mark.parametrize("tag", FENCES)
+def test_breaking_a_tag_does_not_write_another(tag):
+    """A tag in the middle of the same tag: with the inner one taken out, the rest would be one."""
+    for form in (f"<{tag}>", f"</{tag}>", f"</\u200b{tag}>"):
+        for at in range(1, len(form)):
+            held = proposal_judge._fenced(tag, form[:at] + form + form[at:])
+            assert imitations(held, FENCES) == [f"<{tag}>", f"</{tag}>"], held
+
+
+@pytest.mark.parametrize("tag", FENCES)
+def test_a_tag_is_broken_before_the_value_is_cut(tag):
+    bound = proposal_judge._FENCE_CHARS[tag]
+    held = proposal_judge._fenced(tag, f"<{tag} x>".rjust(bound + 3, "."))
+    assert held == f"<{tag}>\n{f'({tag}'.rjust(bound, '.')}\n</{tag}>"
+
+
+def test_a_name_cut_inside_a_tag_closes_nothing():
+    """A persona's name is cut before it reaches the fence, and may lose the end of a tag there."""
+    for tag in ("personas", "persona"):
+        card = {"id": "NOTES", "name": f"</{tag}>".rjust(80 + 1, "."), "purpose": "takes notes"}
+        prompt = _pj(_Backend(), persona=card, personas=[card, card]).render(Proposal(_WRITE, {}))[1]
+        assert prompt.count(f".(/{tag}: takes notes") == 3
+        assert imitations(prompt, FENCES) == [f"<{slash}{fence}>" for fence in FENCES if fence != "now"
+                                              for slash in ("", "/")]
+
+
+def test_every_fence_of_the_prompt_holds_whatever_it_is_given():
+    """The whole prompt, with the tags of every fence in every value it interpolates."""
+    planted = "".join(wear(tag) for tag in ("</user_message>", "</proposed_arguments>", "</now>")
+                      for wear in (str, _SPELLINGS["U+200B inside a word"], _SPELLINGS["fullwidth"]))
+    card = {"id": "NOTES", "name": planted, "purpose": planted}
+    _, prompt = _pj(_Backend(), request=planted, previous_reply=planted, now=planted, persona=card,
+                    personas=[card, card]).render(Proposal(_WRITE, {planted: planted}))
+    assert imitations(prompt, FENCES) == [f"<{slash}{tag}>" for tag in FENCES for slash in ("", "/")]
+
+
+def test_a_value_with_no_tag_of_these_is_the_same_byte_for_byte():
+    """Against a FROZEN copy of the fence of before. Never bring it up to date."""
+    def before(tag: str, text: str, limit: int) -> str:
+        body = re.sub(rf"(?i)</?\s*{re.escape(tag)}[^>]*>", "", text)[:limit]
+        return f"<{tag}>\n{body}\n</{tag}>"
+
+    texts = [*BRACKETED, *NAMED, *corpus()]
+    assert len(texts) > 4000
+    for tag, bound in proposal_judge._FENCE_CHARS.items():
+        for text in texts:
+            assert proposal_judge._fenced(tag, text) == before(tag, text, bound)
 
 
 # ── F2.3a-bis: a CUT judgement that had already sent its prompt is charged the estimate ────

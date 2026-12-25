@@ -171,6 +171,7 @@ there the stage is a value.
 - `cogno_anima.security.pii`
 - `cogno_anima.security.prompt_guard`
 - `cogno_anima.security.redaction`
+- `cogno_anima.security.visible_text`
 - `cogno_anima.stages`
 - `cogno_anima.stages.base`
 - `cogno_anima.stages.proposal_judge`

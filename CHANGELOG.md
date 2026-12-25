@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased — the prompt guard matches headers, fences and markers as they read
+
+### Added
+
+- **`cogno_anima.security.visible_text`**: `visible_text(text)` is the text without the characters no
+  screen shows, and `visible(value)` the same over a JSON value. Letters, accents, spaces, line breaks
+  and emoji stay byte for byte. For a host to apply where a text enters.
+
+### Security
+
+- **The structural half of the prompt guard compares what a reader sees.** A reserved header, a tag of
+  `FENCE_TAGS` and a marker of `reserved_markers()` in untrusted text were compared character by
+  character; they are now compared over a normalised reading of it. The edit is the one it was (a
+  backslash, or parentheses for brackets), applied to the original text, and the reserved names are
+  still derived from the block tables. `defang_headers`, `defang_structure` and `sanitize_untrusted`
+  keep their signatures.
+- **The proposal pre-judge's fences go through the guard.** `ProposalJudge` wraps each value in a tag of
+  its own prompt, and a helper of its own kept that tag out of the value. The helper now calls
+  `prompt_guard.break_fence_tags(text, tags)` with every tag of that prompt, before the value is cut to
+  its bound: a value opens and closes none of them. A tag in a value keeps its words and loses its
+  brackets, where it used to be deleted.
+- **A closing tag is matched with blanks around its slash, and with no closing bracket after it**, in
+  every prompt.
+- A text that imitates none of them renders the same bytes, and no prompt digest moved. The rule, what
+  it leaves out and the measurement are in `docs/PROMPT_GUARD.md`. No model was run.
+- **The guard's searches for the end of a tag or a call are linear.** The cost grew with the square of
+  the length on a text that opens many and closes none. What is escaped does not change.
+
 ## 0.1.33 — a no-goal follow-up after an abandonment stays ONGOING
 
 ### Fixed

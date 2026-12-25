@@ -18,6 +18,8 @@ a tool result, a held message, the persona's rules, the contact's note, or the h
   `[EXECUTION FAILED]`: its brackets become parentheses, anywhere, any case — 0.1.13);
 - no line opens with a header the core renders (`defang_headers`, a backslash).
 
+The last three are compared as the text READS and not as it is spelled (below).
+
 `defang_structure` is the structural half alone (tags, markers and headers), applied where the tool-call
 pass would rewrite legitimate text: `mk.EGO_CONTEXT` in all three prompts, the one-line JSON of
 each call's arguments in the judge's prompt, and — since 0.1.6 — both values the executor's retry
@@ -43,8 +45,8 @@ rendered it raw under `# User request`. Measured on `ee9344d`: a message with a 
   goal fallback; 0 now) and enumerates the sink by AST: no f-string of the stage interpolates
   `user_input` directly, with one exemption written down.
 - **Not covered by 0.1.7:** the scope guard, the executor's task, the NER's goal and the options
-  selector. 0.1.8 closed those four, below. `ProposalJudge` fences the message with its own tag
-  and did not move.
+  selector. 0.1.8 closed those four, below. `ProposalJudge` fences the message with a tag of its
+  own; the guard breaks that tag too (*A prompt with fences of its own*, below).
 
 **0.1.8 follows the same text to the four places that still carried it raw.** Each makes the same
 call, `defang_structure`, at its own sink. Measured on `9df2e16`:
@@ -116,6 +118,98 @@ them: the judge's `# Context (authoritative`, its three criteria rows and, since
 consult section (`superego._CONSULTED_HEADER`, slug `consulted`). Until then that one header was
 rendered and not listed, so a line forging it inside `mk.EGO_CONTEXT` reached the judge unescaped
 and the section's characters were counted under `executed`.
+
+**A reserved header is matched as it READS.** Two spellings of one header look the same on a
+screen and are two strings to a comparison, so the comparison is made on what a reader sees. The
+rule, for each line of the untrusted text:
+- **A line opens after every boundary `str.splitlines()` knows**, not only `\n`. `\n` is the one
+  break every reader shows; the others count both ways, as the start of a line and as a gap in
+  the middle of a header.
+- **What shows no ink counts both ways, as a blank and as nothing**, because one reader takes it for
+  the first and another for the second: whatever `security/visible_text.py` drops, what is no character
+  at all (a noncharacter, a lone surrogate), the few glyphs with no ink (a Hangul filler, the empty
+  Braille cell), and any white space that is not a space or a tab. Those two are a blank.
+- **Any run of blanks is one blank**, whatever the blanks are.
+- **A letter is its NFKC form**: fullwidth, mathematical, circled, a ligature. So is the mark
+  (`＃` is `#`).
+- Then it is the old comparison: the line, after its leading blanks, opens with a reserved header,
+  and the header ends where the prompt's own does (`# Tasks for Monday` is not `# Task`).
+
+Nothing of that is written back. The edit is the one it always was, a backslash before the mark of
+the ORIGINAL line, and the header set is still derived from the tables. The literal comparison
+still runs first and the second only adds to it, so no line that was escaped stops being.
+
+**What is deliberately NOT matched.** Most of these are pinned in the test file, so that covering one is
+a decision:
+- **Another case.** The literal rule compares case, and headings that differ from a reserved one
+  only by case are ordinary in documents (`# examples`): the documents counted below hold 75 such
+  lines, beside 136 exact ones.
+- **A look-alike letter of another alphabet, an accent, a curly apostrophe.** They are visible
+  characters, and Unicode does not call them forms of the same letter. Matching them needs a table
+  of confusable characters, which is never complete: a guard should not promise what its table lacks.
+- **A visible difference of layout**: no blank after the mark (`#Task` is a hashtag), letters set
+  apart by spaces, another heading level, a header broken by `\n`, a quoted line (`> # Task`).
+- **An order only the screen shows.** Reading-order marks count like any other character
+  with no ink, and the comparison is made in the order the characters were sent, the one a model reads.
+
+**Measured, on the text with no imitation: the same bytes.**
+`tests/unit/test_reserved_headers_are_matched_as_read.py` keeps a frozen copy of the comparison of
+before and runs both over 4,189 texts: scripts that join with invisible characters, emoji
+sequences, every line ending, near-headers, programs, and the reserved headers themselves in plain
+spelling. No byte differs in `defang_headers`, `defang_structure` or `sanitize_untrusted`, and no
+prompt digest of the suite moved. Outside the suite, over some 119,000 public documents (1.2 GB of
+package sources, manuals and documentation), two differ: both hold a heading that reads
+`# Examples` with several blanks after the mark. The same file tries 141 disguises on every reserved
+header, and plants them in the prompts the real stages render. The guard reads each character a
+bounded number of times (counted, not timed). No model was run: what a model reads changes only
+where a text imitates a header.
+
+**A fence tag and a marker are matched as they READ, by the same rule.** One definition of what a
+character adds to what a reader sees (`_as_read`) serves the three. The differences are the ones the
+literal comparisons always had:
+- **Anywhere, not at the start of a line**, and a line break is one more blank.
+- **In any case**: a letter is folded as `(?i)` folds it.
+- **The brackets, the slash and the low line are their NFKC form too**, like the letters.
+- **A tag goes on after its name to the first closing bracket**, in any of its forms. A closing tag may
+  have blanks on either side of its slash, and needs no closing bracket: a text may be cut inside it,
+  and then the tag is matched up to the end of its name and its opening bracket is the edit.
+- **A marker is its words**, a run of blanks between two of them, and optional blanks inside the
+  brackets.
+
+The edit is the one it was: the brackets of the ORIGINAL text become parentheses, and nothing else
+moves. The names are still derived, from `FENCE_TAGS` and `reserved_markers()`. The literal comparison
+still runs first and the second only adds to it.
+
+What is not matched is what the headers leave out, for the same reasons, except for case: a look-alike
+character, an accent, a visible difference of layout, an order only the screen shows.
+
+**Measured the same way.** `tests/unit/test_fences_and_markers_are_matched_as_read.py` tries 191
+disguises on the tags and markers each applies to (2,401 pairs, all derived from the tables), checks
+the guard against the rule written as one regular expression, and plants the disguises in the prompts
+the real stages render. Against a frozen copy of the two comparisons of before, over 10,500 texts come
+back the same byte for byte: the corpus of the headers, brackets as code, HTML, Markdown and notes use
+them, and this repository's own documents, prompts and sources. No prompt digest of the suite moved.
+Outside the suite, over the same 119,000 public documents, no tag or marker moved. The cost is linear,
+counted in characters read. No model was run.
+
+**A prompt with fences of its own hands the guard its own tags.** `break_fence_tags(text, tags)` is the
+one definition, and `FENCE_TAGS` only its default. The proposal pre-judge
+(`cogno_anima/stages/proposal_judge.py`) wraps every value in a tag of its own prompt, which decides
+whether a write is what the contact asked for, so no value may open or close any of them:
+- **The tags are read off the table the prompt is rendered from** (`_FENCE_CHARS`: each fence and the
+  most characters it holds). A fence that is not listed cannot be rendered.
+- **The guard runs before the value is cut** to that bound.
+- A tag keeps its words and loses its brackets, as in every other prompt. A value that holds none gives
+  the same bytes: the digests of `tests/unit/test_pre_judge_context.py` did not move, and
+  `tests/unit/test_pre_judge_shadow.py` compares 4,300 texts in each fence with a frozen copy of the
+  helper of before. The same file puts every tag in every fence, in every spelling of the test above.
+
+**The search for an end is done once.** A call block, a bracketed call and a tag run to the first
+ending after them. When there is none left, the guard no longer follows each opening to the end of the
+text, which cost the square of its length: 88 KB of openings took 2 seconds and take 2 milliseconds.
+`tests/unit/test_prompt_guard.py` compares the two scans with the expressions they replace. The cost has
+no bound in seconds: `tests/unit/_cost.py` measures each shape against its own eighth part, so a scan
+that goes quadratic fails on a fast machine too.
 
 **Measured (F4.3, 2026-10-06):** `tests/unit/test_injection_by_tool_data.py` rendered 8 sources ×
 5 forms over the real stages. Today it renders 11 sources over 6 prompts.

@@ -10,9 +10,14 @@ bypasses survived the first review round:
 
 from __future__ import annotations
 
+import random
+import re
+
 import pytest
 
+from cogno_anima.security import prompt_guard
 from cogno_anima.security.prompt_guard import parses_as_tool_call, sanitize_untrusted
+from tests.unit._cost import assert_linear
 
 NAMES = {"cancel_appointment", "get_event", "get"}
 
@@ -72,3 +77,35 @@ def test_guarantee_holds_under_repetition():
     # the fixed-point loop plus the parser oracle must converge for pathological nesting
     payload = "[" * 6 + "cancel_appointment" + "[cancel_appointment]" + "]" * 6
     assert not parses_as_tool_call(sanitize_untrusted(payload, NAMES), NAMES)
+
+
+# ── the cost of an opening that nothing closes ───────────────────────────────────────────
+
+@pytest.mark.parametrize("opening,count,end", [
+    ("<TOOL_CALL>", 32_000, ""), ("<tool_output", 96_000, ""), ("<\u200btool_output", 32_000, ""),
+    ("</tool_output", 96_000, ""), ("</\u200btool_output", 32_000, ""),
+    ("[get_event(", 88_000, ""), ("[get_event(", 88_000, ")")],
+    ids=["call block", "fence tag", "fence tag as read", "closing tag", "closing tag as read",
+         "bracket call", "bracket call, one end"])
+def test_a_row_of_openings_costs_one_reading_of_the_text(opening, count, end):
+    """No opening is followed to the end of the text for nothing: the cost would be the square of the
+    length, seconds for each of these where it was written and not hundredths of one."""
+    assert_linear(lambda text: sanitize_untrusted(text, NAMES), lambda n: opening * n + end, count)
+
+
+def test_the_linear_scans_escape_what_the_expressions_did():
+    """The two scans against the expressions they replace, kept here FROZEN, on 20,000 mixtures
+    of whole and broken calls."""
+    draw, changed = random.Random(11), [0, 0]
+    names = "|".join(sorted(map(re.escape, NAMES), key=len, reverse=True))
+    pieces = ["<TOOL_CALL>", "</TOOL_CALL>", "<tool_call>", "</Tool_Call>", "<", ">", "[", "]", "(", ")", "[get",
+              "[get_event", "[cancel_appointment(", "get", "get_event", ")]", "id=1", "\n", " ", "é", "[other("]
+    for _ in range(20_000):
+        text = "".join(draw.choice(pieces) for _ in range(draw.randrange(1, 25)))
+        blocks = re.sub(r"(?is)<TOOL_CALL>.*?</TOOL_CALL>", " ", text)
+        calls = re.sub(rf"\[({names})(\([^)]*\))?\]", r"(\1\2)", text)
+        assert prompt_guard._drop_call_blocks(text) == blocks
+        assert prompt_guard._unwrap_bracket_calls(text, names) == calls
+        changed[0] += blocks != text
+        changed[1] += calls != text
+    assert min(changed) > 2000                         # the control: there was something to escape
