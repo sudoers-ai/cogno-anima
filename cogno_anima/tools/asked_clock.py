@@ -261,10 +261,10 @@ _REFUSAL_RE = re.compile(
 #: What takes back the hour just said, for the one that follows: "às 15, aliás 16", "at 3, I mean 4".
 _TAKE_BACK = (
     r"(?:ali[áa]s|na verdade|quer dizer|quero dizer|ou melhor|melhor dizendo|melhor|digo|ops|opa|corrigindo|"
-    r"corrijo|desculp[ae]|perd[ãa]o|errei|me enganei|espera|prefiro|"
+    r"corrijo|corre[çc][ãa]o|corrigiendo|correcci[óo]n|correction|desculp[ae]|perd[ãa]o|errei|me enganei|espera|prefiro|"
     r"i mean|i meant|actually|sorry|oops|wait|or rather|rather|better|make (?:it|that)|i(?:['’]d)? prefer|"
     r"o mejor|mejor dicho|mejor|quiero decir|en realidad|m[áa]s bien|perd[óo]n|prefiero)\b")
-_TAKEN_BACK_RE = re.compile(rf" ?(?:(?:e|y|and) )?(?:(?:(?:n[ãa]o|no) )?{_TAKE_BACK} )+(?:(?:é|era|it['’]?s|es) )?(?=\S)")
+_TAKEN_BACK_RE = re.compile(rf" ?(?:(?:e|y|and) )?(?:(?:(?:n[ãa]o|no) )?{_TAKE_BACK}:? )+(?:(?:é|era|it['’]?s|es) )?(?:(?:para|pra|to) (?=\d))?(?=\S)")
 #: A clause that is only that, or a "não" of its own: "às 15, não, 16".
 _ONLY_TAKES_BACK_RE = re.compile(rf" ?(?:(?:n[ãa]o|no|nope|nah|{_TAKE_BACK}) ?)+$")
 #: "às 15, não 16": it denies the 16, or it takes the 15 back.
@@ -516,10 +516,10 @@ _MOVES_IT_RE = re.compile(
     r" ?(?:(?:[^\W_]+ ){0,3}(?:antes|depois|mais (?:tarde|cedo)|despu[ée]s|m[áa]s (?:tarde|temprano)|later|earlier)"
     rf"|{_PART}) ?$")
 _BARE_WORD_RE = re.compile(
-    rf"(?P<lead>\b(?:{_TAKE_BACK} (?:é )?|(?:n[ãa]o|no|{_TAKE_BACK}), ?))(?P<hour>{_IN_WORDS})(?!{_OF_A_MONTH}|{_COUNTED})")
+    rf"(?P<lead>\b(?:{_TAKE_BACK}:? (?:é )?|(?:n[ãa]o|no|{_TAKE_BACK}), ?))(?P<hour>{_IN_WORDS})(?!{_OF_A_MONTH}|{_COUNTED})")
 #: The same words with no comma before them: "às 15 aliás 16".
 _TAKEN_BACK_MIDWAY_RE = re.compile(
-    rf"(\d(?: ?{_CLOSED})?) (?=(?:(?:e|y|and) )?(?:{_TAKE_BACK},? )+(?:é )?(?:{_AT} )?\d)")
+    rf"(\d(?: ?{_CLOSED})?) (?=(?:(?:e|y|and) )?(?:{_TAKE_BACK}[,:]? )+(?:é )?(?:{_AT} )?\d)")
 _HALF_AN_HOUR_RE = re.compile(rf"\b(?:at )?half (?P<hour>\d{{1,2}}|{_any_of(_HOURS_EN)})(?!\w)")
 #: An hour in words after what announces an hour. Only the accent tells "às duas" from "as duas" (both).
 _SPELT_AFTER_AT_RE = re.compile(
@@ -745,10 +745,12 @@ def _is_the_hour_instead(clause: str) -> bool:
     return hour is not None and _AND_NO_MORE_RE.match(clause, hour.end()) is not None
 
 
-def _said_instead(rest: str, after_an_hour: bool) -> Optional[str]:
+def _said_instead(rest: str, after_an_hour: bool, after_a_value: bool = True) -> Optional[str]:
     """``rest``, what follows the words that take a value back, where it opens with the value that
-    takes its place. A number alone is an hour only there, and only after an hour."""
-    if _DATE_OPENS_RE.match(rest):
+    takes its place. A number alone is an hour only there, and only after an hour. When this message
+    says no value before it (``after_a_value``), what is taken back is in an earlier one, and only an
+    hour is read: "corrigindo: 16h"."""
+    if after_a_value and _DATE_OPENS_RE.match(rest):
         return rest
     bare = _BARE_NUMBER_RE.match(rest) if after_an_hour else None
     if bare:
@@ -774,8 +776,8 @@ def _ask_clauses(text: str) -> "list[tuple[str, bool]]":
             continue
         led = None if refused else _TAKEN_BACK_RE.match(clause)
         instead = None
-        if not refused and (led or taken_back) and (hour_before or found):
-            instead = _said_instead(clause[led.end():] if led else clause, hour_before)
+        if not refused and (led or (taken_back and (hour_before or found))):
+            instead = _said_instead(clause[led.end():] if led else clause, hour_before, bool(hour_before or found))
         asks = bool(instead or _SCHEDULE_VERB_RE.search(clause) or _LED_RE.match(clause)
                     or (refused_before and _is_the_hour_instead(clause)))
         corrects = bool(led or taken_back)

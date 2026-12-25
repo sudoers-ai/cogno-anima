@@ -127,12 +127,34 @@ def noon_and_a_half(lang: str) -> Iterator[Said]:
             yield Said(frame.format(f"{noon} {'e' if lang == 'pt' else 'y'} {half}"), one(12, 30))
 
 
+CORRECTS = {
+    "pt": ["corrigindo: {}", "correção: {}", "na verdade {}", "melhor {}", "aliás {}", "aliás, {}", "digo, {}", "desculpa, {}",
+           "não, na verdade {}", "ou melhor {}", "corrijo para {}"],
+    "es": ["mejor {}", "corrección: {}", "perdón, {}", "en realidad {}", "quiero decir {}"],
+    "en": ["correction: {}", "actually {}", "sorry, {}", "I mean {}", "make it {}", "no, make it {}"],
+}
+
+
+def a_correction(lang: str) -> Iterator[Said]:
+    """ "corrigindo: 16h", alone in its message or after the hour it takes back. The last one is the wanted one."""
+    unit = {"pt": ["16h", "às 16h", "às 4 da tarde", "16:00"], "es": ["16h", "a las 16h", "a las 4 de la tarde"],
+            "en": ["4pm", "at 4pm", "at 16:00"]}[lang]
+    before = {"pt": ["", "às 15h. ", "marca às 15h, ", "marca 15h amanhã. ", "às 9 e 15. "], "es": ["", "a las 15h. ", "agenda a las 15h, "],
+              "en": ["", "at 3pm. ", "reserve at 3pm, "]}[lang]
+    for form, hour, first in itertools.product(CORRECTS[lang], unit, before):
+        if not (form.endswith("para {}") and hour[0] in "àa"):
+            yield Said(first + form.format(hour), one(16))
+            for again in CORRECTS[lang][:3]:
+                yield Said(f"{first}{form.format(hour)}, {again.format(hour.replace('16', '17').replace('4', '5'))}", one(17))
+
+
 #: Each class, with the languages it is written in.
 CLASSES = {
     hours_in_words: ("pt", "es", "en"),
     an_hour_after_a_day: ("pt", "es", "en"),
     minutes_after_e: ("pt", "es"),
     noon_and_a_half: ("pt", "es"),
+    a_correction: ("pt", "es", "en"),
 }
 EVERY = [(family, lang) for family, langs in CLASSES.items() for lang in langs]
 
