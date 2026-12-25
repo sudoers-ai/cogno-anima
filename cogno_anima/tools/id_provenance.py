@@ -9,13 +9,21 @@ read in THIS turn") does not beat a seductive memory; this guard makes the disci
 DETERMINISTIC:
 
     a guarded tool call is refused (recoverably) unless its id argument literally
-    appeared in a successful tool result EARLIER IN THE SAME TURN.
+    appeared in a successful tool result EARLIER IN THE SAME TURN, and was not merely
+    repeated from that call's own arguments.
 
 The refusal text tells the model to read first, so the recoverable-error contract
 (``ToolResult(ok=False)`` is fed back and the model self-corrects) turns the guard into
 exactly the read→write flow we want, at the cost of one extra cheap read. Deliberately NOT
 satisfied by ids in the injected context/memories — that is precisely the stale source
 being fenced off.
+
+**An echo is not a read.** A tool that answers with the text it was given ("noted: …", "nothing
+found for …") prints an id because the model wrote it into the call, not because a record has it.
+So a result proves what it printed MINUS what its own call was given (:func:`ids_proven_by`). The
+read a guarded tool declares is the exception: it lists the records themselves, so it counts whole,
+also when it was asked by the id. That puts one duty on a declared read: when it finds nothing it
+fails (``ok=False``) or does not print the id it was asked for.
 
 **The guarded map is injected, never defaulted here.** Which tools take an id, what that
 argument is called, and which read legitimises it are facts about the CALLER's tool
@@ -36,13 +44,14 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Iterable, Mapping
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from cogno_anima.types import ToolResult
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["IdProvenanceDispatcher", "id_was_read"]
+__all__ = ["IdProvenanceDispatcher", "id_was_read", "ids_proven_by"]
 
 #: A maximal run of id characters — letters, digits, ``-`` and ``_``. An appointment id (8 bare
 #: hex, ``0b0d9cb4``), a reminder id (``ask-`` + 16 hex) or a host id (``dr_silva``) is ONE token;
@@ -50,9 +59,53 @@ __all__ = ["IdProvenanceDispatcher", "id_was_read"]
 _ID_TOKEN = re.compile(r"[A-Za-z0-9_-]+")
 
 
+def _argument_tokens(value: object) -> "set[str]":
+    """Every id token in a call's arguments, lower-cased: keys and values, at any depth.
+
+    Each string is read as it is, never through the ``repr`` of what contains it: there a line break
+    becomes the letters ``\\n`` and sticks to the id that follows it. A loop rather than a recursion,
+    because the depth is the model's, and each container is walked once.
+    """
+    tokens: set[str] = set()
+    pending: list[object] = [value]
+    walked: dict[int, object] = {}        # by id, and holding the object so the id stays its own
+    while pending:
+        item = pending.pop()
+        if isinstance(item, (Mapping, list, tuple, set, frozenset)):
+            if id(item) in walked:
+                continue
+            walked[id(item)] = item
+            pending.extend(item)          # a mapping's keys
+            if isinstance(item, Mapping):
+                pending.extend(item.values())
+        elif item is not None:
+            tokens.update(t.lower() for t in _ID_TOKEN.findall(str(item)))
+    return tokens
+
+
+def ids_proven_by(tool: str, arguments: object, result: object, *,
+                  guarded: "Mapping[str, str | tuple[str, str]]") -> "frozenset[str]":
+    """The ids ONE successful result proves: what it printed, minus what its call was given.
+
+    ``guarded`` is the map :class:`IdProvenanceDispatcher` takes. The read a guarded tool declares
+    there counts whole; any other tool's result proves only the tokens its own arguments did not
+    carry, in any case, since a tool may answer in another case than it was asked in. A bare-string
+    entry declares no read. An id that is new in the result (a record just created, a row a search
+    returned) is proven.
+
+    One definition for the two readers of :func:`id_was_read`: call it once per successful result of
+    the turn, with the arguments AS THE MODEL WROTE THEM, and pass what it returns as ``reads``.
+    """
+    printed = frozenset(_ID_TOKEN.findall(str(result or "")))
+    if any(isinstance(entry, tuple) and entry[1] == tool for entry in guarded.values()):
+        return printed
+    given = _argument_tokens(arguments)
+    return frozenset(token for token in printed if token.lower() not in given)
+
+
 def id_was_read(value: str, reads: "Iterable[str]") -> bool:
-    """Did ``value`` appear as a WHOLE TOKEN in any of ``reads`` (the OK tool-result strings of
-    THIS turn)? The one predicate the two guards share — :meth:`IdProvenanceDispatcher.execute`
+    """Did ``value`` appear as a WHOLE TOKEN in any of ``reads`` (what the OK tool results of THIS
+    turn proved, see :func:`ids_proven_by`)? The one predicate the two guards share — :meth:`IdProvenanceDispatcher.execute`
     at call time, and a host-side retention guard when it decides whether to ARM
     a held call — so the two cannot disagree about what counts as "read this turn". One definition
     per rule (this repo's standing lesson; the same reason ``committed_this_turn`` is one
@@ -98,7 +151,7 @@ class IdProvenanceDispatcher:
         self._guarded: dict[str, tuple[str, str]] = {
             k: (v if isinstance(v, tuple) else (v, self.DEFAULT_READ_HINT))
             for k, v in dict(guarded).items()}
-        self._seen: list[str] = []          # ok result strings, THIS turn only
+        self._seen: list[str] = []          # ids proven by ok results, THIS turn only
         self.refusals = 0                   # observability: refusals absorbed this turn
 
     def tools_schema(self) -> list[dict]:
@@ -119,9 +172,10 @@ class IdProvenanceDispatcher:
                     f"'{arg}={wanted}' was not returned by any read in THIS turn — the id may "
                     f"be stale (from memory or an earlier conversation). Call "
                     f"{read_tool} first and use ONLY ids from its result."))
+        given = _argument_tokens(arguments)      # before the call: a source may change them
         result = await self._inner.execute(name, arguments)
         if result.ok and result.output:
-            self._seen.append(str(result.output))
+            self._seen.extend(ids_proven_by(name, given, result.output, guarded=self._guarded))
         return result
 
     # ── ToolPolicyDispatcher passthrough (the EGO gates keep working) ─────────────────

@@ -48,11 +48,31 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   TOKEN, not substring: a forged `12345` that sits INSIDE a longer printed value (a phone, a date,
   another id) is not legitimised, while a real id (`ap-7f3a2c`, a 16-hex reminder id, `dr_silva`)
   matches as itself.
+- **An echo is not a read: `ids_proven_by(tool, arguments, result, *, guarded)`**
+  (`tools/id_provenance.py`) — the ids ONE successful result proves. A result proves what it printed
+  minus what its own call was given (keys and values, at any depth, in any case), so a write or a
+  search that answers with the text it received proves nothing about a record:
+
+  | Where the id comes from | Accepted |
+  | --- | --- |
+  | Memory, an old conversation, the injected context, an invention | no |
+  | The person typed it and nothing was read | no: the refusal asks for the read |
+  | The declared read listed it, or was asked by it | yes |
+  | Any other tool printed it and its own call did not carry it (a new record, a row found) | yes |
+  | Any other tool printed it and its own call carried it, nested or not | no |
+  | The declared read listed it, and a later call echoed it | yes |
+  | A failed result, a result of another turn | no |
+
+  The declared read counts whole, which puts one duty on it: when it finds nothing it fails
+  (`ok=False`) or does not print the id it was asked for. A bare-string entry declares no read, so
+  under it every result is taken minus its arguments. A new id equal to a token of its own call's
+  arguments costs one read more; the refusal is recoverable.
 - **`id_was_read(value, reads)`** (`tools/id_provenance.py`) — the pure predicate the guard above
   uses, exported so a SECOND reader shares the one definition: a host deciding whether to ARM a held
   (gate-B) call on the next turn asks the SAME question — did this id appear as a whole token in a
   read THIS turn? — rather than re-deriving it and drifting. One definition per rule, the reason
-  `committed_this_turn` is one function too.
+  `committed_this_turn` is one function too. `reads` is what `ids_proven_by` returned for each
+  successful call of the turn, with the arguments as the model wrote them.
 - **`IdempotentDispatcher` + `IdempotencyStore`/`InMemoryIdempotencyStore`/`idempotency_key`**
   (`tools/idempotency.py`) — the same effect never goes out twice without saying so. Before a
   DECLARED call runs, the digest of `(scope, tool, normalised arguments)` is CLAIMED atomically in a

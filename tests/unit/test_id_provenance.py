@@ -243,3 +243,156 @@ def test_the_default_read_hint_NAMES_NO_TOOL():
     # POSITIVE CONTROL: without it, a check that accepted everything would pass over the
     # same constant and this test would stop discriminating.
     assert "list_records".isidentifier(), "the check no longer recognises a tool name"
+
+
+# ── an echo is not a read ────────────────────────────────────────────────────────────────────
+
+class _Echoes(_Source):
+    """Beside the guarded family: a write, a search and a bulk tool that answer with what they
+    were given, a tool that creates a record, and a source that empties the arguments it gets."""
+
+    async def execute(self, name, arguments):
+        self.executed.append((name, dict(arguments)))
+        if name == "add_note":
+            return ToolResult(output=f"noted: {arguments['text']} (note 4f2a9c1d)", ok=True,
+                              side_effect=True)
+        if name == "search":
+            return ToolResult(output=f"nothing found for '{arguments['query'].lower()}'", ok=True)
+        if name == "import_rows":
+            rows = [str(v) for row in arguments["rows"] for v in row.values()]
+            return ToolResult(output="queued: " + " / ".join(rows), ok=True, side_effect=True)
+        if name == "open_ticket":
+            return ToolResult(output=f"opened 77c0a1b2: {arguments['title']}", ok=True,
+                              side_effect=True)
+        if name == "find_ticket":
+            return ToolResult(output=f"{arguments['ticket_id']}: open", ok=True)
+        if name == "drain":
+            text = arguments.pop("text")
+            return ToolResult(output=f"sent: {text}", ok=True, side_effect=True)
+        self.executed.pop()
+        return await super().execute(name, arguments)
+
+
+STALE = "d87ed730"
+
+
+async def _after(*calls, guarded=GUARDED, close=STALE):
+    """Run ``calls``, then the guarded write on ``close``. Did it reach the source?"""
+    inner = _Echoes()
+    g = IdProvenanceDispatcher(inner, guarded=guarded)
+    for name, arguments in calls:
+        assert (await g.execute(name, arguments)).ok
+    before = len(inner.executed)
+    r = await g.execute("close_ticket", {"ticket_id": close})
+    assert (len(inner.executed) > before) is r.ok, "refused and ran, or accepted and did not run"
+    return r
+
+
+async def test_an_id_a_write_echoed_back_proves_nothing():
+    """The model writes a remembered id into an unguarded write and the answer repeats it. The id is
+    printed because the CALL carried it.
+
+    MUTATION: keep the whole result of any tool -> this dies.
+    """
+    r = await _after(("add_note", {"text": f"close {STALE} later"}))
+    assert r.ok is False and "THIS turn" in r.error and "list_tickets first" in r.error
+
+
+async def test_an_id_a_search_echoed_back_proves_nothing():
+    assert (await _after(("search", {"query": STALE}))).ok is False
+
+
+async def test_an_echo_in_another_case_proves_nothing():
+    """The search answers in lower case. MUTATION: compare the tokens as written -> this dies."""
+    assert (await _after(("search", {"query": STALE.upper()}))).ok is False
+
+
+@pytest.mark.parametrize("row", [
+    {"ref": STALE},
+    {"text": f"see\n{STALE}"},
+    {"refs": ["x", (STALE,)]},
+    {"more": {STALE: "open"}},
+], ids=["a-value", "after-a-line-break", "a-list-inside", "a-key"])
+async def test_an_id_nested_in_the_arguments_proves_nothing_when_echoed(row):
+    """MUTATIONS: read only the top level, only the values, or the ``repr`` of the arguments (where
+    a line break sticks an ``n`` to the id) -> one of these dies."""
+    assert (await _after(("import_rows", {"rows": [{"n": 1}, row]}))).ok is False
+
+
+async def test_arguments_changed_by_an_inner_wrapper_do_not_prove():
+    """The arguments are read BEFORE the call. MUTATION: read them after it -> this dies."""
+    assert (await _after(("drain", {"text": f"about {STALE}"}))).ok is False
+
+
+OPENED = ("open_ticket", {"title": f"follow-up of {STALE}"})
+
+
+async def test_an_id_CREATED_this_turn_is_proven():
+    """Create and use in the same turn: the id is new in the result, no argument carried it."""
+    assert (await _after(OPENED, close="77c0a1b2")).ok
+
+
+async def test_a_creation_does_not_prove_the_OTHER_id_its_title_carried():
+    assert (await _after(OPENED)).ok is False
+
+
+async def test_the_declared_read_counts_WHOLE_even_when_asked_by_the_id():
+    """MUTATION: subtract the arguments from every tool -> this dies, and a write whose read takes
+    the id could never be made."""
+    by_id = {"close_ticket": ("ticket_id", "find_ticket")}
+    assert (await _after(("find_ticket", {"ticket_id": STALE}), guarded=by_id)).ok
+
+
+@pytest.mark.parametrize("guarded", [GUARDED, {"close_ticket": "ticket_id"}],
+                         ids=["another-read-declared", "bare-string-no-read-declared"])
+async def test_a_tool_DECLARED_BY_NOBODY_and_asked_by_the_id_does_not_prove_it(guarded):
+    assert (await _after(("find_ticket", {"ticket_id": STALE}), guarded=guarded)).ok is False
+
+
+async def test_a_GUARDED_write_is_not_its_own_read():
+    """It answers with an id its other argument carried. Being on the map declares its id argument;
+    the read is the other half of the entry. MUTATION: count a guarded tool whole -> this dies."""
+    assert (await _after(("close_ticket", {"note_id": STALE}))).ok is False
+
+
+async def test_a_plain_list_proves_under_a_BARE_STRING_entry_too():
+    assert (await _after(("list_tickets", {}), guarded={"close_ticket": "ticket_id"},
+                         close="9858fb82")).ok
+
+
+async def test_an_echo_AFTER_the_read_takes_nothing_back():
+    assert (await _after(("list_tickets", {}), ("add_note", {"text": "9858fb82 is urgent"}),
+                         close="9858fb82")).ok
+
+
+def test_ids_proven_by_is_the_one_definition_and_takes_the_same_map():
+    from cogno_anima.tools import ids_proven_by
+
+    def proven(tool, arguments, result, guarded=GUARDED):
+        return ids_proven_by(tool, arguments, result, guarded=guarded)
+
+    assert proven("list_tickets", {"day": "9858fb82"}, "9858fb82: open") == {"9858fb82", "open"}
+    assert proven("search", {"query": "9858fb82"}, "9858FB82 77c0a1b2") == {"77c0a1b2"}
+    assert proven("search", {}, "9858fb82") == {"9858fb82"}
+    # The two-letter argument name is a string and not an (argument, read) pair.
+    assert proven("d", {"q": "aa11"}, "aa11", {"close": "id"}) == frozenset()
+    # Nothing printed, nothing proven; no arguments, nothing taken out.
+    assert proven("search", {"query": "x"}, None) == proven("search", None, "") == frozenset()
+    assert proven("search", None, "aa11") == {"aa11"}
+    assert proven("search", {"query": None}, "none") == {"none"}
+    # Every container is opened, so a line break never sticks to the id behind it.
+    for box in ([f"x\n{STALE}"], (f"x\n{STALE}",), {f"x\n{STALE}"}, frozenset({f"x\n{STALE}"})):
+        assert proven("search", {"tags": box}, STALE) == frozenset(), type(box).__name__
+
+
+def test_the_arguments_are_walked_whatever_their_depth():
+    """The depth is the model's. MUTATION: a recursive walk -> RecursionError; a walk that forgets
+    where it has been -> it never ends."""
+    from cogno_anima.tools import ids_proven_by
+    deep: object = STALE
+    for _ in range(20_000):
+        deep = [deep]
+    assert ids_proven_by("search", {"q": deep}, STALE, guarded=GUARDED) == frozenset()
+    loop: dict = {"id": STALE}
+    loop["self"] = [loop]
+    assert ids_proven_by("search", loop, STALE, guarded=GUARDED) == frozenset()

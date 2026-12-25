@@ -21,6 +21,9 @@
   empty table every write asks. What a source says needs confirmation is held whatever the tables say,
   even when the same source calls the tool a read, and a policy that raises or does not answer with a
   boolean is read as the strict answer. → `docs/TOOLS.md`
+- **`ids_proven_by(tool, arguments, result, *, guarded)`** (`cogno_anima.tools`): the ids one
+  successful tool result proves. For a host that decides on its own whether an id was read this turn:
+  pass what it returns to `id_was_read`.
 - **`vocab.READER_STAFF_ROLES`**: the closed set of role names the outgoing-PII rule reads as staff
   (`EMPLOYEE`, `SUPERVISOR`, `ADMIN`).
 - **`cogno_anima.security.visible_text`**: `visible_text(text)` is the text without the characters no
@@ -34,6 +37,12 @@
 
 ### Security
 
+- **An id a tool only repeats is not an id read.** `IdProvenanceDispatcher` takes from a successful
+  result what it printed minus what its own call was given: the arguments' keys and values, at any
+  depth, in any case. The read a guarded tool declares still counts whole, and so does an id that is
+  new in a result, such as a record created this turn. The refusal and its event are byte for byte the
+  ones they were. A guarded map with bare strings declares no read: there, a tool asked by an id does
+  not prove that id. The table of what is accepted is in `docs/TOOLS.md`. No prompt moved by a byte.
 - **An unknown reader role is a guest.** The outgoing-PII rule reads `mk.PII_READER_ROLE` by membership
   in `vocab.READER_STAFF_ROLES`. Any other name is an unknown reader and gets what a visitor gets:
   masked under `enforce`, recorded under `observe`. Before, only `GUEST` and a blank did. The three
