@@ -190,37 +190,101 @@ def build_embedder(
     return CachingEmbedder(create_embedder(embed_model, base_url=base_url))
 
 
+def estimate_tokens(chars: int) -> int:
+    """Input tokens of a prompt of `chars` characters: four characters each, rounded up."""
+    return -(-chars // 4)
+
+
+class BudgetExceeded(RuntimeError):
+    """The run spent its ceiling of input tokens; nothing else is sent."""
+
+
+class InputBudget:
+    """A hard ceiling on the LLM input tokens of ONE run, shared by every backend of it.
+
+    Both sides of a call are checked. BEFORE it, a prompt whose estimate no longer fits is
+    not sent. AFTER it, what the provider reported is charged, and a report above the ceiling
+    ends the run. Once it is exceeded every further call raises, including the ones of a
+    stage that turns a backend's exception into an answer: so nothing more is spent, and the
+    runner reads `exceeded` instead of trusting the scores."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.spent = 0
+        self.exceeded = False
+
+    def admit(self, estimate: int) -> None:
+        if self.exceeded or self.spent + estimate > self.limit:
+            self.exceeded = True
+            raise BudgetExceeded(self.reason)
+
+    def charge(self, tokens: int) -> None:
+        self.spent += tokens
+        if self.spent > self.limit:
+            self.exceeded = True
+            raise BudgetExceeded(self.reason)
+
+    @property
+    def reason(self) -> str:
+        return (f"budget: {self.spent:,} input tokens spent of a ceiling of "
+                f"{self.limit:,}")
+
+
 class TokenTally:
     """Wrap any ``LLMBackend`` and count tokens/calls across the whole run — the
     bench's cost meter (multiply by the provider's price table to get $ per
     sweep). Transparent: forwards ``generate``/``chat_with_tools`` untouched, so
     it satisfies ``ToolCallingBackend`` structurally; ``supports_native_tools``
     defers to the inner backend, keeping the EGO's native-vs-fallback gate
-    exactly as if unwrapped."""
+    exactly as if unwrapped.
 
-    def __init__(self, inner: LLMBackend) -> None:
+    ``estimated_in`` is the size of what was sent, in estimated tokens: it is all a stub run
+    knows, since a stub reports no usage. ``failures`` is what the backend raised, kept because a stage may turn the
+    exception into an answer. ``budget`` is checked around every call: a call that failed,
+    or whose usage was not reported, is charged its estimate, because the provider was sent
+    the prompt either way."""
+
+    def __init__(self, inner: LLMBackend, budget: Optional[InputBudget] = None) -> None:
         self._inner = inner
+        self._budget = budget
         self.tokens_in = 0
         self.tokens_out = 0
         self.calls = 0
+        self.estimated_in = 0
+        self.failures: list[str] = []
 
     @property
     def model(self) -> str:
         return getattr(self._inner, "model", "unknown")
 
-    async def generate(self, system: str, prompt: str):
-        text, tin, tout = await self._inner.generate(system, prompt)
+    async def _measured(self, chars: int, send):
+        """One call: `send` is the inner backend's, already holding its arguments."""
+        estimate = estimate_tokens(chars)
+        if self._budget:
+            self._budget.admit(estimate)
+        self.estimated_in += estimate
+        try:
+            reply, tin, tout = await send()
+        except Exception as exc:
+            self.failures.append(repr(exc))
+            if self._budget:
+                self._budget.spent += estimate
+            raise
         self.tokens_in += tin
         self.tokens_out += tout
         self.calls += 1
-        return text, tin, tout
+        if self._budget:
+            self._budget.charge(tin or estimate)
+        return reply, tin, tout
+
+    async def generate(self, system: str, prompt: str):
+        return await self._measured(len(system) + len(prompt),
+                                    lambda: self._inner.generate(system, prompt))
 
     async def chat_with_tools(self, messages, tools, tool_choice=None):
-        msg, tin, tout = await self._inner.chat_with_tools(messages, tools, tool_choice)
-        self.tokens_in += tin
-        self.tokens_out += tout
-        self.calls += 1
-        return msg, tin, tout
+        chars = len(json.dumps([messages, tools], ensure_ascii=False, default=str))
+        return await self._measured(
+            chars, lambda: self._inner.chat_with_tools(messages, tools, tool_choice))
 
     def supports_native_tools(self) -> bool:
         inner = getattr(self._inner, "supports_native_tools", None)

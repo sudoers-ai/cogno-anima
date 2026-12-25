@@ -278,7 +278,10 @@ selection*, above.
 Same harness, cloud backends via `cogno-synapse` (`python3 cognobench.py --model
 openai:gpt-4o-mini`): the EGO runs **native function calling** here (the
 production-realistic path) vs the `<TOOL_CALL>` text fallback the local column
-exercises; embeddings stay local. The run's token footer is the cost meter.
+exercises; embeddings stay local. The run's token footer is the cost meter, and
+`--budget-tokens-in N` is a ceiling on it: a run estimated above N, or that cannot be
+estimated, does not start (exit 3), and one that reaches N stops with its dimension INVALID
+(exit 1). `--stub` prints that estimate per dimension without calling a model.
 
 | Model (cloud) | EGO | SUPEREGO | ID | Conversations | Overall | Tokens (in/out) | ~$/sweep |
 |---|---|---|---|---|---|---|---|

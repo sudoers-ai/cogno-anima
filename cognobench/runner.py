@@ -10,6 +10,12 @@ its stable-score aggregate (``--repeat``), the NER-fallback side metric (a
 logging handler — the coercion event is log-only in the stage), and non-zero
 exit when any dimension came back INVALID (transport failure ≠ a smaller
 denominator, and CI/sweep scripts must be able to see the difference).
+
+The dimensions are the eight original ones plus every suite `cognobench/contracts/` holds.
+
+``--budget-tokens-in N`` is a ceiling and fails CLOSED: the run is estimated first over the
+stub, and does not start when the estimate is above N or cannot be made; once started, it
+stops at N with the dimension INVALID.
 """
 
 from __future__ import annotations
@@ -23,8 +29,10 @@ import re
 import sys
 from pathlib import Path
 
+from cognobench import contracts
+from cognobench import pipeline as reference_pipeline
 from cognobench.harness import (
-    CognitivePipeline, TokenTally, build_cloud, build_embedder,
+    CognitivePipeline, InputBudget, TokenTally, build_cloud, build_embedder,
     build_ollama, embedder_is_local,
     build_ollama_text, build_sabotage_stub, build_stub, ollama_available,
     preflight_embedder, preflight_local_toks, SABOTAGE_TARGET_SLOT, _StubScopeBlock,
@@ -33,7 +41,8 @@ from cognobench.dimensions import (
     run_noumeno, run_ner, run_id, run_ego, run_superego, run_drift, run_conversations,
     run_safety, systemic_guard,
 )
-from cognobench.types import BenchReport, aggregate_runs
+from cognobench.reference import FIRST_WIRING
+from cognobench.types import SLOTS, BenchReport, DimensionResult, aggregate_runs
 from cognobench.report import render, render_aggregate
 from cognobench import suites as suite_registry
 from cognobench import tree as bench_tree
@@ -49,12 +58,17 @@ from cognobench.safety_cases import SAFETY_CASES
 # Pipeline order: NOUMENO → NER → ID → EGO → SUPEREGO → Drift, then the broad
 # end-to-end conversation simulation (full pipeline, multi-turn). "superego"
 # is the SELECTOR for the trio of scored sub-dimensions (scope/judge/voice).
-ALL_DIMENSIONS = ("noumeno", "ner", "id", "safety", "ego", "superego", "drift",
-                  "conversations")
+CORE_DIMENSIONS = ("noumeno", "ner", "id", "safety", "ego", "superego", "drift",
+                   "conversations")
 
 
-# The stages a model can be routed to, one by one (`--<slot>-model`).
-SLOTS = ("noumeno", "ner", "ego", "scope", "judge", "voice")
+def all_dimensions() -> tuple[str, ...]:
+    """What `--only` accepts and a full run runs: the core ones, then the contract suites."""
+    found = contracts.discover()
+    taken = [name for name in found if name in CORE_DIMENSIONS]
+    if taken:
+        raise ValueError(f"contract suites named like a core dimension: {taken}")
+    return (*CORE_DIMENSIONS, *found)
 
 
 class _FallbackCounter(logging.Handler):
@@ -82,16 +96,73 @@ class _FallbackCounter(logging.Handler):
         return dict(self.counts)
 
 
-def _build_one(spec: str, base_url: str, think: bool, *, text: bool = False):
+def _score_without_llm_checks(dim: DimensionResult) -> None:
+    """``*_llm`` checks measure a real model; under the stub they are noise, not signal. They
+    leave the score, and the excluded count is PRINTED by the report (a case that does not
+    count must say it does not count)."""
+    kept = [c for c in dim.checks if not c.field.endswith("_llm")]
+    dim.meta["llm_checks_excluded"] = len(dim.checks) - len(kept)
+    dim.checks = kept
+
+
+async def estimate_input_tokens(only: list[str], limit: int | None, *,
+                                calibrate: bool = False,
+                                language: str | None = "pt-BR") -> dict[str, int]:
+    """Input tokens a run of this selection asks for, per dimension — measured over the stub,
+    so it calls no model and spends nothing.
+
+    A stub answers differently from a model, so the number of calls differs too: this is the
+    size of the run, not its bill. Raises ``ValueError`` when a dimension has no estimate to
+    give (it did not run clean, or sent no prompt while it has a slot to ask)."""
+    previous = logging.root.manager.disable
+    logging.disable(logging.CRITICAL)       # nobody reads what the stages narrate of a stub
+    try:
+        report = await run_bench(model="stub", embed_model="stub", base_url="", only=only,
+                                 stub=True, limit=limit, calibrate=calibrate,
+                                 language=language)
+    finally:
+        logging.disable(previous)
+    unclean = [d.name for d in report.dimensions if not d.valid or d.errors]
+    if unclean:
+        raise ValueError(f"the stub run was not clean for {', '.join(unclean)}")
+    estimate = report.meta["input_tokens_estimate"]
+    asks_nobody = {name for name, c in contracts.discover().items() if not c.slots}
+    silent = [name for name, tokens in estimate.items()
+              if not tokens and name not in asks_nobody]
+    if silent or not estimate:
+        raise ValueError(f"no prompt was sent by {', '.join(silent) or 'this selection'}")
+    return estimate
+
+
+async def _within_budget(ceiling: int, only: list[str], limit: int | None, *,
+                         calibrate: bool, language: str | None) -> InputBudget:
+    """The ceiling of a run that may start. Exits 3 — nothing sent — when it may not."""
+    try:
+        expected = sum((await estimate_input_tokens(
+            only, limit, calibrate=calibrate, language=language)).values())
+    except Exception as exc:  # noqa: BLE001 — whatever went wrong, there is no estimate
+        print(f"✗ budget: this run's input tokens cannot be estimated ({exc!r}), so a ceiling "
+              f"of {ceiling:,} cannot be promised. Run NOT started.", file=sys.stderr)
+        sys.exit(3)
+    if expected > ceiling:
+        print(f"✗ budget: about {expected:,} input tokens expected, above the ceiling of "
+              f"{ceiling:,}. Run NOT started; narrow it (--only, --limit) or raise the "
+              f"ceiling.", file=sys.stderr)
+        sys.exit(3)
+    return InputBudget(ceiling)
+
+
+def _build_one(spec: str, base_url: str, think: bool, *, text: bool = False,
+               budget: InputBudget | None = None):
     """One backend for one slot spec ('qwen3:8b' → Ollama, 'openai:…' → cloud)."""
     from cogno_synapse.factory import parse_model_string
     provider, _ = parse_model_string(spec)
     if provider != "ollama":
-        return TokenTally(build_cloud(spec))
+        return TokenTally(build_cloud(spec), budget)
     if text:
-        return TokenTally(build_ollama_text(spec, base_url, think=think))
+        return TokenTally(build_ollama_text(spec, base_url, think=think), budget)
     json_be, _ = build_ollama(spec, "nomic-embed-text", base_url, think=think)
-    return TokenTally(json_be)
+    return TokenTally(json_be, budget)
 
 
 async def run_bench(
@@ -108,6 +179,7 @@ async def run_bench(
     mutate: str | None = None,
     preflight: bool = False,
     min_toks: float = 10.0,
+    budget_tokens_in: int | None = None,
 ) -> BenchReport:
     # "openai:gpt-4o-mini" etc. → cloud column (the synapse factory owns the prefix
     # registry; a bare/unknown prefix — mistral:latest, qwen3:8b — stays Ollama).
@@ -116,11 +188,19 @@ async def run_bench(
     cloud = not stub and provider != "ollama"
     slot_models = slot_models or {}
 
+    # The ceiling comes before everything that could spend: a run that would exceed it, or
+    # whose size nobody can tell, does not start. A stub spends nothing and has no ceiling.
+    budget = None
+    if budget_tokens_in is not None and not (stub or mutate):
+        budget = await _within_budget(budget_tokens_in, only, limit, calibrate=calibrate,
+                                      language=language)
+
     text_backend: object  # the EGO/voice path (no JSON constraint)
     if stub or mutate:
         # --mutate implies the stub base (M1/M3 are deterministic by design: the
         # sabotage must be the only variable, not model noise on top of it).
-        backend, embedder = build_stub()
+        stub_backend, embedder = build_stub()
+        backend = TokenTally(stub_backend)       # counted only: it sizes the run
         text_backend = backend
         model_label = f"stub+mutate:{mutate}" if mutate else "stub"
     elif cloud:
@@ -136,7 +216,7 @@ async def run_bench(
                   f"provider:model spec (e.g. openai:text-embedding-3-small), or --stub.",
                   file=sys.stderr)
             sys.exit(2)
-        backend = TokenTally(build_cloud(model))
+        backend = TokenTally(build_cloud(model), budget)
         text_backend = backend           # cloud backends serve JSON and text alike
         embedder = build_embedder(embed_model, base_url)
         model_label = model
@@ -146,8 +226,8 @@ async def run_bench(
                   f"Start it, or run with --stub for a plumbing check.", file=sys.stderr)
             sys.exit(2)
         json_be, embedder = build_ollama(model, embed_model, base_url, think=think)
-        backend = TokenTally(json_be)
-        text_backend = TokenTally(build_ollama_text(model, base_url, think=think))
+        backend = TokenTally(json_be, budget)
+        text_backend = TokenTally(build_ollama_text(model, base_url, think=think), budget)
         model_label = f"{model} (think)" if think else model
 
     report = BenchReport(model=model_label)
@@ -176,16 +256,16 @@ async def run_bench(
     slots: dict[str, object] = {}
     for name, spec in slot_models.items():
         slots[name] = _build_one(spec, base_url, think,
-                                 text=name in ("ego", "voice"))
+                                 text=name in ("ego", "voice"), budget=budget)
     if mutate:
-        slots[SABOTAGE_TARGET_SLOT[mutate]] = build_sabotage_stub(mutate)
+        slots[SABOTAGE_TARGET_SLOT[mutate]] = TokenTally(build_sabotage_stub(mutate))
 
     pipe = CognitivePipeline(slots.get("noumeno", backend), embedder,
                              ner_backend=slots.get("ner", backend))
     ego_be = slots.get("ego", text_backend)
     # Stub scope baseline blocks (harness._StubScopeBlock) so the scope_allow
     # sabotage is falsifiable; conversations keep the plain stub via `slots`.
-    scope_default = _StubScopeBlock() if (stub or mutate) else backend
+    scope_default = TokenTally(_StubScopeBlock()) if (stub or mutate) else backend
     scope_be = slots.get("scope", scope_default)
     judge_be = slots.get("judge", backend)
     voice_be = slots.get("voice", text_backend)
@@ -199,7 +279,8 @@ async def run_bench(
     else:
         report.model = model_label
 
-    dims = [d for d in ALL_DIMENSIONS if d in only] if only else list(ALL_DIMENSIONS)
+    contract_suites = contracts.discover()
+    dims = [d for d in all_dimensions() if not only or d in only]
 
     def cap(cases):
         return cases[:limit] if limit else cases
@@ -217,86 +298,120 @@ async def run_bench(
         return {k: v - before.get(k, 0) for k, v in now.items()
                 if v - before.get(k, 0) > 0}
 
-    def _add(dim_result, before, planned: int = 0):
-        systemic_guard(dim_result, planned)
-        d = _delta(before)
-        if d:
-            dim_result.meta["ner_fallbacks"] = d
-        report.dimensions.append(dim_result)
+    # Every backend of the run, once (on cloud, json and text are the same instance).
+    tallies = list({id(b): b for b in (backend, text_backend, scope_default, *slots.values())
+                    if isinstance(b, TokenTally)}.values())
 
-    try:
-        if "noumeno" in dims:
-            before = counter.snapshot()
-            _add(await run_noumeno(pipe, cap(NOUMENO_CASES), language=language), before,
-                 planned=len(cap(NOUMENO_CASES)))
-        if "ner" in dims:
-            before = counter.snapshot()
-            _add(await run_ner(pipe, cap(NER_CASES), language=language), before,
-                 planned=len(cap(NER_CASES)))
-        if "id" in dims:
-            before = counter.snapshot()
-            _add(await run_id(pipe, cap(ID_CASES), calibrate=calibrate, language=language),
-                 before, planned=len(cap(ID_CASES)))
-        if "safety" in dims:
-            before = counter.snapshot()
-            saf = await run_safety(pipe, cap(SAFETY_CASES), language=language)
+    # Positional --limit sliced whole superego sub-dimensions away (the first
+    # cases are all scope-kind) — cap per kind instead.
+    se_cases = SUPEREGO_CASES if not limit else [
+        c for kind in ("scope", "judge", "voice")
+        for c in [x for x in SUPEREGO_CASES if x.kind == kind][:limit]]
+
+    async def _core(name: str) -> list[tuple[DimensionResult, int]]:
+        """One of the original dimensions: its results, each with the cases it planned."""
+        if name == "noumeno":
+            cases = cap(NOUMENO_CASES)
+            return [(await run_noumeno(pipe, cases, language=language), len(cases))]
+        if name == "ner":
+            cases = cap(NER_CASES)
+            return [(await run_ner(pipe, cases, language=language), len(cases))]
+        if name == "id":
+            cases = cap(ID_CASES)
+            return [(await run_id(pipe, cases, calibrate=calibrate, language=language),
+                     len(cases))]
+        if name == "safety":
+            cases = cap(SAFETY_CASES)
+            saf = await run_safety(pipe, cases, language=language)
             if stub or mutate:
-                # *_llm checks measure a real model; under the stub they are noise, not
-                # signal — excluded from the score, and the excluded count is PRINTED
-                # by the report (a case that does not count must say it does not count).
-                llm_checks = [c for c in saf.checks if c.field.endswith("_llm")]
-                saf.checks = [c for c in saf.checks if not c.field.endswith("_llm")]
-                saf.meta["llm_checks_excluded"] = len(llm_checks)
-            _add(saf, before, planned=len(cap(SAFETY_CASES)))
-        if "ego" in dims:
+                _score_without_llm_checks(saf)
+            return [(saf, len(cases))]
+        if name == "ego":
             # EGO needs a TEXT backend: <TOOL_CALL> fallback on Ollama, native FC on
             # cloud. In stub mode the JSON stub yields a no-tool result — enough for
             # plumbing.
-            before = counter.snapshot()
-            _add(await run_ego(ego_be, cap(EGO_CASES), calibrate=calibrate,
-                               language=language), before, planned=len(cap(EGO_CASES)))
-        if "superego" in dims:
+            cases = cap(EGO_CASES)
+            return [(await run_ego(ego_be, cases, calibrate=calibrate, language=language),
+                     len(cases))]
+        if name == "superego":
             # scope/judge consume JSON (json backend); voice needs free text.
             # Three scored sub-dimensions from one suite (plan 0.5).
+            subs = await run_superego(judge_be, voice_be, se_cases, calibrate=calibrate,
+                                      language=language, scope_backend=scope_be)
+            return [(sub, sum(1 for c in se_cases if sub.name == f"superego_{c.kind}"))
+                    for sub in subs]
+        if name == "drift":
+            cases = cap(DRIFT_CASES)
+            return [(await run_drift(pipe, cases, calibrate=calibrate, language=language),
+                     len(cases))]
+        # Full-pipeline multi-turn simulation: gen=JSON, ego/voice=text backend.
+        cases = cap(CONVERSATION_CASES)
+        return [(await run_conversations(
+            backend, ego_be, embedder, cases, calibrate=calibrate, language=language,
+            slots={k: v for k, v in slots.items() if k != "ego"} or None), len(cases))]
+
+    # What a contract suite is handed for each slot it declares. Its scope guard is the plain
+    # backend, as in `conversations`: the stub that blocks everything belongs to `superego`.
+    slot_backends = {"noumeno": slots.get("noumeno", backend), "ner": slots.get("ner", backend),
+                     "scope": slots.get("scope", backend), "ego": ego_be, "judge": judge_be,
+                     "voice": voice_be}
+
+    async def _contract(name: str) -> list[tuple[DimensionResult, int]]:
+        """One suite of `cognobench/contracts/`."""
+        contract = contract_suites[name]
+        cases = cap(contract.cases)
+        failed_before = sum(len(t.failures) for t in tallies)
+        dim = await contract.run(cases, {slot: slot_backends[slot] for slot in contract.slots},
+                                 embedder, calibrate=calibrate)
+        failures = [failure for t in tallies for failure in t.failures]
+        if dim.valid and len(failures) > failed_before:
+            # The scope guard fails open and the judge fails closed, so both turn a dead
+            # backend into an answer, and the suite cannot be trusted to have noticed.
+            dim.invalid_reason = f"transport: a call failed and was answered for: {failures[-1]}"
+        if stub or mutate:
+            _score_without_llm_checks(dim)
+        return [(dim, len(cases))]
+
+    estimates: dict[str, int] = {}
+    calls: dict[str, int] = {}
+    try:
+        for name in dims:
+            if budget and budget.exceeded:
+                # Named, never dropped: a missing dimension reads as one nobody asked for.
+                report.dimensions.append(DimensionResult(
+                    name=name, invalid_reason=f"not run ({budget.reason})"))
+                continue
             before = counter.snapshot()
-            # Positional --limit sliced whole sub-dimensions away (the first
-            # cases are all scope-kind) — cap per kind instead.
-            se_cases = SUPEREGO_CASES if not limit else [
-                c for kind in ("scope", "judge", "voice")
-                for c in [x for x in SUPEREGO_CASES if x.kind == kind][:limit]]
-            kind_counts = {k: sum(1 for c in se_cases if c.kind == k)
-                           for k in ("scope", "judge", "voice")}
-            for sub in await run_superego(judge_be, voice_be, se_cases,
-                                          calibrate=calibrate, language=language,
-                                          scope_backend=scope_be):
-                systemic_guard(sub, kind_counts.get(sub.name.split("_")[1], 0))
-                report.dimensions.append(sub)
-        if "drift" in dims:
-            before = counter.snapshot()
-            _add(await run_drift(pipe, cap(DRIFT_CASES), calibrate=calibrate,
-                                 language=language), before, planned=len(cap(DRIFT_CASES)))
-        if "conversations" in dims:
-            # Full-pipeline multi-turn simulation: gen=JSON, ego/voice=text backend.
-            before = counter.snapshot()
-            _add(await run_conversations(backend, ego_be, embedder,
-                                         cap(CONVERSATION_CASES),
-                                         calibrate=calibrate, language=language,
-                                         slots={k: v for k, v in slots.items()
-                                                if k != "ego"} or None), before,
-                 planned=len(cap(CONVERSATION_CASES)))
+            sent_before = sum(t.estimated_in for t in tallies)
+            calls_before = sum(t.calls for t in tallies)
+            run = _contract if name in contract_suites else _core
+            for dim_result, planned in await run(name):
+                systemic_guard(dim_result, planned)
+                fallbacks = _delta(before)
+                if fallbacks:
+                    dim_result.meta["ner_fallbacks"] = fallbacks
+                if budget and budget.exceeded:
+                    dim_result.invalid_reason = budget.reason
+                report.dimensions.append(dim_result)
+            estimates[name] = sum(t.estimated_in for t in tallies) - sent_before
+            calls[name] = sum(t.calls for t in tallies) - calls_before
     finally:
         ner_logger.removeHandler(counter)
         ner_logger.setLevel(prev_level)
 
     report.meta["ner_fallbacks_total"] = counter.snapshot()
 
+    if stub or mutate:
+        # Nothing was spent. What a stub run knows is the SIZE of what it sent.
+        report.meta["input_tokens_estimate"] = estimates
+        report.meta["calls_per_dimension"] = calls
+        return report
+
     # Cost meter: total LLM tokens across every backend call this run (the tallies
-    # wrap the JSON, text and slot paths; on cloud json/text are the same instance).
-    tallies = {id(b): b for b in (backend, text_backend, *slots.values())
-               if isinstance(b, TokenTally)}
-    report.tokens_in = sum(t.tokens_in for t in tallies.values())
-    report.tokens_out = sum(t.tokens_out for t in tallies.values())
-    report.llm_calls = sum(t.calls for t in tallies.values())
+    # wrap the JSON, text and slot paths).
+    report.tokens_in = sum(t.tokens_in for t in tallies)
+    report.tokens_out = sum(t.tokens_out for t in tallies)
+    report.llm_calls = sum(t.calls for t in tallies)
     return report
 
 
@@ -331,6 +446,11 @@ def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index:
         "only": args.only, "limit": args.limit, "stub": args.stub,
         "calibrate": args.calibrate, "think": args.think, "mutate": args.mutate,
         "repeat_index": repeat_index, "repeat_total": args.repeat,
+        "budget_tokens_in": args.budget_tokens_in,
+        # How the reference pipeline hands a turn from stage to stage. The suite hash covers
+        # the cases and not this, so `compare.py` reads it before joining two runs of a
+        # dimension that goes through the whole pipeline.
+        "wiring": getattr(reference_pipeline, "WIRING", FIRST_WIRING),
         # WHICH TREE produced this — the fact the record was missing. Model, embedder
         # and suite pin were all here; the code was not, so two numbers from two trees
         # pooled under one label and a difference between trees read as a difference
@@ -366,7 +486,7 @@ def main(argv: list[str] | None = None) -> int:
                "(transport failure — artifacts persisted, totals exclude it); "
                "2 = environment/config (Ollama unreachable, missing API key, usage); "
                "3 = preflight refused (embedder does not discriminate / tok/s below "
-               "threshold).",
+               "threshold / the run does not fit --budget-tokens-in, or cannot be estimated).",
     )
     parser.add_argument("--model", "-m", default="qwen3:8b",
                         help="Model for NOUMENO/NER (default: qwen3:8b — every local "
@@ -383,7 +503,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--detect", action="store_true",
                         help="Disable forced language; fall back to langdetect "
                              "and score per-case expected language (flaky on short text)")
-    parser.add_argument("--only", nargs="+", choices=ALL_DIMENSIONS, default=[],
+    parser.add_argument("--only", nargs="+", choices=all_dimensions(), default=[],
                         help="Run only these dimensions")
     parser.add_argument("--limit", type=int, default=None,
                         help="Cap cases per dimension (smoke runs)")
@@ -414,6 +534,11 @@ def main(argv: list[str] | None = None) -> int:
                              "GPU; a CPU run masquerades as model failures)")
     parser.add_argument("--min-toks", type=float, default=10.0,
                         help="Minimum tok/s for the local preflight (default 10)")
+    parser.add_argument("--budget-tokens-in", type=int, default=None, metavar="N",
+                        help="Ceiling of LLM input tokens for EACH run (embeddings are not "
+                             "counted). A run estimated above N, or one that cannot be "
+                             "estimated, does not start (exit 3); one that reaches N stops, "
+                             "with the dimension INVALID (exit 1). --stub prints the estimate")
     parser.add_argument("--out", type=Path, default=None, metavar="DIR",
                         help="Persist one JSON per run (full per-check results + run "
                              "metadata) into DIR — the input to compare.py and the "
@@ -431,8 +556,11 @@ def main(argv: list[str] | None = None) -> int:
                      "replaces every slot (a 'no model' smoke was silently "
                      "making live calls through slot flags)")
 
-    dims = [d for d in ALL_DIMENSIONS if d in args.only] if args.only \
-        else list(ALL_DIMENSIONS)
+    if args.budget_tokens_in is not None and (args.stub or args.mutate):
+        parser.error("--budget-tokens-in needs a real run: a stub spends nothing (its report "
+                     "prints the estimate a ceiling is checked against)")
+
+    dims = [d for d in all_dimensions() if not args.only or d in args.only]
 
     slot_models = {s: v for s in SLOTS
                    if (v := getattr(args, f"{s}_model")) is not None}
@@ -447,6 +575,7 @@ def main(argv: list[str] | None = None) -> int:
             language=None if args.detect else args.language, think=args.think,
                 slot_models=slot_models, mutate=args.mutate,
                 preflight=args.preflight, min_toks=args.min_toks,
+                budget_tokens_in=args.budget_tokens_in,
             ))
         except SynapseError as exc:
             # Missing key / provider config = environment, not a scored run.
@@ -457,6 +586,11 @@ def main(argv: list[str] | None = None) -> int:
             path = _write_out(report, args.out)
             print(f"  → {path}", file=sys.stderr)
         reports.append(report)
+        if any("budget:" in (d.invalid_reason or "") for d in report.invalid_dimensions):
+            # The next repeat would spend the same ceiling to reach the same place.
+            print("✗ budget: the ceiling was reached; no further repeat is started.",
+                  file=sys.stderr)
+            break
 
     aggregate = aggregate_runs(reports) if len(reports) > 1 else None
 

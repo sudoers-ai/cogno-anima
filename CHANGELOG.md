@@ -102,6 +102,14 @@
   or `sees 3:1`, computed from the test the verdict uses and the noise measured. `--gate
   <dimension>` exits 1 when it cannot rank two models. This replaces the target of 25
   discriminators per slot.
+- **A contract suite is one module and one pin.** `cognobench/contracts/` is searched for suites, so
+  adding one edits no shared table. Each case brings scripted replies that satisfy its checks and
+  replies that must turn one red, and a unit test runs both on the two paths of the executor. The
+  shared fixtures and a language detector that asks no model come with it. The eight core suites
+  and their pins did not move.
+- **`--budget-tokens-in N` is a ceiling on the input tokens of a run, and fails closed.** A run
+  estimated above it, or that cannot be estimated, does not start (exit 3). One that reaches it
+  stops, with its dimension INVALID (exit 1). `--stub` prints the estimate per dimension.
 
 ### Fixed
 

@@ -17,6 +17,9 @@ from __future__ import annotations
 import statistics
 from dataclasses import dataclass, field
 
+#: The stages a model can be routed to, one by one (`--<slot>-model`, a contract's `slots`).
+SLOTS = ("noumeno", "ner", "ego", "scope", "judge", "voice")
+
 # Options that make a run something other than a measurement of the whole suite.
 PARTIAL_OPTIONS = ("stub", "mutate", "calibrate", "limit")
 

@@ -78,6 +78,16 @@ def render(report: BenchReport, show_failures: bool = True) -> str:
             f"  {'tokens':<15} in={report.tokens_in:,}  out={report.tokens_out:,}  "
             f"calls={report.llm_calls}  (× provider price table = $ per sweep)"
         )
+    estimate = report.meta.get("input_tokens_estimate") or {}
+    if estimate:
+        # What a run of this selection would send, measured over the stub: the size of the
+        # run before anybody pays for one. A model answers, and so calls, differently.
+        calls = report.meta.get("calls_per_dimension") or {}
+        for name, tokens in estimate.items():
+            lines.append(f"  {'input est.':<15} [{name}] ≈{tokens:,} tokens in "
+                         f"{calls.get(name, '?')} calls")
+        lines.append(f"  {'input est.':<15} total ≈{sum(estimate.values()):,} tokens "
+                     f"(characters ÷ 4, over the stub's replies)")
     fb_total = report.meta.get("ner_fallbacks_total") or {}
     if fb_total:
         pairs = "  ".join(f"{k}={v}" for k, v in sorted(fb_total.items()))

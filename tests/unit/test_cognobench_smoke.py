@@ -8,7 +8,7 @@ the report aggregates correctly.
 
 import asyncio
 
-from cognobench.runner import run_bench, ALL_DIMENSIONS
+from cognobench.runner import run_bench, all_dimensions
 
 
 def _run_stub(**kw):
@@ -25,7 +25,7 @@ def test_stub_bench_runs_all_dimensions():
     # "superego" is a selector: it scores as THREE dimensions (plan 0.5 — model
     # choice is per op, and one blended score hid a per-op split).
     expected = []
-    for d in ALL_DIMENSIONS:
+    for d in all_dimensions():
         expected.extend(["superego_scope", "superego_judge", "superego_voice"]
                         if d == "superego" else [d])
     assert names == expected
