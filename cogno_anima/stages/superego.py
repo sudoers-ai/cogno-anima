@@ -58,7 +58,8 @@ from cogno_anima.explicit_values import (ClockTime, argument_texts, clock_time_s
 from cogno_anima.prompts import prompt_digest
 from cogno_anima.utils import WarnOnce
 from cogno_anima.security.prompt_guard import (beside_the_calls, defang_structure,
-                                               render_context, sanitize_untrusted)
+                                               render_context, sanitize_before_headers,
+                                               sanitize_untrusted)
 from cogno_anima.security.contact_memo import (
     AFFINITY_HEADER, MEMO_HEADER, contact_affinity_block, contact_memo_block, mask_contact_memo,
     sanitize_contact_affinity, sanitize_contact_memo)
@@ -2881,7 +2882,7 @@ class SuperegoStage:
         return defang_structure(ctx.user_input)
 
     @staticmethod
-    def _executor_draft(ctx: PipelineContext) -> str:
+    def _executor_draft(ctx: PipelineContext, *, in_pieces: bool = False) -> str:
         """The executor's draft as the judge and the voice carry it — ONE definition.
 
         The executor wrote it after it read the contact's message and what the tools returned, so
@@ -2898,6 +2899,11 @@ class SuperegoStage:
         (:func:`beside_the_calls`). ``EgoResult.draft`` is the record of what the model wrote, and
         is not touched.
 
+        ``in_pieces`` is for the keep-list (:meth:`_statements_the_data_holds`), which takes the draft
+        apart, strips the marks of each statement and guards every one it renders: the draft comes
+        without the backslash before a reserved header, which would be left in the statement
+        (:func:`sanitize_before_headers`).
+
         ``""`` for nothing. Compare a rendered text with THIS and not with the raw draft: that is
         how the voice knows that its data block is already carrying it.
         """
@@ -2911,7 +2917,7 @@ class SuperegoStage:
         names = {*(getattr(ego, "tools_offered", None) or ()),
                  *(t.tool for t in ego.tools_executed if t.tool)}
         text = beside_the_calls(draft, names) if steps and steps[-1].tool_calls else draft
-        text = sanitize_untrusted(text, names)
+        text = (sanitize_before_headers if in_pieces else sanitize_untrusted)(text, names)
         return text if text == draft else text.strip()
 
     @staticmethod
@@ -4911,7 +4917,7 @@ class SuperegoStage:
         ``[]`` (today's prompt, byte for byte) when there is no draft, no successful read in
         the payload, or no statement left.
         """
-        draft = SuperegoStage._executor_draft(ctx).strip()
+        draft = SuperegoStage._executor_draft(ctx, in_pieces=True).strip()
         if not draft:
             return []
         evidence = "\n".join(str(t.result or "") for t in cls._payload_records(ctx)

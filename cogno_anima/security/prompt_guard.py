@@ -506,6 +506,18 @@ def sanitize_untrusted(text: str, tool_names: "Iterable[str]") -> str:
     opened or closed from inside, no :func:`reserved_markers` marker survives, and no line
     opens with a :func:`reserved_headers` header. The three are compared as a reader sees them.
     """
+    return defang_headers(sanitize_before_headers(text, tool_names))
+
+
+def sanitize_before_headers(text: str, tool_names: "Iterable[str]") -> str:
+    """:func:`sanitize_untrusted` without its last step, the backslash before a reserved header.
+
+    For a caller that takes a text APART: it strips the heading marks of each piece, and hands every
+    piece it renders to :func:`sanitize_untrusted`. The backslash is not one of those marks, so a piece
+    of a text guarded whole would keep both. What is done here is what a cut would hide from the guard
+    of a piece: a tag, a marker or a call with its two ends in two of them. What comes back may still
+    open a section, so it goes into no prompt as it is.
+    """
     if not text:
         return ""
     names_set = {n for n in tool_names if n}
@@ -519,7 +531,7 @@ def sanitize_untrusted(text: str, tool_names: "Iterable[str]") -> str:
         # The targeted pass did not hold (an overlap or a self-forming tag). Stop trusting the
         # regex and take the structure away — this only fires on a real payload.
         text = text.translate(_NEUTRALISE)
-    return defang_headers(text)
+    return text
 
 
 # What the fence around the third-party half of the context SAYS. Written once and rendered by

@@ -129,6 +129,11 @@ prompt and in the voice's.
 - **The draft takes the tool-call pass as well**, unlike the contact's message: `<TOOL_CALL>` markup is
   the executor's own way of writing, and no later prompt is to read it. The names are the tools the
   executor was offered and the ones it called, the set its parser validated against.
+- **The keep-list guards each statement, not the draft's headings.** It takes the draft apart and strips
+  the marks of each statement, and the backslash of the guard is no mark: a draft guarded whole left it in
+  the list (`- \# Examples: …`). It reads the draft before that last step (`sanitize_before_headers`), and
+  every statement it renders goes through `sanitize_untrusted`, as it always did. A backslash the model
+  wrote itself is its own and stays.
 - **A turn that ended on a call left no draft.** The host holds the call, or the budget of steps cut the
   loop. Native function calling hands over the words and the call apart, so the draft is the words, most
   often none; on the text path the call is among them, and the judge read its markup under

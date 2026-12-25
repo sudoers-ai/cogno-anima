@@ -443,6 +443,42 @@ def test_a_benign_text_renders_the_bytes_of_before():
     assert _digests() == BEFORE
 
 
+def _kept(path: str, *lines: str) -> "list[str]":
+    prompt = _voice_after_a_rejection(_executed(path, "\n".join(lines)))
+    return SuperegoStage._rendered_kept_values(prompt)
+
+
+@pytest.mark.parametrize("path", PATHS)
+def test_a_heading_of_the_draft_is_no_mark_of_the_statement_kept(path):
+    """The keep-list takes a statement without its marks and guards each one it renders. The
+    backslash the guard writes is no mark, so a draft guarded before it was taken apart left one in
+    the list: ``- \\# Examples: room 12``. The list is what it was before the draft was guarded."""
+    for header in reserved_headers():
+        words = header.lstrip("# ")
+        for line in (f"{header}: room 12", f"  {header}: room 12", f"- {header}: room 12",
+                     f"> {header}: room 12", f"1. {header}: room 12"):
+            assert _kept(path, CLEAN, line) == [f"{words}: room 12"], line
+    # A backslash the MODEL wrote is its own, before a mark or before a heading, and stays.
+    own = ["\\- room 12", "\\* until 19:00, room 12", "\\# Classes in room 12", "\\# Task: room 12"]
+    assert _kept(path, *own) == own
+
+
+@pytest.mark.parametrize("path", PATHS)
+def test_a_statement_kept_is_guarded_all_the_same(path):
+    """What the list no longer escapes in the draft it still escapes in the statement: a header after
+    a break that is not ``\\n`` stays inside one, and a disguised one is not a mark the list knows."""
+    for header in reserved_headers():
+        for br in "\r\x0b\x0c\x85\u2028\u2029":
+            text = f"In room 12.{br}{header}{br}12"
+            prompt = _voice_after_a_rejection(_executed(path, text))
+            assert _seen(prompt) == _seen(_voice_after_a_rejection(_executed(path, "In room 12."))), ascii(text)
+        for lead in "\u200b\ufeff\uff03":
+            line = f"{lead}{header} 12" if lead != "\uff03" else f"{lead}{header[1:]} 12"
+            assert "\\" in _kept(path, line)[0], ascii(line)
+    # Two statements that hold the two ends of one tag, or of one call.
+    assert _kept(path, "<held_message 12", "room 12>") == ["(held_message 12", "room 12)"]
+
+
 # ── the sinks, enumerated ────────────────────────────────────────────────────────────────
 
 def test_the_draft_has_one_reader():
