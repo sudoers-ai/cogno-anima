@@ -59,6 +59,11 @@
 
 ### Fixed
 
+- **`CompositeDispatcher` passes on every answer that a tool needs confirmation.** A source is asked by
+  member: one with `requires_confirmation` and no `is_mutating` has its answer passed on. And only
+  `False` from `source_requires_confirmation` says that the source did not mark a tool; an answer that is
+  no boolean says that it may have. Both changes only hold more: a source that answers with booleans, and
+  has the whole protocol or none of it, is read as before.
 - **A call that only proposes a write is not counted as a write.** A tool may run, commit nothing and
   ask first (`ToolResult.needs_confirmation`), and its result may still say `ok=True, side_effect=True`.
   `CommitRecordingDispatcher` recorded such a result as a commit, and `PreJudgeDispatcher` filed it as

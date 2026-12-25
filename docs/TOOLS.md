@@ -179,7 +179,10 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     source says that the tool does not write. A layer is asked `source_requires_confirmation` and
     `requires_confirmation`; a member that is absent or `None` is no answer, and the other one decides.
     The one thing that is not held is a name in `never_held` whose confirmation is only a gate's: its
-    blanket rule, or its `extra_confirm`.
+    blanket rule, or its `extra_confirm`. The router passes such an answer on from a source that has
+    `requires_confirmation` alone, and reads a finer answer that is no boolean as a yes. The executor's
+    own probe wants the whole protocol: around a source with half of it, put the write gate or the
+    router.
   - **What lets a write through is exactly `False`.** A policy that raises, or answers with something
     that is no boolean, is read as the strict answer (`event=policy_unreadable`). In the mask, a tool
     nobody could classify is not offered. `offer_unclassified=True` offers it: it is the unsafe legacy

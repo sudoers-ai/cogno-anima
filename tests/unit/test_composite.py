@@ -1,5 +1,6 @@
 """Unit tests for cogno_anima.tools.CompositeDispatcher (merge many sources)."""
 
+import pytest
 
 from cogno_anima.tools import CompositeDispatcher, ToolDispatcher, ToolPolicyDispatcher
 from cogno_anima.types import ToolResult
@@ -181,6 +182,42 @@ def test_a_source_with_no_policy_declared_nothing():
     """
     comp = CompositeDispatcher([Stub("plain")])
     assert comp.source_requires_confirmation("plain") is False
+
+
+class _Half(Stub):
+    """A source that says which tools need confirmation, and nothing about which ones write."""
+
+    def requires_confirmation(self, name):
+        return name == "wipe"
+
+
+def test_a_source_with_half_the_policy_keeps_the_half_it_has():
+    """It did opt in to the confirmation gate, and the router is the one the executor asks.
+
+    Mutation that kills it: ask by protocol — the source fails the probe for the member it does
+    not have, and what it does say is lost."""
+    comp = CompositeDispatcher([_Half("wipe", "peek")])
+    assert comp.requires_confirmation("wipe") is comp.source_requires_confirmation("wipe") is True
+    assert comp.requires_confirmation("peek") is comp.source_requires_confirmation("peek") is False
+    assert comp.is_mutating("peek") is True, "what it did not say is still assumed"
+
+
+@pytest.mark.parametrize("answer, marked", [
+    (False, False), (True, True), (None, True), (0, True), ("", True), ("false", True)], ids=repr)
+def test_only_false_says_the_source_did_not_mark_the_tool(answer, marked):
+    """Mutation that kills it: `bool(...)` — a source that failed to answer reads as one that
+    called the tool harmless, and the caller above waives the confirmation."""
+    source = PolicyStub("wipe", mutating=("wipe",), destructive=("wipe",))
+    source.source_requires_confirmation = lambda name: answer
+    assert CompositeDispatcher([source]).source_requires_confirmation("wipe") is marked
+
+
+def test_a_finer_predicate_that_is_none_is_an_absent_one():
+    source = PolicyStub("wipe", "peek", destructive=("wipe",))
+    source.source_requires_confirmation = None
+    comp = CompositeDispatcher([source])
+    assert comp.source_requires_confirmation("wipe") is True
+    assert comp.source_requires_confirmation("peek") is False
 
 
 def test_an_unknown_tool_is_not_claimed_by_anyone():

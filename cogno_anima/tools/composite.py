@@ -13,7 +13,9 @@ that name. The composite also satisfies :class:`ToolPolicyDispatcher`, delegatin
 ``is_mutating``/``requires_confirmation`` to the owning source — and, for a source
 that does *not* implement the policy protocol, falling back to the EGO's fail-safe
 defaults (treat as mutating so read-only mode masks it; no confirmation gate, which
-is opt-in). Build one per turn (or whenever the source set changes).
+is opt-in). A source that has ``requires_confirmation`` and no ``is_mutating`` did opt
+in to that gate, so what it says is passed on. Build one per turn (or whenever the
+source set changes).
 """
 
 from __future__ import annotations
@@ -73,11 +75,11 @@ class CompositeDispatcher:
         return True
 
     def requires_confirmation(self, name: str) -> bool:
-        src = self._resolve()[1].get(name)
-        if isinstance(src, ToolPolicyDispatcher):
-            return src.requires_confirmation(name)
-        # the confirmation gate is opt-in; an un-classified source did not opt in.
-        return False
+        # Asked by MEMBER and not by protocol: this class answers the executor's probe for every
+        # source, so a source with half the policy has nobody else to pass its answer on.
+        asked = getattr(self._resolve()[1].get(name), "requires_confirmation", None)
+        # the confirmation gate is opt-in; a source without the member did not opt in.
+        return False if asked is None else asked(name)
 
     def source_requires_confirmation(self, name: str) -> bool:
         """Did the SOURCE ITSELF declare this tool destructive — without any blanket rule a
@@ -113,7 +115,9 @@ class CompositeDispatcher:
         routed, like the two policy methods above it.
 
         The fallbacks, in order, and each one is a different question:
-          * the source exposes the finer predicate → ask it (the production shape);
+          * the source exposes the finer predicate → ask it (the production shape). Only
+            ``False`` says the source did not mark the tool: an answer that is no boolean says
+            nothing, and the caller above would waive a confirmation on the strength of it;
           * the source is a policy source WITHOUT it → its own `requires_confirmation` IS the
             source verdict, because there is no blanket rule layered in front of it. Answering
             ``False`` here would let a caller waive a tool the source really did mark
@@ -125,7 +129,5 @@ class CompositeDispatcher:
         src = self._resolve()[1].get(name)
         fn = getattr(src, "source_requires_confirmation", None)
         if fn is not None:
-            return bool(fn(name))
-        if isinstance(src, ToolPolicyDispatcher):
-            return src.requires_confirmation(name)
-        return False
+            return fn(name) is not False
+        return self.requires_confirmation(name)

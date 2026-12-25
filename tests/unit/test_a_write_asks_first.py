@@ -427,8 +427,8 @@ def test_nothing_is_waived_that_nobody_named():
 # ── the whole table ────────────────────────────────────────────────────────────────────────
 
 ABSENT = object()
-#: What a source may have where a policy method goes. The last one answers with no boolean.
-MEMBERS = {"absent": ABSENT, "none": None, "no": False, "yes": True, "unreadable": "no"}
+#: What a source may have where a policy method goes. The last two answer with no boolean.
+MEMBERS = {"absent": ABSENT, "none": None, "no": False, "yes": True, "text": "no", "blank": ""}
 
 
 def _made_of(writes, flat, finer):
@@ -447,20 +447,27 @@ def _may(answer):
     return _has(answer) and answer is not False
 
 
-def _held(name, writes, flat, finer, *, gated, tentative, elsewhere):
+def _held(name, writes, flat, finer, *, gated, routed, tentative, elsewhere):
     """The policy, written as the reasons to hold a call, one per line."""
     destructive = _may(flat) or _may(finer) if gated or not _has(finer) else _may(finer)
     if destructive or name in NEVER_HELD:
         return destructive
     if _may(flat) or (gated and writes is not False and name not in EXEMPT | set(SELF_CONFIRMING)):
         return True
-    asks_by_itself = gated and name in SELF_CONFIRMING
-    may_write = writes is not False if gated else _may(writes)
+    asks_by_itself = gated and not routed and name in SELF_CONFIRMING   # the router keeps it
+    if gated:
+        may_write = writes is not False
+    elif routed:        # it takes a "no" from a whole policy, and assumes a write otherwise
+        may_write = writes is not False or not _has(flat)
+    else:
+        may_write = _may(writes)
     return tentative and not elsewhere and not asks_by_itself and may_write
 
 
-def _around(source, *, gated, masked, turn, elsewhere):
+def _around(source, *, gated, routed, masked, turn, elsewhere):
     inner = _gate(source) if gated else source
+    if routed:
+        inner = CompositeDispatcher([inner])
     if masked:
         inner = DeEscalationDispatcher(inner, turn=turn, allow=ALLOW)
     return HesitantWriteDispatcher(inner, turn=turn, never_held=NEVER_HELD,
@@ -478,15 +485,15 @@ def test_every_cell_of_the_decision(writes, flat, finer):
     ``never_held`` is: a layer that tells the two questions apart, and answers that the source did not
     mark it."""
     says = MEMBERS[writes], MEMBERS[flat], MEMBERS[finer]
-    for gated, masked, elsewhere in itertools.product((True, False), repeat=3):
+    for gated, routed, masked, elsewhere in itertools.product((True, False), repeat=4):
         for turn, tentative in ((TurnSignals(), False), (TurnSignals(hesitant=True), True),
                                 (TurnSignals(emotional_override=True), False), (None, True)):
-            chain = _around(_made_of(*says), gated=gated, masked=masked, turn=turn,
+            chain = _around(_made_of(*says), gated=gated, routed=routed, masked=masked, turn=turn,
                             elsewhere=elsewhere)
             for name in TOOLS:
                 held = chain.requires_confirmation(name)
-                cell = (name, gated, masked, elsewhere, tentative)
-                assert held is _held(name, *says, gated=gated, tentative=tentative,
+                cell = (name, gated, routed, masked, elsewhere, tentative)
+                assert held is _held(name, *says, gated=gated, routed=routed, tentative=tentative,
                                      elsewhere=elsewhere), cell
                 told_apart = name in NEVER_HELD and not gated and says[2] is False
                 if (_may(says[1]) or _may(says[2])) and not told_apart:
