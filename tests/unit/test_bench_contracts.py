@@ -317,6 +317,19 @@ def test_a_swallowed_transport_failure_invalidates_the_suite(drop_in, monkeypatc
     assert not dim.valid and "ConnectionError" in dim.invalid_reason
 
 
+def test_a_case_that_crashes_invalidates_its_suite_and_not_the_run(drop_in):
+    """A suite is not obliged to guard its cases: an exception of its own used to end the run."""
+    drop_in("example_contracts", EXAMPLE.replace("ctx = fx.bench_ctx(case.user, case.lang)",
+                                                 "ctx = {}[case.user]"))
+    report = asyncio.run(run_bench(
+        model="stub", embed_model="stub", base_url="", only=["drift", "example_contracts"],
+        stub=True, limit=None, calibrate=False))
+    drift, crashed = report.dimensions
+    assert drift.valid and drift.checks
+    assert (crashed.name, crashed.invalid_reason) == ("example_contracts", "crashed: KeyError")
+    assert report.total == drift.total
+
+
 # ── the fixtures are the shapes the real executor leaves ─────────────────────
 
 class _Desk:

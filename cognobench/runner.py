@@ -9,7 +9,9 @@ Fase-0 mechanics live here: per-run persistence (``--out``), the repeat mode wit
 its stable-score aggregate (``--repeat``), the NER-fallback side metric (a
 logging handler — the coercion event is log-only in the stage), and non-zero
 exit when any dimension came back INVALID (transport failure ≠ a smaller
-denominator, and CI/sweep scripts must be able to see the difference).
+denominator, and CI/sweep scripts must be able to see the difference). An
+exception nobody caught inside a dimension makes THAT dimension INVALID, by its
+class, and the run goes on: the ones before it were paid for.
 
 The dimensions are the eight original ones plus every suite `cognobench/contracts/` holds.
 
@@ -27,6 +29,7 @@ import json
 import logging
 import re
 import sys
+import traceback
 from pathlib import Path
 
 from cognobench import contracts
@@ -103,6 +106,21 @@ def _score_without_llm_checks(dim: DimensionResult) -> None:
     kept = [c for c in dim.checks if not c.field.endswith("_llm")]
     dim.meta["llm_checks_excluded"] = len(dim.checks) - len(kept)
     dim.checks = kept
+
+
+def _crashed(name: str, exc: Exception) -> list[tuple[DimensionResult, int]]:
+    """A dimension that raised: INVALID under each name it is reported by, so that what the run
+    measured before it, and what comes after, is still written.
+
+    The mark is the CLASS of the exception and nothing of its text, which can quote a prompt, a
+    reply or a key: a recorded run is published. Where it was raised goes to the terminal."""
+    last = traceback.extract_tb(exc.__traceback__)[-1]
+    kind = type(exc).__name__
+    print(f"✗ {name}: {kind} at {Path(last.filename).name}:{last.lineno} — INVALID, the run goes "
+          f"on", file=sys.stderr)
+    names = [f"superego_{op}" for op in ("scope", "judge", "voice")] \
+        if name == "superego" else [name]
+    return [(DimensionResult(name=n, invalid_reason=f"crashed: {kind}"), 0) for n in names]
 
 
 async def estimate_input_tokens(only: list[str], limit: int | None, *,
@@ -385,7 +403,11 @@ async def run_bench(
             sent_before = sum(t.estimated_in for t in tallies)
             calls_before = sum(t.calls for t in tallies)
             run = _contract if name in contract_suites else _core
-            for dim_result, planned in await run(name):
+            try:
+                scored = await run(name)
+            except Exception as exc:  # noqa: BLE001 — what was paid for so far is kept
+                scored = _crashed(name, exc)
+            for dim_result, planned in scored:
                 systemic_guard(dim_result, planned)
                 fallbacks = _delta(before)
                 if fallbacks:
@@ -483,7 +505,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="cognobench",
         description="Cognitive benchmark for cogno-anima (NOUMENO → NER → ID → Drift)",
         epilog="Exit codes: 0 = scored clean; 1 = scored but ≥1 dimension INVALID "
-               "(transport failure — artifacts persisted, totals exclude it); "
+               "(transport failure or a crash — artifacts persisted, totals exclude it); "
                "2 = environment/config (Ollama unreachable, missing API key, usage); "
                "3 = preflight refused (embedder does not discriminate / tok/s below "
                "threshold / the run does not fit --budget-tokens-in, or cannot be estimated).",

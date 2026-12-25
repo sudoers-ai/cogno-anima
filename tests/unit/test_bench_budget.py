@@ -10,6 +10,7 @@ import json
 
 import pytest
 
+from cogno_synapse.errors import SynapseError
 from cognobench import runner
 from cognobench.harness import (
     BudgetExceeded, InputBudget, TokenTally, build_stub, estimate_tokens,
@@ -183,6 +184,39 @@ def test_usage_nobody_reported_is_charged_by_its_estimate():
         assert budget.spent == 200
 
     asyncio.run(script())
+
+
+# ── a paid run is not lost ───────────────────────────────────────────────────
+
+@pytest.mark.parametrize("failure", [KeyError, SynapseError])
+@pytest.mark.parametrize("breaks,marked", [
+    ("run_ner", ["ner"]),
+    ("run_superego", ["superego_scope", "superego_judge", "superego_voice"]),
+])
+def test_a_dimension_that_crashes_is_invalid_and_the_rest_is_written(
+        paid, monkeypatch, tmp_path, capsys, failure, breaks, marked):
+    """The model was paid for the dimensions before it, and an exception nobody expected threw
+    them away with the run. The record says which class it was and never what it said: the text
+    of an exception can quote a prompt, a reply or a key, and a recorded run is published."""
+    paid()
+
+    async def crash(*_args, **_kw):
+        raise failure("words of a contact")
+
+    monkeypatch.setattr(runner, breaks, crash)
+    code = runner.main(["--only", "noumeno", breaks.removeprefix("run_"), "drift", "--limit", "2",
+                        "--model", "openai:test-model", "--embed-model", "openai:test-embed",
+                        "--out", str(tmp_path)])
+    written = next(tmp_path.glob("*.json")).read_text(encoding="utf-8")
+    run = json.loads(written)
+    assert code == 1 and run["invalid_dimensions"] == marked
+    dims = {d["dimension"]: d for d in run["dimensions"]}
+    assert list(dims) == ["noumeno", *marked, "drift"]
+    assert all(dims[name]["invalid_reason"] == f"crashed: {failure.__name__}" for name in marked)
+    assert dims["noumeno"]["checks"] and dims["drift"]["checks"]
+    printed = capsys.readouterr()
+    assert "words of a contact" not in written + printed.out + printed.err
+    assert "test_bench_budget.py:" in printed.err            # where to look, for whoever ran it
 
 
 # ── the estimate, and who sees it ────────────────────────────────────────────
