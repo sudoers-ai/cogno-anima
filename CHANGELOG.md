@@ -62,6 +62,8 @@
   reserved header, a fence tag or a marker opened a section there. The name of a call to a tool that was
   never offered, which is also the model's, had the same way in. The draft has one reader now,
   `SuperegoStage._executor_draft`.
+- **The preserved terms go through the prompt guard in the judge's prompt.** They are figures, addresses
+  and links copied out of the contact's message, and they open a line under `# Preserved terms`.
 - **A turn that ended on a tool call gives the judge the same draft on both executor paths.** Without native
   function calling the draft of a held turn was the call's own markup; it is now what the model said beside
   the call, usually nothing, as on native function calling. `prompt_guard.beside_the_calls` is new.

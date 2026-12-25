@@ -3476,8 +3476,10 @@ class SuperegoStage:
                  if (t or "").strip() and _CRITICAL_TERM_RE.search(t)]
         if not terms:
             return ""
+        # The rewriter's terms are the contact's words, and they open a line of this prompt. Joined
+        # first: the two ends of one tag may be in two terms.
         return ("# Preserved terms — VALUES (figures, emails, URLs)\n"
-                + ", ".join(terms) + "\n" + _PRESERVED_IS_A_VALUE + "\n")
+                + defang_structure(", ".join(terms)) + "\n" + _PRESERVED_IS_A_VALUE + "\n")
 
     @staticmethod
     def _preserved_mutated(preserved: list[str], payload: str, response: str) -> bool:

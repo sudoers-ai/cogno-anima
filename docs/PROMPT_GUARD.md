@@ -120,6 +120,7 @@ prompt and in the voice's.
 | the judge's critique | the voice's `# Execution verdict`, `# Review verdict` (two branches), `# Already said` | `defang_structure`, after the contact's note is masked |
 | the judge's critique | the executor's `# Correction requested` | `defang_structure`, since 0.1.6 |
 | the name of a call | the judge's call line and its fence's `name`, the voice's data block, the note about unread times | `SuperegoStage._tool_name` (one line, `defang_structure`) |
+| the terms the rewriter kept (`preserved_terms`: the contact's figures, addresses and links) | the judge's `# Preserved terms` | `defang_structure` over the terms joined, so that a tag with its two ends in two terms is one |
 | a call's arguments | the judge, the executor's retry block, the pre-judge | already guarded: one line of JSON |
 | a held message and its ask | the judge | already guarded: `sanitize_untrusted`, fenced |
 
