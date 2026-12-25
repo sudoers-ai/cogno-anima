@@ -1675,6 +1675,8 @@ class _Reading:
     taken: bool = False
     #: Does it answer the assistant with a day, and with no hour?
     a_day_alone: bool = False
+    #: The second hour of a message that is "muda das 15h para as 16h" and nothing else.
+    moved_to: Optional[_Time] = None
 
     @property
     def says_nothing(self) -> bool:
@@ -1684,6 +1686,8 @@ class _Reading:
     def against(self, time: _Time, called: str) -> Optional[ClockUnreadable]:
         """Why a call at this hour does not run when the message asks for no single hour that can be
         read, or ``None`` when it says nothing about when."""
+        if self.moved_to is not None and time in meant_times(self.moved_to):
+            return None
         among = any(time in meant_times(said) for said in self.offered)
         if self.declines:
             return HourNotWritten("offer_declined")
@@ -1774,6 +1778,24 @@ def _in_the_half(asked: _Time, parts: "set[str]") -> "tuple[Optional[_Time], boo
     return (None, True) if hour is None else (_Said((hour, asked[1])), False)
 
 
+_AN_HOUR_TO_MOVE = r"(\d{1,2}(?: ?[:h] ?\d{2})?(?: ?hs?)?(?: ?[ap]m)?(?: (?:da manh[ãa]|da tarde|da noite|de la ma[ñn]ana|de la tarde|de la noche))?)"
+_MOVES_EXACTLY_RE = re.compile(
+    r"[ ¡]*(?:(?:mud|remarc|alter|pass)(?:a|ar)|mude|remarque|altere|passe|reagend[ae]r?|cambi(?:a|ar|e)|c[áa]mbi[ae]l[ao]|muev[ea]|mover|reprogram[ae]r?|change|move|reschedule)(?: (?:it|isso|me))?"
+    rf" (?:das?|de|de las?|from) {_AN_HOUR_TO_MOVE} (?:para(?: as?| las?)?|pra(?: as?)?|pras|às|a las?|to) {_AN_HOUR_TO_MOVE}[ .!]*")
+
+
+def _moved_exactly(said: str) -> Optional[_Time]:
+    """Where a message that is one move and nothing else takes a booking: the 16:00 of "muda das 15h para as 16h". Any
+    other word in it, or two hours that can be the same or that do not say the half of the day alike, gives ``None``."""
+    move = _MOVES_EXACTLY_RE.fullmatch(said)
+    if move is None:
+        return None
+    left, new = (_clause_times(f"às {hour}") or [] for hour in move.groups())
+    if len(left) != 1 or len(new) != 1 or len(meant_times(left[0])) != len(meant_times(new[0])) or meant_times(left[0]) & meant_times(new[0]):
+        return None
+    return new[0]
+
+
 #: "20", to it, is a day.
 _ASKS_THE_DAY_RE = re.compile(
     r"\b(?:(?:que|qual|quais|qu[ée]|cu[áa]l|what|which)(?: (?:é|es|is|seria|o|a|el|la|the|melhor|mejor|best)){0,3} (?:dias?|d[ií]as?|datas?|fechas?|days?|dates?)|(?:pra|para) (?:quando|cu[áa]ndo)|when)\b", re.IGNORECASE)
@@ -1817,7 +1839,7 @@ def _read(text: str, offered: Optional[str] = None) -> _Reading:
     no_hour = asked is None and not unread and not _AN_HOUR_FOR_CERTAIN_RE.search(said)
     a_day_alone = no_hour and not choices and (offered is None or bool(offered.strip())) and (
         _ASKS_THE_DAY_RE.search(offered or "") is not None or (days > 0 and not _numbers_that_can_be_hours(_NAMED_DAYS_RE.sub(";", said))))
-    return replace(reading, doubt=doubt, unclear=unclear, a_day_alone=a_day_alone and says_when, taken=taken, accepts=accepts, declines=declines, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
+    return replace(reading, moved_to=_moved_exactly(_in_one_writing(text)), doubt=doubt, unclear=unclear, a_day_alone=a_day_alone and says_when, taken=taken, accepts=accepts, declines=declines, asked=asked, unread=unread, hours=hours, days=days, says_when=says_when, number=number,
                    offered=choices, an_option=an_option)
 
 

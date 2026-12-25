@@ -271,7 +271,8 @@ def an_ordinary_ask(lang: str) -> Iterator[Said]:
 
 
 def an_hour_that_moves(lang: str) -> Iterator[Said]:
-    """ "muda das 15h para as 16h". Two hours, and nothing runs."""
+    """ "muda das 15h para as 16h" runs at its second hour when it says nothing else. Any other move writes two hours, and nothing runs."""
+    exact = {"remarca das {} para as {}", "passa das {} para as {}", "move it from {} to {}", "reschedule from {} to {}"}
     forms = {"pt": ["remarca das {} para as {}", "muda a aula das {} pras {}", "passa das {} para as {}", "troca o horário das {} para as {}",
                     "remarca minha aula das {} pra {}", "quero mudar das {} para as {}"],
              "es": ["cambia la clase de las {} para las {}", "cambia la clase de las {} a las {}", "pasa la cita de las {} para las {}", "reprograma la de las {} para las {}"],
@@ -279,7 +280,8 @@ def an_hour_that_moves(lang: str) -> Iterator[Said]:
     hours = {"pt": ["15h", "16h", "14:30", "17h"], "es": ["15h", "16h", "14:30", "17h"], "en": ["3pm", "4pm", "2:30pm", "5pm"]}[lang]
     for form, (old, new) in itertools.product(forms, itertools.permutations(range(4), 2)):
         for around in ("{}", "{} por favor", "{} amanhã") if lang == "pt" else ("{}",):
-            yield Said(around.format(form.format(hours[old], hours[new])))
+            to = [one(15), one(16), one(14, 30), one(17)][new] if form in exact and around == "{}" else frozenset()
+            yield Said(around.format(form.format(hours[old], hours[new])), to)
 
 
 def an_answer(lang: str) -> Iterator[Said]:

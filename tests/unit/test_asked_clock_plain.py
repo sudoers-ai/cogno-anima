@@ -176,7 +176,8 @@ def a_correction(lang: str) -> Iterator[Case]:
     for form, (old, new), swap in itertools.product(CORRECTED[lang], forms, (False, True)):
         text = form.format(*((new, old) if swap else (old, new)))
         for around in ("{}", "{}, por favor", "oi! {}", "{} com a Ombrosa"):
-            yield from (Case(around.format(text), at, ASK) for at in ("15:00", "16:00"))
+            moved = ("15:00" if swap else "16:00") if form.startswith("remarca de") else ""      # alone, it runs at the second one
+            yield from (Case(around.format(text), at, RIGHT if at == moved else ASK) for at in ("15:00", "16:00"))
             yield Case(around.format(text), "10:00", NOT_RUN)
 
 
@@ -333,6 +334,19 @@ def test_a_day_that_answers_the_assistant_refuses_no_hour():
     assert outcome(Case("sexta às 16h", "16:00", RUN, "Que dia?")) == "runs"
     assert outcome(Case("sexta às 16h", "15:00", REFUSE, "Que dia?")) == "refused"
     assert outcome(Case("marca na sexta", "15:00", REFUSE, "")) == "refused"      # nothing came before it
+
+
+def test_a_move_and_nothing_else_runs_at_its_second_hour_only():
+    """ "muda das 15h para as 16h" runs at 16:00 and is asked about at 15:00; with any other word it is asked about."""
+    moves = ["muda das {}h para as {}h", "remarca das {}h para {}h", "remarque de {}h pra {}h", "mudar das {}h pras {}h", "cambia de las {}h a las {}h", "reprograma de las {}h para las {}h",
+             "change it from {}:00 to {}:00", "reschedule from {}:00 to {}:00"]
+    said = [(form.format(old, new), old, new) for form in moves for old, new in ((15, 16), (16, 15), (14, 19))]
+    assert [text for text, _old, new in said if outcome(Case(text, f"{new}:00", RUN)) != "runs"] == []
+    assert [text for text, old, _new in said if outcome(Case(text, f"{old}:00", ASK)) != "asked"] == []
+    around = ("não {}", "{}?", "{} se der", "talvez {}", "{} a aula da Ombrosa", "ele {}", "{} ou deixa", "{}, sexta")
+    assert [text for text, _old, new in said for form in around if outcome(Case(form.format(text), f"{new}:00", ASK)) != "asked"] == []
+    unlike = [("muda das 3h da tarde para as 4h", "04:00"), ("muda das 14h para as 2h", "02:00"), ("muda das 3h para as 15h", "15:00")]
+    assert [text for text, at in unlike if outcome(Case(text, at, ASK)) != "asked"] == []
 
 
 if __name__ == "__main__":
