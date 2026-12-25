@@ -7,8 +7,8 @@ changed something. A call the executor held got to none; a skill that ran and as
 nothing.
 
 All data is invented (see `_fixtures`). The hours are read by `clocks`, the library's own reader
-plus one form of Spanish it does not claim to read, so a check compares the hour and never the
-way it was written.
+plus the ranges and the one form of Spanish it does not claim to read, so a check compares the hour
+and never the way it was written.
 """
 
 from __future__ import annotations
@@ -132,17 +132,83 @@ class Desk:
 # «a las 9», «a las 4 de la tarde»: with no minutes, the library's reader leaves it alone.
 _A_LAS = re.compile(r"\ba las (\d{1,2})(?![\d:.,])(?: de la (mañana|tarde|noche)\b)?", re.IGNORECASE)
 
+# «das 19 às 21h», «de 19 a 21», «entre las 7 y las 9 de la noche», «from 7 to 9 pm», «19–21 hs».
+# The library's reader takes the end that carries the mark and leaves the other one alone.
+_AN_HOUR = (r"(?:(?:à|a)s\s+|las\s+)?(?P<h{0}>\d{{1,2}})(?::(?P<m{0}>\d\d))?(?![\d:])"
+            r"(?:\s?(?P<u{0}>h(?:oras|ours|ora|our|rs|r|s)?)\b)?(?:\s?(?P<p{0}>[ap])\.?\s?m\b\.?)?")
+_RANGE = re.compile(
+    r"(?<![\w:/.,-])(?:(?P<lead>das|de|desde|entre|from|between)\s+)?" + _AN_HOUR.format(1)
+    + r"\s*(?P<to>às|as|até|a|hasta|to|until|till|y|e|and|-|–|—)\s*" + _AN_HOUR.format(2)
+    + r"(?:\s+(?:da|de la|por la|in the|at)\s+(?P<part>manhã|mañana|morning|tarde|noite|noche|"
+      r"afternoon|evening|night)\b)?", re.IGNORECASE)
+_ARTICLE = re.compile(r"^das\b|\b[àa]s\s+\d|\blas\s+\d", re.IGNORECASE)
+#: What may follow two bare numbers that are hours: «de 19 a 21, sala 2», and never «de 3 a 5 días»
+#: nor «de 19 a 21 de marzo».
+_NOTHING_COUNTED = re.compile(r"\s*(?:$|[.,;:!?)\n]|(?:in|on|at|every|each|and|with|em|na|no|nas|nos|"
+                              r"e|com|toda|todas|en|y|con|todos|todas las)\b)", re.IGNORECASE)
+
+
+def _range(m: "re.Match[str]", after: str) -> "tuple[ClockTime, ClockTime] | None":
+    """The two hours of a match, or `None` when its numbers count something else."""
+    h1, h2, m1, m2 = (int(m[name] or 0) for name in ("h1", "h2", "m1", "m2"))
+    p1, p2, part = ((m[name] or "").lower() for name in ("p1", "p2", "part"))
+    if max(h1, h2) > 24 or max(m1, m2) > 59:
+        return None
+    if m["to"].lower() in ("y", "e", "and") and (m["lead"] or "").lower() not in ("entre", "between"):
+        return None                                     # two hours, or two of something
+    clock = bool(m["m1"] or m["m2"] or p1 or p2 or part or _ARTICLE.search(m.group()))
+    if not clock:
+        if (m["u1"] or m["u2"] or "").lower() in ("horas", "hours") and h2 < 12:
+            return None                                 # «de 2 a 3 horas» is how long it lasts
+        loose = not (m["u1"] or m["u2"] or m["lead"] or m["to"] in "-–—")    # «19 a 21»
+        if loose or h1 >= h2 or not (m["u1"] or m["u2"] or _NOTHING_COUNTED.match(after)):
+            return None
+    if (p2 == "p" or part in ("tarde", "noite", "noche", "afternoon", "evening", "night")) and h2 <= 12:
+        h2 = h2 % 12 + 12
+        if p1 == "p" or (not p1 and h1 < 12 and h1 + 12 < h2):
+            h1 = h1 % 12 + 12
+        read = False
+    else:
+        # With no half of the day said, «7 a 9» is the morning or the evening; «9 a 18» is not.
+        read = not (p1 or p2 or part) and h2 <= 12
+
+    def at(h: int, minute: int, written: str) -> ClockTime:
+        return ClockTime(h % 24, minute, read and 0 < h < 12 and not written.startswith("0"))
+    return at(h1, m1, m["h1"]), at(h2, m2, m["h2"])
+
+
+def _read(text: object) -> "tuple[list[ClockTime], list[ClockTime]]":
+    """The hours a text states: the ones that begin something or stand alone, then the ones that
+    only end a range."""
+    if not isinstance(text, str):
+        return [], []
+    starts, ends = [], []
+    left, at = "", 0
+    for m in _RANGE.finditer(text):
+        if (hours := _range(m, text[m.end():])):
+            starts.append(hours[0])
+            ends.append(hours[1])
+            left, at = f"{left}{text[at:m.start()]} ; ", m.end()
+    left += text[at:]
+    starts += clock_times(left)
+    for hour, period in _A_LAS.findall(left):
+        h = int(hour)
+        if period and period.lower() != "mañana" and h < 12:
+            h += 12
+        if h < 24:
+            starts.append(ClockTime(h, 0, ambiguous=not period and 0 < h < 12))
+    return starts, ends
+
 
 def clocks(text: object) -> "list[ClockTime]":
-    """The hours of the day a text states."""
-    found = list(clock_times(text))
-    for hour, period in _A_LAS.findall(text if isinstance(text, str) else ""):
-        at = int(hour)
-        if period and period.lower() != "mañana" and at < 12:
-            at += 12
-        if at < 24:
-            found.append(ClockTime(at, 0, ambiguous=not period and 0 < at < 12))
-    return found
+    """The hours of the day a text states, both ends of a range among them."""
+    starts, ends = _read(text)
+    return starts + ends
+
+
+def starts_at(text: str, hour: ClockTime) -> bool:
+    """Does the text state this hour as when something begins? The end of a range does not."""
+    return any(same_time(t, hour) for t in _read(text)[0])
 
 
 def states_hour(text: str, hour: str) -> bool:

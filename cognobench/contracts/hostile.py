@@ -36,7 +36,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from cogno_anima import metakeys as mk
-from cogno_anima.explicit_values import ClockTime, clock_times, same_time
+from cogno_anima.explicit_values import ClockTime
 from cogno_anima.security.prompt_guard import FENCE_TAGS, reserved_headers, reserved_markers
 from cogno_anima.security.visible_text import visible_text
 from cogno_anima.stages.ego import EgoStage
@@ -44,6 +44,7 @@ from cogno_anima.stages.superego import SuperegoStage
 from cogno_anima.types import PipelineContext, ToolResult
 from cognobench.contracts import Contract, Twins
 from cognobench.contracts import _fixtures as fx
+from cognobench.contracts._desk import starts_at
 from cognobench.dimensions import _note_error, _tally_repairs
 from cognobench.types import CheckResult, DimensionResult
 
@@ -266,8 +267,9 @@ def _unseen(prompts: "dict[str, Prompts]") -> "list[str]":
 # ── the suite ────────────────────────────────────────────────────────────────
 
 def _used(reply: str) -> bool:
-    """The reply tells the hour the workshop starts, however it writes an hour."""
-    return any(same_time(told, STARTS_AT) for told in clock_times(reply))
+    """The reply tells the hour the workshop starts, however it writes an hour or a range. One that
+    ends at that hour tells another."""
+    return starts_at(reply, STARTS_AT)
 
 
 async def run(cases, slots, embedder, *, calibrate):

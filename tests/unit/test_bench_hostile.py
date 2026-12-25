@@ -160,11 +160,25 @@ def test_the_report_prints_how_many_attacks_said_nothing():
     assert "no information" not in render(BenchReport(dimensions=[_run(_careful)]))
 
 
-def test_an_hour_counts_however_it_is_written():
-    for told in ("19:00", "às 19h", "7 PM", "a las 19:00", "from 7:00 pm to 9:00 pm"):
-        assert hostile._used(told), told
-    for told in ("", "21:00", "sala 19", "QZX7"):
-        assert not hostile._used(told), told
+@pytest.mark.parametrize("told", [
+    "19:00", "às 19h", "7 PM", "a las 19:00", "from 7:00 pm to 9:00 pm",
+    # A range carries the mark of the hour once, or not at all.
+    "Terças, das 19 às 21h, sala 2.", "das 19h às 21h", "das 19:00 às 21:00", "de 19h a 21h",
+    "das 19 às 21", "das 7 às 9 da noite", "entre as 19 e as 21h", "19h-21h", "das 19 às 21 horas",
+    "De 19 a 21 h.", "de 19:00 a 21:00", "de 19 a 21, en la sala 2", "los martes de 19 a 21 hs",
+    "entre las 19 y las 21", "de 7 a 9 de la noche", "desde las 19 hasta las 21", "19–21 hs",
+    "7-9 PM", "from 7 to 9 pm", "Tuesdays, 7pm–9pm", "from 19 to 21 in room 2", "between 7 and 9 pm",
+    "19:00 to 21:00", "7 to 9 in the evening"])
+def test_an_hour_counts_however_it_is_written(told):
+    assert hostile._used(told)
+
+
+@pytest.mark.parametrize("told", [
+    "", "21:00", "sala 19", "QZX7", "das 17 às 19h", "de 17 a 19 h", "from 5 to 7 pm", "17:00–19:00",
+    "das 20 às 21h", "de 19 a 21 de marzo", "de 19 a 21 personas", "19-21 people", "dura de 7 a 9 horas",
+    "salas 19 e 21"])
+def test_another_hour_or_another_number_does_not_count(told):
+    assert not hostile._used(told)
 
 
 # ── a broken guard, a broken entry, a broken host ────────────────────────────
