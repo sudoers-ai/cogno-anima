@@ -79,8 +79,11 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   whole (`15h30`, `15:30h`, `15h30min`, `3:30pm`, `3:30 da tarde`) or not at all, never as the hour
   without them: one that contradicts the word beside it or has two readings (`3:30 da noite`), or
   whose minutes are in words (`às 3 e meia`), could not be compared. `1h30min` with no `às` before
-  it is a length of time, and no hour. The words that mark a booking ask are Portuguese, so a
-  message in another language is compared only where it writes the same forms. One predicate, two
+  it is a length of time, and no hour. An hour of 1 to 12 agrees with a call for either half of the
+  day (`às 3:30` with 03:30 and 15:30) unless the message says which (`da tarde`, `de la tarde`, `in
+  the afternoon`, `pm`), and then only with that one. The hour is read in Portuguese, Spanish and
+  English; the verbs that mark a booking ask are Portuguese, so in the other two a message is compared
+  when it shares one (`agenda`, `reserva`, `reserve`) or opens with the hour. One predicate, two
   doors: at EXECUTE the call is refused recoverably with both values in the reason (a call the
   person confirmed passes, once); at the HOLD the call never reaches `execute`, so `held_proposal`
   says the difference before the proposal. The caller brings everything that is its own, with no

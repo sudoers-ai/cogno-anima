@@ -103,7 +103,7 @@ def _differs(tool: str, arguments: Any, text: str, **options: Any) -> "Divergenc
     ("marque 5 da tarde", (17, 0)),
     ("marque às 5 da manhã", (5, 0)),
     ("agende 9 da noite", (21, 0)),
-    ("agende 12 da noite", (12, 0)),
+    ("agende 12 da noite", (0, 0)),
     ("agende 1 da tarde", (13, 0)),
     ("agende 11 da noite", (23, 0)),
     ("agende 2 da madrugada", (2, 0)),
@@ -196,9 +196,12 @@ def test_the_minutes_are_kept_whatever_follows_them(text, asked):
 @pytest.mark.parametrize("text", [
     # the word beside it contradicts it, or leaves two readings
     "marca às 15:30 da manhã", "marca às 12:30 da manhã", "marca às 13:30 da madrugada",
-    "marca às 12:30 da noite", "marca às 3:30 da noite", "marca às 5:30 da noite",
-    "marca às 8:30 da tarde", "marca às 11:30 da tarde", "marca às 0:30 da tarde",
-    "marca às 15:30 da manha", "marca às 13:30am", "marca às 0:30pm",
+    "marca às 3:30 da noite", "marca às 5:30 da noite", "marca às 11:30 da tarde",
+    "marca às 0:30 da tarde", "marca às 15:30 da manha", "marca às 13:30am", "marca às 0:30pm",
+    # …without minutes too, and in the other two languages
+    "marca às 15 da manhã", "marca às 3 da noite", "marca às 10h da tarde", "marca às 12 da manhã",
+    "marca às 9 de madrugada", "agenda a las 15 de la mañana", "agenda a las 2 de la noche",
+    "reserve at 14 in the morning", "reserve at 3 at night", "reserve at 2 in the evening",
     # no such minute
     "marca às 9:75", "marca às 15:75h", "marca às 15:3", "marca às 15:305", "marca às 15h30min30",
     # minutes in words, or apart from the hour
@@ -323,6 +326,60 @@ def _means(text: str) -> "set[str]":
 ])
 def test_the_hours_of_a_call_that_agree_with_the_message(text, meant):
     assert _means(text) == meant
+
+
+_IN_THE_AFTERNOON = {
+    "marca às": ["da tarde", "de tarde", "à tarde", "a tarde", "na tarde", "pela tarde", "amanhã à tarde",
+                 "pm"],
+    "agenda a las": ["de la tarde", "por la tarde", "en la tarde", "mañana por la tarde", "esta tarde", "pm"],
+    "reserve at": ["in the afternoon", "tomorrow afternoon", "this afternoon", "pm"],
+}
+
+
+@pytest.mark.parametrize("ask,part", [(ask, part) for ask, parts in _IN_THE_AFTERNOON.items()
+                                      for part in parts])
+@pytest.mark.parametrize("hour,at", [("3", "15:00"), ("3h", "15:00"), ("3 h", "15:00"), ("3hs", "15:00"),
+                                     ("3:30", "15:30"), ("3h30", "15:30"), ("3:30h", "15:30")])
+def test_whatever_joins_it_to_the_hour_the_word_leaves_one_reading(ask, part, hour, at):
+    assert _means(f"{ask} {hour} {part}") == {at}
+
+
+@pytest.mark.parametrize("text,meant", [
+    ("marca às 8h da noite", {"20:00"}), ("marca às 8 de noite", {"20:00"}), ("marca às 8 à noite", {"20:00"}),
+    ("marca às 3 da manhã", {"03:00"}), ("marca às 3h de manhã", {"03:00"}), ("marca às 3 pela manhã", {"03:00"}),
+    ("marca às 2 de madrugada", {"02:00"}), ("marca às 8 da tarde", {"20:00"}), ("marca às 12 da noite", {"00:00"}),
+    ("marca às 8:30 da tarde", {"20:30"}), ("marca às 12:30 da noite", {"00:30"}), ("marca 8h da noite", {"20:00"}),
+    ("agenda a las 8 de la noche", {"20:00"}), ("agenda a las 8h de la mañana", {"08:00"}),
+    ("agenda para las 8 de noche", {"20:00"}), ("agenda a la 1 de la tarde", {"13:00"}),
+    ("reserve at 8 in the morning", {"08:00"}), ("reserve at 8 in the evening", {"20:00"}),
+    ("reserve at 8 at night", {"20:00"}), ("reserve at 8pm", {"20:00"}), ("reserve 8 am", {"08:00"}),
+    ("reserve at 12pm", {"12:00"}), ("reserve at 12am", {"00:00"}),
+    # nobody said it: "de mañana" is of tomorrow, "da tarde toda" is no hour's
+    ("agenda a las 8 de mañana", {"08:00", "20:00"}), ("agenda a las 8", {"08:00", "20:00"}),
+    ("reserve at 8", {"08:00", "20:00"}), ("reserve at 8 o'clock", {"08:00", "20:00"}), ("at 8", {"08:00", "20:00"}),
+    ("a las 8", {"08:00", "20:00"}), ("marca às 8 a noite toda", {"08:00", "20:00"}),
+    # said just before the hour…
+    ("marca hoje à tarde às 3", {"15:00"}), ("marca amanhã de manhã às 8:30", {"08:30"}),
+    ("agenda mañana por la mañana a las 8", {"08:00"}), ("reserve tomorrow evening at 8", {"20:00"}),
+    # …of something else, or of an hour it cannot be of
+    ("marca a aula da manhã às 3", {"03:00", "15:00"}), ("marca a prova de manhã às 15", {"15:00"}),
+])
+def test_the_half_of_the_day_in_the_three_languages(text, meant):
+    assert _means(text) == meant
+
+
+@pytest.mark.parametrize("text", [
+    # a bare number and a word: three people in the afternoon, or at three
+    "marca 3 à tarde", "agenda 3 por la tarde", "reserve 3 in the afternoon",
+    # bounds, ranges, alternatives and quantities
+    "agenda antes de las 3:30", "agenda después de las 3:30", "agenda hasta las 3h", "agenda sobre las 3:30",
+    "agenda de 3 a las 5", "agenda de las 3 a las 5", "agenda a las 3 o 4", "agenda para las 2 personas",
+    "agenda a las 3 o a las 4", "reserve at 3 or 4", "reserve 3pm to 5pm", "reserve 3pm-5pm",
+    "reserve at 2 places", "reserve at 3 and at 4", "marca das 14hs às 16hs", "marca a aula das 5pm",
+    "marca em 15 min", "marca daqui 15 minutos",
+])
+def test_no_single_hour_is_asked_for_in_these_either(text):
+    assert asked_time(text) is None and _differs("open_gate", _call(at="07:07"), text) is None
 
 
 def test_the_time_asked_for_remembers_that_its_half_of_the_day_was_said():
