@@ -1,8 +1,8 @@
 # Design note — act_confirm → EGO read-only + confirmation gate (propose/commit)
 
 **Status:** IMPLEMENTED. **Three** confirmation gates in the EGO — A and B host-driven and
-validated end-to-end in CognoBench as HARD invariants (EGO 100%, see
-`cognobench/EGO_BENCH_RESULTS.md`), C raised by the SKILL itself. This note records the
+checked in CognoBench's EGO dimension as HARD invariants (the stage alone, not a whole turn;
+see `cognobench/EGO_BENCH_RESULTS.md`), C raised by the SKILL itself. This note records the
 rationale + the decisions taken on the original open points. It was written when there were two
 and the third arrived later; §"Fonte A vs Fonte B vs Fonte C" below is the current list, and
 `docs/stages/EGO.md` is the shorter statement of the same three.
