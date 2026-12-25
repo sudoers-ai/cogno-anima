@@ -64,6 +64,10 @@
   `HesitantWriteDispatcher` above it leaves the tool to make its own proposal, and the yes replays the
   call with what that proposal hands back. Only `True` from the source counts; anything else is held by
   name, as before. → `docs/ACT_CONFIRM_READONLY.md`
+- **The scope guard finds the tool table by the whole header.** `SuperegoStage` cuts the slot at the last
+  line that opens with `SCOPE_TOOL_TABLE_HEADER`, and that line now has to end the header where its last
+  word ends, as the prompt guard does: a line that goes on into a longer word is not the table. Every
+  other slot splits as it did, and no prompt digest moved.
 - **`CompositeDispatcher` passes on every answer that a tool needs confirmation.** A source is asked by
   member: one with `requires_confirmation` and no `is_mutating` has its answer passed on. And only
   `False` from `source_requires_confirmation` says that the source did not mark a tool; an answer that is

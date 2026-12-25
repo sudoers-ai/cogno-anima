@@ -119,8 +119,8 @@ host's text, and what these two functions append to it is a third party's:
   its `>`, and the next one of the prompt would be its end, so the guard reads the text as if a `>` came
   right after it: a tag that nothing ends is broken too.
 - **The note opens with no reserved header, not even one that goes on into a longer word**
-  (`# Tasks`). For the guard that is another heading; the reader of the slot and the inventories compare
-  the header's own characters. It gains the same backslash.
+  (`# Tasks`). For the guard, and for the split that looks for the table in the slot, that is another
+  heading; the inventories compare the header's own characters. It gains the same backslash.
 - **The cut comes before the filters.** `visible_text` and the guard read one character at a time, so
   they are handed four times what the line may hold, and only for the tools the table names.
 - `tests/unit/test_scope_table.py` plants every reserved header, tag and marker in a name, in a
