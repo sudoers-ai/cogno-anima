@@ -1134,9 +1134,9 @@ def test_half_a_date_is_not_said(half):
 
 @pytest.mark.parametrize("name,arguments,text", [
     (RENT, _call(), "marca amanhã às 16"), (RENT, _call("09:00"), "marca pra mim"),
-    (RENT, _call("09:00"), ""), ("read_tides", _call("09:00"), "marca às 16"),
-    ("read_tides", _call("09:00"), None),
-], ids=["agrees", "nothing_asked", "no_message", "not_declared", "not_declared_nor_compared"])
+    ("read_tides", _call("09:00"), "marca às 16"),
+    ("read_tides", _call("09:00"), None), ("read_tides", _call("09:00"), ""),
+], ids=["agrees", "nothing_asked", "not_declared", "not_declared_nor_compared", "not_declared_and_no_message"])
 def test_every_other_call_is_handed_over(name, arguments, text):
     source = _Source()
     assert _run(_gate(source, text), name, arguments).ok and source.calls == [(name, arguments)]
@@ -1184,6 +1184,28 @@ def test_a_call_that_could_not_be_compared_is_refused(readers, arguments, text, 
                         arguments).ok
     assert _run(_gate(source, text, readers=readers, pass_unchecked=True), RENT, arguments).ok
     assert len(source.calls) == 1
+
+
+@pytest.mark.parametrize("text", [None, "", " ", "\t\n", "\u00a0", "\u200b", "\u200b \ufeff\n", 0, b"16h"], ids=ascii)
+def test_a_turn_with_no_message_runs_no_declared_write(text, caplog):
+    source = _Source()
+    for name, arguments in ((RENT, _call()), (RENT, {}), (SEND, {"when": "2027-03-05 16:00"}), ("close_pier", _call())):
+        refused = _run(_gate(source, text), name, arguments)
+        assert (refused.ok, refused.side_effect, refused.error) == (False, False, CLOCK_NOT_COMPARED)
+        with pytest.raises(ClockUnreadable):
+            _differs(name, arguments, text)
+        assert _held(arguments, text, tool=name) == f"confira a hora — {SUMMARY}"
+    assert source.calls == [] and "asked_clock_passed_unchecked" not in caplog.text
+    # What a yes was given to runs, and so does what the caller chose by name, with its line in the log.
+    held = [{"tool": RENT, "arguments": _call()}]
+    assert _run(_gate(source, text, confirmed_calls=held), RENT, _call()).ok
+    assert _run(_gate(source, text, pass_unchecked=True), RENT, _call()).ok
+    assert caplog.text.count("event=asked_clock_passed_unchecked") == 1
+
+
+def test_a_message_of_one_sign_is_a_message():
+    for text in ("ok", "?", "\N{THUMBS UP SIGN}", "."):
+        assert _run(_gate(_Source(), text), RENT, _call()).ok
 
 
 def test_a_check_that_raised_is_logged_when_the_call_runs_too(caplog):

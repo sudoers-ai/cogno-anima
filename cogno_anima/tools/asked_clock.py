@@ -1033,6 +1033,12 @@ def meant_times(asked: _Time) -> "frozenset[_Time]":
     return frozenset({(hour, minute), ((hour + 12) % 24, minute)})
 
 
+def _is_absent(text: Any) -> bool:
+    """Is there no message to compare with? ``None``, a value that is not text, and a text with nothing
+    to see in it (blanks, invisible characters) are the same."""
+    return not isinstance(text, str) or not any(char.isprintable() and not char.isspace() for char in text)
+
+
 def divergence(tool: str, arguments: Any, text: str, *, today: date,
                declared: "Mapping[str, ClockArguments]", readers: ClockReaders,
                pass_unchecked: bool = False) -> Optional[Divergence]:
@@ -1049,7 +1055,9 @@ def divergence(tool: str, arguments: Any, text: str, *, today: date,
     if spec is None:
         return None
     loose = pass_unchecked is True
-    if loose and not isinstance(arguments, Mapping):
+    if _is_absent(text) and not loose:
+        raise ClockUnreadable
+    if loose and (_is_absent(text) or not isinstance(arguments, Mapping)):
         _log_passed(tool, ClockUnreadable())
         return None
     wanted_time, unread = _read_time(text) if spec.hour else (None, False)
@@ -1177,8 +1185,9 @@ class AskedClockDispatcher:
     not have (:func:`~cogno_anima.tools.binding.bind_delegated`). It goes below the recorders, so
     that they see a refusal as a call that did nothing.
 
-    ``user_input`` is the message of THIS turn (``""`` when the turn has none), and
-    ``confirmed_calls`` the calls the person said yes to on it, as
+    ``user_input`` is the message of THIS turn. A turn with none (``None``, ``""``, blanks) has nothing
+    to compare a write with, and refuses every declared one the person did not confirm.
+    ``confirmed_calls`` are the calls the person said yes to on it, as
     :func:`~cogno_anima.tools.confirm_args.held_calls` returns them. Each of those passes once,
     compared by ``canonical`` (:func:`~cogno_anima.tools.confirmed_calls.take_confirmed`).
 
@@ -1246,8 +1255,6 @@ class AskedClockDispatcher:
     def _refuse(self, name: str, arguments: Any) -> Optional[str]:
         """Why this call must not run, or ``None``."""
         try:
-            if not isinstance(self._user_input, str):
-                raise ClockUnreadable
             div = divergence(name, arguments, self._user_input, today=self._today,
                              declared=self._declared, readers=self._readers,
                              pass_unchecked=self._pass_unchecked)
