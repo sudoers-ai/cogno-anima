@@ -289,6 +289,9 @@ two models, and nothing else can. Two consequences, both load-bearing:
 - **The voice cannot be chosen here** — 10 checks total, 0 of them discriminating. Its real
   gate is `cogno-host/hostbench/grounding_lang_bench.py` (per-locale: a missed fabrication
   disqualifies the model for that language). `scope` is in the same hole with no substitute yet.
+  `voice-contracts-v1` was written for this slot since: 27 cases, 30 checks on what the reply
+  states and 36 the library decides in code. **No model has been run on it**, so how many of
+  the 30 separate two models is not known, and this bullet stands until one is.
 - **A wider cloud sweep would buy nothing yet.** Three of four dimensions that looked
   *saturated* on 2026-08-07 (conversations, safety, scope) woke up the moment a third model
   joined — it was the model pair being too alike, not the ruler being blind. Voice did not.

@@ -127,6 +127,11 @@
   (`pre-judge-v1`, 12 cases, 24 checks) holds the judge of a proposed write to six pairs of one right
   and one wrong call. A verdict that is not a JSON boolean is red on every case, also where a
   rejection is expected. No model was run and no prompt moved.
+- **`voice-contracts-v1`: what a reply may and may not state** (`--only voice_contracts`, 27 cases,
+  21 calls). The turn the review refused to the end, the reply in the contact's language over data
+  written in another, the contact's usual tone, and the second yes to one proposal. 36 checks are
+  decided by the library with any model, and 30 read the reply for a value, an action, a failure or
+  a refused claim, never for a wording. No prompt moved and no model was run.
 - **`--budget-tokens-in N` is a ceiling on the input tokens of a run, and fails closed.** A run
   estimated above it, or that cannot be estimated, does not start (exit 3). One that reaches it
   stops, with its dimension INVALID (exit 1). `--stub` prints the estimate per dimension.
