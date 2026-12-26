@@ -29,9 +29,9 @@ it is the piece that turns the stages into a turn.
 | A persona's declaration: scope, system, limits and voice prompts, identity, the modules it may use | **cogno-persona** (the store and selector); **cogno-praxis** ships ready-made personas with their verticals | `cogno-persona`; `cogno-praxis/cogno_praxis/<vertical>/prompts/` |
 | Which persona answers this turn, and the tenant's own rules for it | **host** (it may use `cogno-persona`'s `PersonaSelector`) | — |
 | Deciding which tool to call, with what arguments, and holding a write for confirmation | **cogno-anima** (the EGO) | `cogno_anima/stages/ego.py`; `docs/ACT_CONFIRM_READONLY.md` |
-| The tool contract and the generic wrappers around it (one table over many sources, idempotency, id provenance, the pre-judge, the write policy) | **cogno-anima** | `cogno_anima/tools/` |
+| The tool contract and the generic wrappers around it (one table over many sources, idempotency, id provenance, the pre-judge, the write policy, the scope of the caller's role) | **cogno-anima** | `cogno_anima/tools/` |
 | Tool sources | **cogno-cortex** (in-process skills), **cogno-mcp** (any MCP server as tools), **cogno-praxis** (business verticals served over MCP, and pure domain rules a host imports in process — `league`) | each repository |
-| Composing the sources for a persona, executing the side effects, RBAC over tools | **host** | — |
+| Composing the sources for a persona, executing the side effects, which role holds which tool | **host** | — |
 | Memory: sessions, turns, long-term memories, the knowledge graph, documents | **cogno-engram** (stores and their Postgres/pgvector adapters) | `cogno-engram` |
 | What is retrieved for a turn, and writing the turn back | **host** (calls `cogno-engram`; hands the result to `SessionRunner.run(memories=…)`) | — |
 | LLM and embedding backends, the provider factory, failover | **cogno-synapse** (failover over **cogno-homeo**) | `cogno-synapse` |

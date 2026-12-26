@@ -386,13 +386,70 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     class, and walks every cell of the decision: each answer a source may give, the layers over it, the
     turn, and the tables.
 
+- **The caller's scope: `RoleScopedDispatcher`, `IdentityScopedDispatcher`** (`tools/scoped.py`) — what
+  the person of this turn may see and call, and who they are taken for. A source is blind to roles; these
+  two know the caller. The tables are the host's: a `RolePolicy` for each role (`policy_for` picks it,
+  `merge_policies` joins the ones of several groups of tools) and `RowTools`, the tools that act on
+  somebody's rows. Import from `cogno_anima.tools.scoped`.
+  - **A role holds what its policy lists and nothing else.** `allowed=None` is no tool. A table is a
+    collection of names; a mapping raises `ValueError`, because `{"wipe": False}` read by its keys opens `wipe`. A role the
+    library does not know, or a blank one, is a guest (`sanitize_reader_role`), and with no `GUEST` policy
+    a guest holds nothing. Case and blanks around do not matter: a stored `admin` holds the `ADMIN` tools. **Check
+    the roles you have stored before you adopt it**, if you used to look the table up by the text as it was stored. `refused` keeps a tool on the table and refuses the call, so the executor says so
+    instead of improvising. `always_allow` is what every caller has; only `refused` stops one.
+  - **Who is asking is written by the host.** Seven arguments say it: `identity_id`, `user_id`, `role`,
+    `said`, `identity_label`, `identity_email`, `identity_directory`. A tool takes one by declaring it.
+    The model does not see it, and what the model writes there never arrives. When the policy does not
+    give one, or the host has no value for it, **the argument is removed and never left blank**: a role
+    beside a blank name reads as somebody with that role asking about everybody. One function decides it
+    for what is offered and for what is sent. `RolePolicy.model_fills` names the exceptions, as pairs
+    `(tool, argument)`: a role that sees everybody asks about a person by naming them. A flag wins over it,
+    a visitor has none of it, and the directory cannot be named. Only the arguments at the top of the call
+    are read, so a tool must not take who is asking inside a nested one.
+  - **A visitor** is given their id, `GUEST` and their own words, whatever the policy says, and never a name,
+    an address or the directory: the first two are what they typed.
+  - **`RowTools`** has four tables and no default, because a tool left out of them loses its scoping without
+    a word. An `agenda_writes` tool gets the caller's own id in `host_id`, unless `model_fills` opens it. A
+    `row_writes` tool always gets `identity_id` and `role`, declared or not, and **has to check the row
+    against them**. One that does not declare `identity_id`, a list included, is refused to whoever holds only
+    their own rows (a visitor, a role with `own_listing_only`): it says it checks nothing. A `listings` tool gets the same two and loses the filters by person. In a `bookings` tool a
+    visitor books for themselves. A caller with no id, who holds only their own rows, lists and changes none.
+    An `own_id` that is not a text (a number, a `UUID`) raises `ValueError`; blank or `None` is no id.
+  - **`merge_policies` never opens what one of its tables closed.** A flag any table sets is set. The one pair
+    that would open a booking (`own_listing_only` in one table, `pin_host_id` in another: the role stops booking
+    for itself and books for whoever it names) raises `ValueError`. A role that needs both has them in one policy.
+  - **A permitted tool that the source does not offer now is refused**, because a layer may hide a tool
+    for one turn without refusing it. `offered_only=` narrows that to the names it holds: use it only
+    where every source refuses by itself.
+  - **`IdentityScopedDispatcher`** is one person's own list on top of the role. `allowed=None` holds nothing;
+    `allow_unlisted=True` reads it as every tool but the `denied` ones, and is right only around a dispatcher
+    already cut to the person.
+  - **The policy of the source.** Both declare `is_mutating` and `requires_confirmation`. When the object right
+    under the wrapper does not answer the second, the person is asked; `run_unclassified=True` is the unsafe
+    legacy answer (it runs with no question), and covers a member that is absent, never one that raised or gave
+    no boolean. **Around `CompositeDispatcher` that protects nothing**: the router answers for its sources, and
+    a tool of a source with no policy runs with no question. `WriteConfirmingDispatcher` around that source,
+    inside the router, is what asks.
+    `source_requires_confirmation` and `confirms_itself` are bound when the source has them, and **nothing else
+    of the source is reachable** but the names in `forward`.
+  - **What would be refused is refused at once.** `requires_confirmation`, and `source_requires_confirmation` when the
+    source has it, are `False` for a tool that `execute` refuses to this caller, whatever the source says, so nobody says yes and only then hears that they may not. If
+    the source starts to offer that tool afterwards, it does not run until the question is put again. A
+    gate ABOVE these wrappers that asks by a rule of its own (a tentative turn, over a write) still asks first.
+  - `identity_directory(members, active=…, addresses=…)` builds the team's list, a name and an address for each
+    row. Who is active and which address may be written to are the caller's, with no default. The dispatcher awaits
+    the list once, when a tool that takes it is called, and one that fails is no list. `own_email` is given only
+    as `check_address` returns it.
+  - They go around the composed dispatcher, the person's outside the role's, and below the wrappers of the
+    turn. The tests are `tests/unit/test_scoped_dispatcher.py`.
+
 The two recorders, the idempotency guard, the repeat guard, the pre-judge and the gates that only refuse
 (`confirmed_calls`, `terminal_once`, `asked_clock`, `held_message`, `WritesRefusedDispatcher`) bind their policy conditionally (they add
 no verdict of their own, so claiming one would be a lie about the source), and so does the mask. The
 tentative-turn wrapper overrides `requires_confirmation`, which it tightens, and binds `is_mutating`.
 The provenance guard, the write gate and the router DECLARE it: the first and the last answer the EGO's
 own fail-safe defaults, and the write gate that everything writes, because all three must answer on
-behalf of a source that may have none.
+behalf of a source that may have none. So do the two scope wrappers, with the write gate's answers.
 `tests/unit/test_protocol_probe_contract.py` derives the wrapper list from the package and fails a new
 wrapper that arrives without the binding — the rule is pinned by mechanism, not by a hand-written list.
 A wrapper imported by its own path, as those gates and the repeat guard are, pins it in its own file.
@@ -418,7 +475,9 @@ itself (gate C) is still held.
 `WriteConfirmingDispatcher`, and have every wrapper above declare both members or bind them with
 `bind_delegated`. Then assert `isinstance(dispatcher, ToolPolicyDispatcher)` on the object that goes to the
 EGO, after the last wrapper and under the Python version that serves. The router alone does not make a source with NO policy ask: it declared
-nothing. `WriteConfirmingDispatcher` around that source does.
+nothing. `WriteConfirmingDispatcher` around that source does. The scope wrappers
+(`tools/scoped.py`) ask only when that source is right under them: around the router they hear the router's
+answer, and the tool runs with no question.
 
 ### A "yes" opens the tool, not the target
 
