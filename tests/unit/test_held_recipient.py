@@ -1,6 +1,6 @@
 """`tools.held_recipient`: a held message goes to exactly one person, or it is not proposed.
 
-Only one outcome lets a proposal go on, so most of these tests are about the seven that do not. The
+Only one outcome lets a proposal go on, so most of these tests are about the six that do not. The
 people, companies and tools are invented.
 """
 

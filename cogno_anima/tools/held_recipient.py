@@ -4,8 +4,8 @@ cogno_anima.tools.held_recipient — a held message goes to exactly one person, 
 The executor writes the recipient of a message as a NAME, often one it translated, completed or
 copied from somewhere. A yes to a proposal with the wrong name on it cannot be taken back. So the
 name is resolved BEFORE the proposal is written, against the people the sender may write to, and
-:func:`resolve_recipient` has one answer that lets it go on (:data:`ONE`) and seven that do not. None
-of the seven is a guess.
+:func:`resolve_recipient` has one answer that lets it go on (:data:`ONE`) and six that do not. None
+of the six is a guess.
 
 **The company comes first.** Every entry of the directory carries its company, and only the sender's
 own is searched. Somebody of another company is :data:`OTHER_COMPANY`: a fact for the caller's log
