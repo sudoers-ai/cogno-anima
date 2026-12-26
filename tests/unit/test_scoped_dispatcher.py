@@ -27,7 +27,7 @@ import pytest
 
 from cogno_anima import metakeys as mk
 from cogno_anima.stages.ego import EgoStage
-from cogno_anima.tools import CompositeDispatcher, ToolPolicyDispatcher
+from cogno_anima.tools import CompositeDispatcher, ToolPolicyDispatcher, scoped as scoped_module
 from cogno_anima.tools.scoped import (
     IDENTITY_REFUSAL,
     NO_ROW_TOOLS,
@@ -560,6 +560,16 @@ def test_a_change_of_a_row_always_says_who_asks_for_it(caller, role):
         scoped = _scoped(_Shed(_tool(CANCEL, "outing", *who)), flags={"model_fills": fills}, **caller)
         assert _sent(scoped, CANCEL, outing="o-9", identity_id="somebody", role="ADMIN") == {
             "outing": "o-9", "identity_id": "r-41", "role": role}
+
+
+def test_a_change_of_a_row_keeps_what_the_model_says_of_the_new_one():
+    """Another lane, another guest: what narrows a LIST is what a change is about, and it arrives."""
+    source = _Shed(_tool(CANCEL, "outing", "identity_id", "host_id", "guest_id", "with_name"))
+    change = {"outing": "o-9", "host_id": "lane 2", "guest_id": "r-50", "with_name": "Ines Vale"}
+    for caller, role in ((VISITOR, "GUEST"), (STAFF, "EMPLOYEE")):
+        scoped = _scoped(source, **caller)
+        assert _offered(scoped) == {CANCEL: set(change)}
+        assert _sent(scoped, CANCEL, **change) == {**change, "identity_id": "r-41", "role": role}
 
 
 def test_a_list_is_the_tools_to_cut_and_not_the_models():
@@ -1156,6 +1166,19 @@ def test_an_offered_schema_keeps_its_bytes():
     offered = _scoped(source, flags={"inject_role": True}, **ME).tools_schema()
     assert json.dumps(offered) == json.dumps([_tool("tide_table", "day", "place"),
                                               _tool(PROBE, "day", "place")])
+
+
+def test_what_is_hidden_is_not_required_whatever_holds_the_required_ones():
+    tool = _tool(PROBE, "role", "day")
+    tool["function"]["parameters"]["required"] = ("role", "day")
+    [offered] = _scoped(_Shed(tool), **ME).tools_schema()
+    assert offered == _tool(PROBE, "day")
+
+
+def test_the_names_the_module_exports():
+    assert set(scoped_module.__all__) == {
+        "IDENTITY_REFUSAL", "NO_ROW_TOOLS", "ROLE_REFUSAL", "IdentityScopedDispatcher", "RolePolicy",
+        "RoleScopedDispatcher", "RowTools", "identity_directory", "merge_policies", "policy_for"}
 
 
 def test_a_schema_that_requires_nothing_gains_nothing():

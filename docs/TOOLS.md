@@ -432,8 +432,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     inside the router, is what asks.
     `source_requires_confirmation` and `confirms_itself` are bound when the source has them, and **nothing else
     of the source is reachable** but the names in `forward`.
-  - **What would be refused is refused at once.** `requires_confirmation` is `False` for a tool that `execute`
-    refuses to this caller, whatever the source says, so nobody says yes and only then hears that they may not. If
+  - **What would be refused is refused at once.** `requires_confirmation`, and `source_requires_confirmation` when the
+    source has it, are `False` for a tool that `execute` refuses to this caller, whatever the source says, so nobody says yes and only then hears that they may not. If
     the source starts to offer that tool afterwards, it does not run until the question is put again. A
     gate ABOVE these wrappers that asks by a rule of its own (a tentative turn, over a write) still asks first.
   - `identity_directory(members, active=…, addresses=…)` builds the team's list, a name and an address for each

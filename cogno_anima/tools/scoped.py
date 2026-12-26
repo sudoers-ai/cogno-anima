@@ -339,9 +339,10 @@ class _Scope:
     run until it is asked about again.
 
     ``source_requires_confirmation`` and ``confirms_itself``, the finer questions a wrapper above asks,
-    are bound when the source has them, the first with the same exception. **Nothing else of the source is reachable** except the names in
-    ``forward``, read from it each time. What a wrapper above asks for and does not find it reads as its
-    own strict answer, so a predicate that waives something has to be named here to be heard.
+    are bound when the source has them, the first with the same exception. **Nothing else of the source
+    is reachable** except the names in ``forward``, read from it each time. What a wrapper above asks for
+    and does not find it reads as its own strict answer, so a predicate that waives something has to be
+    named here to be heard.
     """
 
     def __init__(self, inner: Any, *, always_allow: "Iterable[str]", forward: "Iterable[str]",
