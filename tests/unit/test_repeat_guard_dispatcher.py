@@ -865,6 +865,34 @@ async def test_without_a_guard_reads_run_and_no_write_does():
     assert [name for name, _ in desk.calls] == [READ] and turn.refused == 1
 
 
+HAND_OFF = "call_the_keeper"
+
+
+async def test_without_a_guard_the_way_out_to_a_person_runs_when_the_caller_names_it():
+    desk = _DeskWithPolicy()
+    assert not (await WritesRefusedDispatcher(desk).execute(HAND_OFF, {})).ok and desk.calls == []
+    turn = WritesRefusedDispatcher(desk, allow=[HAND_OFF])
+    assert (await turn.execute(HAND_OFF, {"why": "lost"})).side_effect
+    for name in (SEND, HAND_OFF.upper(), HAND_OFF + " ", HAND_OFF[:4], ""):
+        assert (await turn.execute(name, {})).error == WRITES_REFUSED
+    assert desk.calls == [(HAND_OFF, {"why": "lost"})] and turn.refused == 5
+
+
+@pytest.mark.parametrize("allow, runs", [((), 0), (HAND_OFF, 1), ({HAND_OFF: "a reason"}, 1), ([[HAND_OFF]], None),
+                                         (None, None)], ids=["nothing", "bare_text", "table", "nested", "none"])
+async def test_what_is_allowed_is_a_list_of_names(allow, runs):
+    """A bare text is one name, and never its letters."""
+    desk = _Desk()
+    if runs is None:
+        with pytest.raises(TypeError):
+            WritesRefusedDispatcher(desk, allow=allow)
+        return
+    turn = WritesRefusedDispatcher(desk, allow=allow)
+    for name in (HAND_OFF, HAND_OFF[0], SEND):
+        await turn.execute(name, {})
+    assert len(desk.calls) == runs
+
+
 @pytest.mark.parametrize("policy", [None, lambda name: None, lambda name: 0, lambda name: "no",
                                     lambda name: 1 / 0],
                          ids=["absent", "none", "zero", "text", "raises"])

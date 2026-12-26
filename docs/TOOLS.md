@@ -219,7 +219,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   is empty, the rule is missing or the store does not answer, because each of them can be meant.
   `RepeatGuard` **is built whole or raises `RepeatGuardNotBuilt`**, with a closed `reason`: no store, a
   store that lacks a method, a blank company or actor, an unusable window, no clock. A host that has to go
-  on without it uses `WritesRefusedDispatcher`: reads run and no write does.
+  on without it uses `WritesRefusedDispatcher`: reads run and no write does, except the ones `allow=` names
+  (the way out to a human being; none by default, and nothing keeps one of them from running twice).
   **The key is company, actor, tool and the ERRAND**, the arguments the rule declares. An argument
   declared `aside` makes no difference. One that is in neither list refuses the call, because it may be
   what changes to send the same thing twice. `EVERY_ARGUMENT` puts them all in the key and refuses none:

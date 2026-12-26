@@ -9,8 +9,8 @@ with the caller's half checked first.
 **It is built whole or not at all.** :class:`RepeatGuard` raises :class:`RepeatGuardNotBuilt` for no
 store, a store that lacks a method, a blank company or actor, no rule, an unusable window, a clock
 that is not a callable. A host that must go on without it wraps its tools in
-:class:`WritesRefusedDispatcher`: reads run and no write does. Nothing here returns a dispatcher with
-the guard left out.
+:class:`WritesRefusedDispatcher`: reads run, and no write does except the ones the host names there.
+Nothing here returns a dispatcher with the guard left out.
 
 **Who and what the key covers.** The company, the actor, the tool, and the arguments the caller
 declares to be the ERRAND (:class:`RepeatRule`). An argument declared ``aside`` makes no difference
@@ -74,7 +74,7 @@ from cogno_anima.tools.idempotency import (
     default_notice,
     idempotency_key,
 )
-from cogno_anima.tools.write_policy import _answers
+from cogno_anima.tools.write_policy import _answers, _names
 from cogno_anima.types import ToolResult, call_committed
 
 log = logging.getLogger(__name__)
@@ -738,10 +738,15 @@ class WritesRefusedDispatcher:
 
     A tool runs only when the source answers ``is_mutating(name)`` with ``False``. A source that has
     no policy, raises or answers anything else runs nothing. The surface is unchanged, so the executor
-    reads why instead of not finding the tool."""
+    reads why instead of not finding the tool.
 
-    def __init__(self, inner: Any, *, refusal: str = WRITES_REFUSED) -> None:
+    ``allow`` names the tools that run all the same, by their exact name: the way out to a human being,
+    which a turn that can do nothing else needs most. Nothing keeps such a call from running twice, so
+    name only what does no harm repeated. The default allows none."""
+
+    def __init__(self, inner: Any, *, allow: "Iterable[str]" = (), refusal: str = WRITES_REFUSED) -> None:
         self._inner = inner
+        self._allow = _names(allow)
         self._refusal = refusal
         #: How many calls this instance refused.
         self.refused = 0
@@ -752,7 +757,7 @@ class WritesRefusedDispatcher:
 
     async def execute(self, name: str, arguments: Any) -> Any:
         asked = getattr(self._inner, "is_mutating", None)
-        if asked is not None and _answers(asked, name, False):
+        if name in self._allow or (asked is not None and _answers(asked, name, False)):
             return await self._inner.execute(name, arguments)
         self.refused += 1
         # The executor writes the name and no catalog was asked for it, so it is not in the line.
