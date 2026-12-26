@@ -34,10 +34,10 @@ reference host documents its side in its own `LOGGING.md`.
 
 - **ERROR** — never emitted. A fatal error becomes an exception and propagates; the host logs
   the ERROR.
-- **WARNING** — 63 calls. A condition that was recovered or handled: a reply a stage had to
+- **WARNING** — 66 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
-- **INFO** — 31 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
+- **INFO** — 34 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
   `id`, `ego`), the EGO's `start` and each `step`, the cumulative drift, the scope verdict, the
   judge's approval, the voice, and what a tool wrapper decided.
 - **DEBUG** — 2 calls: a retry the EGO loop blocked (`blocked_retry`) and the NER's domains
@@ -150,6 +150,12 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.pre_judge` | `judge_pre_confirmed_failed` (`tool`) | WARNING, with a traceback | the host's `confirmed` raised; the call is treated as not confirmed |
 | `cogno_anima.tools.pre_judge` | `judge_pre_confirm_failed` (`tool`) | WARNING, with a traceback | the host's `confirm` raised; a neutral proposal is used |
 | `cogno_anima.tools.pre_judge` | `judge_pre_launch_failed` (`tool`) | WARNING, with a traceback | a pre-judgement could not be started; the call runs unjudged |
+| `cogno_anima.tools.repeat_guard` | `repeat_check_unreadable` (`reason`) | INFO | nobody could tell whether the held calls had already gone out, so they are not proposed. `reason`: `no_calls`, `call_limit`, `unreadable_call`, `undeclared_argument`, `unreadable_arguments`, `no_errand`, `clock` or `store` |
+| `cogno_anima.tools.repeat_guard` | `repeat_family_failed` (`tool`, `reason`, `error`) | WARNING | the store did not answer after the call ran: at `reason=label` a later undo will not find this write, and at `reason=forget` the undone write is still remembered |
+| `cogno_anima.tools.repeat_guard` | `repeat_guard_refused` (`tool`, `reason`) | INFO | a guarded call was refused before the store was asked, because nobody can tell which call it is. `reason`: `undeclared_argument`, `unreadable_arguments` or `no_errand` |
+| `cogno_anima.tools.repeat_guard` | `repeat_lookup_failed` (`tool`, `error`) | WARNING | the store did not answer about a held call, or answered something that is not a claim; the call is not proposed |
+| `cogno_anima.tools.repeat_guard` | `repeat_notice_failed` (`error`) | WARNING | the caller's sentence about a repeat raised; the library's is used |
+| `cogno_anima.tools.repeat_guard` | `write_refused_unguarded` | INFO | a host that has no repeat guard refused a write, or a call nobody could classify; the name the executor wrote is not here |
 | `cogno_anima.tools.terminal_once` | `terminal_repeat_blocked` (`tool`) | INFO | a terminal tool was called again on the same turn; the first outcome was returned and nothing ran |
 | `cogno_anima.tools.write_policy` | `policy_unreadable` (`tool`) | WARNING | a policy method raised or did not answer with a boolean; the strict answer is used |
 | `cogno_anima.tools.write_policy` | `self_confirming_probe_failed` (`tool`) | WARNING | the source's schema raised while the gate looked for the argument that lets a tool ask by itself; the call is held |
@@ -289,7 +295,7 @@ There is no class for text, and no digest is logged today.
 | `pii_risk` | closed | the PII risk level |
 | `probed` | count | how many tools the turn offered |
 | `read` | closed | how a verdict or a boolean was read (`VALID_VERDICT_READS`) |
-| `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`, `token_ceiling`), or why the asked clock let a call run or asked about it (the values are on its rows); otherwise a literal |
+| `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`, `token_ceiling`), or why the asked clock let a call run or asked about it (the values are on its rows); otherwise a literal. In `cogno_anima.tools.repeat_guard`, why a call could not be named or looked up, or which write of the bookkeeping failed (the values are on its rows) |
 | `refused` | count | a boolean: the reply declared a refusal/limit the approved draft did not |
 | `repairs` | closed | the repair marks of the reply, comma-joined (`-` when none) |
 | `retried_len` | count | the length of the second rewrite |

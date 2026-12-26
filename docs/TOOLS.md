@@ -214,6 +214,26 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   ledger entry); the next identical call then runs once. The guard never calls it itself.
   Implementers of `IdempotencyStore` add `forget(key)` (a new protocol member; the bundled
   in-memory store has it). Build a fresh instance per turn; the store is shared.
+- **`RepeatGuard` + `RepeatRule`/`RepeatStore`/`DeliveredCheck`** (`tools/repeat_guard.py`) — the guard
+  above, with the caller's half checked first. `IdempotentDispatcher` lets a write through when the scope
+  is empty, the rule is missing or the store does not answer, because each of them can be meant.
+  `RepeatGuard` **is built whole or raises `RepeatGuardNotBuilt`**, with a closed `reason`: no store, a
+  store that lacks a method, a blank company or actor, an unusable window, no clock. A host that has to go
+  on without it uses `WritesRefusedDispatcher`: reads run and no write does.
+  **The key is company, actor, tool and the ERRAND**, the arguments the rule declares. An argument
+  declared `aside` makes no difference. One that is in neither list refuses the call, because it may be
+  what changes to send the same thing twice. `EVERY_ARGUMENT` puts them all in the key and refuses none:
+  it is the weaker reading. Invisible characters make no difference between two texts.
+  **One configuration, two doors.** `.over(dispatcher)` claims, runs and marks; a store that gives no usable
+  answer refuses the call, and `run_unchecked=True` in one tool's rule runs it. `await .delivered(held)`
+  asks, before a held call is proposed, whether it already went out: `NEW` (`.clear` is `True`),
+  `DELIVERED`, `UNKNOWN` (a crash between the run and the mark: it MAY have gone out), `PARTLY`, or
+  `UNREADABLE`. **A read that failed is never "not sent".** The window has to be longer than the slowest
+  run. `undoes` maps a tool to the writes it reverses, and its success forgets them for the whole company.
+  `InMemoryRepeatStore` is the double: bounded, and full it raises rather than drop a live row. Every
+  instant is the caller's `clock`. It goes above the gates that may refuse a call and below the recorders:
+  a call that raises above it keeps no claim, and one that raises below it does. Fresh per turn. Import
+  from `cogno_anima.tools.repeat_guard`.
 - **`PreJudgeDispatcher` + `PreJudgeSink`/`Proposal`/`PreJudgment`** (`tools/pre_judge.py`, F2.3a) —
   the judge reads a WRITE before it goes out, **in SHADOW**: it changes nothing. For every call the
   source underneath classifies as a write (`is_mutating`; a source with no policy is never judged —
@@ -325,8 +345,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     class, and walks every cell of the decision: each answer a source may give, the layers over it, the
     turn, and the tables.
 
-The two recorders, the idempotency guard, the pre-judge and the three gates that only refuse
-(`confirmed_calls`, `terminal_once`, `asked_clock`) bind their policy conditionally (they add
+The two recorders, the idempotency guard, the repeat guard, the pre-judge and the gates that only refuse
+(`confirmed_calls`, `terminal_once`, `asked_clock`, `WritesRefusedDispatcher`) bind their policy conditionally (they add
 no verdict of their own, so claiming one would be a lie about the source), and so does the mask. The
 tentative-turn wrapper overrides `requires_confirmation`, which it tightens, and binds `is_mutating`.
 The provenance guard, the write gate and the router DECLARE it: the first and the last answer the EGO's
@@ -334,7 +354,7 @@ own fail-safe defaults, and the write gate that everything writes, because all t
 behalf of a source that may have none.
 `tests/unit/test_protocol_probe_contract.py` derives the wrapper list from the package and fails a new
 wrapper that arrives without the binding — the rule is pinned by mechanism, not by a hand-written list.
-A wrapper imported by its own path, as those three are, pins it in its own file.
+A wrapper imported by its own path, as those gates and the repeat guard are, pins it in its own file.
 
 ### When a call runs without the question
 

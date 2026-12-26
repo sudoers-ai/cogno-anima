@@ -208,6 +208,11 @@ compares the held call with the message and puts both values before the proposal
 comparison that could not be made has a sentence of its own. The yes that follows confirms the value
 that was shown.
 
+**What a second yes does.** The rows of a confirmed turn are spent, but a yes on the NEXT turn, to a call the
+model proposed again, is a new row. `RepeatGuard` (`tools/repeat_guard.py`) answers it from one record twice:
+`delivered` before the call is proposed, and the dispatcher when it runs. Both refuse when the record cannot
+be read, and a call that crashed between the run and the mark is said to be unknown, never not sent.
+
 ## Decisions taken (the original open points)
 
 1. **Classification lives in a dispatcher hook** — `ToolPolicyDispatcher`
