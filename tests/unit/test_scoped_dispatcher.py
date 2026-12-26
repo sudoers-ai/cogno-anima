@@ -40,7 +40,7 @@ from cogno_anima.tools.scoped import (
     merge_policies,
     policy_for,
 )
-from cogno_anima.tools.write_policy import HesitantWriteDispatcher, TurnSignals
+from cogno_anima.tools.write_policy import HesitantWriteDispatcher, TurnSignals, WriteConfirmingDispatcher
 from cogno_anima.types import ToolResult
 from tests.unit.test_ego import SYS, ScriptedToolCallingBackend, _ctx, _tool_turn
 
@@ -752,6 +752,21 @@ def test_the_executor_asks_before_a_tool_nobody_classified_and_the_yes_runs_it()
     for scoped in _both(source, run_unclassified=True):
         assert not _executor(scoped, PROBE, {})[0].pending_confirmation
         assert source.calls.pop()[0] == PROBE
+
+
+def test_behind_the_router_a_source_that_says_nothing_runs_unasked_and_the_text_says_so():
+    """The router answers for the sources under it, and one with no policy did not ask for the question.
+    The write gate around that source is what asks."""
+    source = _Shed(_tool(PROBE))
+    for routed, held in ((CompositeDispatcher([source]), False),
+                         (CompositeDispatcher([WriteConfirmingDispatcher(source)]), True)):
+        for scoped in _both(routed) + _both(routed, run_unclassified=True):
+            source.calls.clear()
+            turn, _ = _executor(scoped, PROBE, {})
+            assert (bool(turn.pending_confirmation), bool(source.calls)) == (held, not held)
+    for wrapper in (RoleScopedDispatcher, IdentityScopedDispatcher):
+        for said in ("CompositeDispatcher", "WriteConfirmingDispatcher", "with no question"):
+            assert said in " ".join(wrapper.__doc__.split())
 
 
 REFUSED_CALLS = {

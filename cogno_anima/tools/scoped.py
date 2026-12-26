@@ -323,6 +323,12 @@ class _Scope:
     it needs a confirmation is read as one that DOES need it: a member that is missing, raises or
     answers with something that is no boolean gave no answer.
 
+    That is about the object right under the wrapper. A router answers for the sources under IT, and
+    :class:`~cogno_anima.tools.composite.CompositeDispatcher` answers that a tool of a source with no
+    policy needs no confirmation: around the router such a tool RUNS WITH NO QUESTION, and nothing here
+    can tell. :class:`~cogno_anima.tools.write_policy.WriteConfirmingDispatcher` around that source,
+    inside the router, is what asks.
+
     **A call that would be refused needs no confirmation**, so nobody says yes and only then hears that
     they may not. That is the one case where the answer is ``False`` over a source that says otherwise,
     and it binds the wrapper: a tool that a source starts to offer after its question was waived does not
@@ -413,6 +419,9 @@ class RoleScopedDispatcher(_Scope):
     ``run_unclassified=True`` is the UNSAFE legacy answer for a source with no
     ``requires_confirmation``: its tools, the destructive ones included, run with no question. Only the
     literal ``True`` arms it, and it does not cover a source that was asked and gave no usable answer.
+    Leaving it out asks only when that source is right under this wrapper. Around a
+    ``CompositeDispatcher``, which answers for its sources, the tools of one with no policy run with no
+    question either way: put a ``WriteConfirmingDispatcher`` around that source.
     ``forward`` names the members of the source a caller above may read; by default, none but the policy.
     """
 
@@ -588,7 +597,9 @@ class IdentityScopedDispatcher(_Scope):
     anywhere else, a list that was never read opens every tool. Only the literal ``True`` arms it, and a
     list that is there always wins over it.
 
-    ``forward`` and ``run_unclassified`` are the ones of :class:`RoleScopedDispatcher`.
+    ``forward`` and ``run_unclassified`` are the ones of :class:`RoleScopedDispatcher`, and so is the
+    limit of the second: around a ``CompositeDispatcher`` a tool of a source with no policy runs with no
+    question, unless a ``WriteConfirmingDispatcher`` is around that source.
     """
 
     def __init__(self, inner: Any, *, allowed: "Optional[Iterable[str]]" = None,

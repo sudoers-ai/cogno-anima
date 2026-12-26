@@ -93,15 +93,18 @@
   `identity_directory`): the model does not see them, what it writes there never arrives, and one the host
   has no value for is removed. `IdentityScopedDispatcher` cuts that to one person's list. The package names no
   tool: the policies and the tools that act on somebody's rows (`RowTools`) are arguments. An unknown role is
-  a guest, `allowed=None` is no tool, a table given as a mapping and an `own_id` that is not a text raise `ValueError`,
-  a source that does not say whether a tool needs a confirmation is asked
-  about, a permitted tool the source does not offer does not run, a tool of rows that does not declare `identity_id` is
-  refused to whoever holds only their own, a call that would be refused is refused at once and not after a "yes", and no attribute of the source is reachable
-  unless `forward` names it. Who fills an argument, the list nobody gave, the source that does not say and the
-  tool that is not offered each have a named option that loosens it (`model_fills`, `allow_unlisted`,
-  `run_unclassified`, `offered_only`); an unknown role has none. `policy_for`, `merge_policies` and
-  `identity_directory` build what it takes; a merge that would let a role held to its own bookings book for
-  others raises `ValueError`. Opt-in, and imported by its own path. No prompt moved by a byte. → `docs/TOOLS.md`
+  a guest, and `allowed=None` is no tool. A permitted tool the source does not offer does not run, and neither
+  does a tool of rows that does not declare `identity_id`, for whoever holds only their own rows. A call that
+  would be refused is refused at once, and not after a "yes". No attribute of the source is reachable unless
+  `forward` names it. A table given as a mapping, an `own_id` that is not a text, and a merge that would let a
+  role held to its own bookings book for others raise `ValueError`.
+  **A source that does not say whether a tool needs a confirmation is asked about only when it is right under
+  the wrapper.** Around `CompositeDispatcher`, which answers for its sources, a tool of a source with no policy
+  runs with no question: `WriteConfirmingDispatcher` around that source is what asks.
+  Who fills an argument, the list nobody gave, the source that does not say and the tool that is not offered
+  each have a named option that loosens it (`model_fills`, `allow_unlisted`, `run_unclassified`,
+  `offered_only`); an unknown role has none. `policy_for`, `merge_policies` and `identity_directory` build what
+  it takes. Opt-in, and imported by its own path. No prompt moved by a byte. → `docs/TOOLS.md`
 - **`ids_proven_by(tool, arguments, result, *, for_tool, guarded)`** (`cogno_anima.tools`): the ids
   one successful tool result proves for a call to `for_tool`. For a host that decides on its own
   whether an id was read this turn: pass what it returns to `id_was_read`.

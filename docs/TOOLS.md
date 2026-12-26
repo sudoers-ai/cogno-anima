@@ -423,9 +423,12 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   - **`IdentityScopedDispatcher`** is one person's own list on top of the role. `allowed=None` holds nothing;
     `allow_unlisted=True` reads it as every tool but the `denied` ones, and is right only around a dispatcher
     already cut to the person.
-  - **The policy of the source.** Both declare `is_mutating` and `requires_confirmation`. A source that does
-    not answer the second is asked about; `run_unclassified=True` is the unsafe legacy answer (it runs with no
-    question), and covers a member that is absent, never one that raised or gave no boolean.
+  - **The policy of the source.** Both declare `is_mutating` and `requires_confirmation`. When the object right
+    under the wrapper does not answer the second, the person is asked; `run_unclassified=True` is the unsafe
+    legacy answer (it runs with no question), and covers a member that is absent, never one that raised or gave
+    no boolean. **Around `CompositeDispatcher` that protects nothing**: the router answers for its sources, and
+    a tool of a source with no policy runs with no question. `WriteConfirmingDispatcher` around that source,
+    inside the router, is what asks.
     `source_requires_confirmation` and `confirms_itself` are bound when the source has them, and **nothing else
     of the source is reachable** but the names in `forward`.
   - **What would be refused is refused at once.** `requires_confirmation` is `False` for a tool that `execute`
@@ -471,9 +474,9 @@ itself (gate C) is still held.
 `WriteConfirmingDispatcher`, and have every wrapper above declare both members or bind them with
 `bind_delegated`. Then assert `isinstance(dispatcher, ToolPolicyDispatcher)` on the object that goes to the
 EGO, after the last wrapper and under the Python version that serves. The router alone does not make a source with NO policy ask: it declared
-nothing. `WriteConfirmingDispatcher` around that source does, and so do the scope wrappers
-(`tools/scoped.py`), which read a source that does not answer as one to ask about. Around the router they
-hear the router's answer, so the source that has no policy still needs a wrapper of its own.
+nothing. `WriteConfirmingDispatcher` around that source does. The scope wrappers
+(`tools/scoped.py`) ask only when that source is right under them: around the router they hear the router's
+answer, and the tool runs with no question.
 
 ### A "yes" opens the tool, not the target
 
