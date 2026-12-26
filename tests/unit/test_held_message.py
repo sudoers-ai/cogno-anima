@@ -699,6 +699,18 @@ async def test_a_clean_text_nobody_was_shown_does_not_leave_on_a_yes():
     assert desk.calls == []
 
 
+async def test_a_yes_that_was_spent_does_not_open_the_tool_again():
+    """The second text passes every check, and is still one that nobody was shown."""
+    desk, other = _Desk(), _args(text="The kites are on the roof.")
+    door = _door(desk, confirmed_calls=CONFIRMED)
+    assert (await door.execute(TEXT_TOOL, _args())).ok
+    refused = await door.execute(TEXT_TOOL, dict(other))
+    assert (refused.ok, refused.side_effect, refused.error) == (False, False, WORDING.not_confirmed)
+    assert desk.calls == [(TEXT_TOOL, _args())]
+    # With no yes on the turn the same text goes: what stopped it was the yes, and not its words.
+    assert (await _door(_Desk()).execute(TEXT_TOOL, dict(other))).ok
+
+
 @pytest.mark.parametrize("arguments, code", [
     (_args(text=""), MESSAGE_EMPTY), (_args(text=PHONE), MESSAGE_PII),
     (_args(at="soon"), WHEN_INCOMPLETE), (None, MESSAGE_UNREADABLE)],
