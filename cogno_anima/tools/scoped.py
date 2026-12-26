@@ -238,10 +238,18 @@ def merge_policies(*policies: "Mapping[str, RolePolicy]") -> "dict[str, RolePoli
 
     The tools and the exceptions are joined, and a flag any table sets is set. A flag is read per tool,
     by the arguments that tool declares, so what one table pins does not reach a tool that has no such
-    argument; and since a flag wins over ``model_fills``, a merge never opens what a table pinned."""
+    argument; and since a flag wins over ``model_fills``, a merge never opens what a table pinned.
+
+    The one pair that would is refused: ``own_listing_only`` alone has the role book for itself, and
+    with ``pin_host_id`` beside it the role books for whoever it names. Set in one table the two are a
+    decision. Joined from two they are nobody's, and that is a ``ValueError``."""
     out: "dict[str, RolePolicy]" = {}
     for role in dict.fromkeys(role for table in policies for role in table):
         held = [table[role] for table in policies if table.get(role) is not None]
+        if (any(p.pin_host_id for p in held)
+                and any(p.own_listing_only and not p.pin_host_id for p in held)):
+            raise ValueError("own_listing_only cannot be joined with a pin_host_id of another table: the "
+                             "role would book in anybody's name; set both in the same policy")
         out[role] = RolePolicy(
             allowed=frozenset().union(*(p.allowed for p in held)),
             refused=frozenset().union(*(p.refused for p in held)),

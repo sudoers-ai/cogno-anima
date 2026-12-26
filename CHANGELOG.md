@@ -98,7 +98,8 @@
   unless `forward` names it. Who fills an argument, the list nobody gave, the source that does not say and the
   tool that is not offered each have a named option that loosens it (`model_fills`, `allow_unlisted`,
   `run_unclassified`, `offered_only`); an unknown role has none. `policy_for`, `merge_policies` and
-  `identity_directory` build what it takes. Opt-in, and imported by its own path. No prompt moved by a byte. → `docs/TOOLS.md`
+  `identity_directory` build what it takes; a merge that would let a role held to its own bookings book for
+  others raises `ValueError`. Opt-in, and imported by its own path. No prompt moved by a byte. → `docs/TOOLS.md`
 - **`ids_proven_by(tool, arguments, result, *, for_tool, guarded)`** (`cogno_anima.tools`): the ids
   one successful tool result proves for a call to `for_tool`. For a host that decides on its own
   whether an id was read this turn: pass what it returns to `id_was_read`.

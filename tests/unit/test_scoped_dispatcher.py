@@ -935,6 +935,42 @@ def test_a_merge_joins_the_tools_and_keeps_every_role():
     assert merge_policies() == {}
 
 
+@pytest.mark.parametrize("other", [{"pin_host_id": True}, OWN_ROWS], ids=["pinned", "pinned_and_held"])
+def test_a_role_that_books_for_itself_is_not_joined_with_a_pin_of_another_table(other):
+    """The pair says the opposite of its two halves: it lets the role book in anybody's name."""
+    itself = {"EMPLOYEE": RolePolicy(allowed={BOOK}, own_listing_only=True)}
+    pinned = {"EMPLOYEE": RolePolicy(allowed={CLOSE}, **other)}
+    for tables in ((itself, pinned), (pinned, itself), (itself, {"EMPLOYEE": RolePolicy(allowed="oar")}, pinned)):
+        with pytest.raises(ValueError, match="own_listing_only cannot be joined with a pin_host_id"):
+            merge_policies(*tables)
+    # One table that sets the two says it on purpose, and another role's pin is not this role's.
+    both = merge_policies({"EMPLOYEE": RolePolicy(allowed={BOOK}, **OWN_ROWS)}, {"EMPLOYEE": RolePolicy(
+        allowed={CLOSE}, pin_host_id=True)}, {"ADMIN": itself["EMPLOYEE"]})
+    assert both["EMPLOYEE"] == RolePolicy(allowed={BOOK, CLOSE}, **OWN_ROWS)
+    assert both["ADMIN"] == itself["EMPLOYEE"]
+
+
+def test_a_merge_that_is_built_opens_nothing_one_of_its_tables_had_closed():
+    """Generated pairs: what the model could not fill in a tool under its own table, it cannot under
+    the merge."""
+    rng = random.Random(20270306)
+    declared = sorted(WHO | set(ROW_ARGUMENTS))
+    built = 0
+    for _ in range(2000):
+        name, role = rng.choice([PROBE, CLOSE, CANCEL, OUTINGS, BOOK]), rng.choice(["GUEST", "EMPLOYEE"])
+        one, other = (RolePolicy(allowed={tool}, **{f: rng.random() < 0.3 for f in (*GIVEN, *OWN_ROWS)})
+                      for tool in (name, "another"))
+        try:
+            merged = merge_policies({role: one}, {role: other})[role]
+        except ValueError:
+            continue
+        built += 1
+        shown = [_offered(_scoped(_Shed(_tool(name, *declared)), policy=policy, **{**STAFF, "own_role": role}))
+                 for policy in (one, merged)]
+        assert shown[1][name] <= shown[0][name]
+    assert 1000 < built < 2000
+
+
 # ── 10. the team's addresses ────────────────────────────────────────────────────────────────
 
 def _member(**facts: Any) -> SimpleNamespace:
