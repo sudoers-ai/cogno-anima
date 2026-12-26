@@ -7,11 +7,13 @@ people, companies and tools are invented.
 from __future__ import annotations
 
 import logging
+import unicodedata
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from cogno_anima.security.visible_text import visible_text
 from cogno_anima.tools.held_recipient import (
     MAX_NAME_CHARS,
     MAX_OPTIONS,
@@ -174,6 +176,33 @@ def test_two_people_registered_under_one_name_are_several_whatever_the_rule_says
                                                                                      "harbour")]
     who = _who("Wren Oduya", rule, people=people)
     assert who.outcome == SEVERAL and {p.id for p in who.options} == {"p1", "p9"}
+
+
+def _first_that_reads_alike(query: str, entries: Any, said: str = "") -> Any:
+    """A rule that reads names as they are shown, and takes the first."""
+    alike = [i for i, label in entries if visible_text(label) == visible_text(query)]
+    return SimpleNamespace(outcome="sure" if alike else "none", options=(),
+                           chosen=_option(alike[0]) if alike else None)
+
+
+@pytest.mark.parametrize("rule", [None, _first_that_reads_alike], ids=["equal", "rule"])
+@pytest.mark.parametrize("label", ["Wren\u200b Oduya", "Wren Oduya\u2060", "\u202aWren Oduya\u202c",
+                                   "Wre\u00adn Oduya", "Wren\u200b \u200bOduya", "Wre\u0301\u200bn Oduya"],
+                         ids=["zero_width", "joiner", "direction", "soft_hyphen", "around_the_space", "accent"])
+def test_two_names_that_are_shown_the_same_are_several(rule, label):
+    """The person reads one name twice, and the send would have to choose."""
+    twin = Person("p9", label, "harbour")
+    here = Person("p1", unicodedata.normalize("NFC", visible_text(label)), "harbour")
+    for people in ([here, twin], [twin, here]):
+        for name in (here.label, twin.label):
+            who = _who(name, rule, people=people)
+            assert who.outcome == SEVERAL and who.person is None
+            assert {p.id for p in who.options} == {"p1", "p9"}
+
+
+def test_a_name_with_an_invisible_character_and_no_namesake_is_one_person():
+    alone = Person("p9", "Isko\u200b Brandt", "harbour")
+    assert _who("Isko\u200b Brandt", people=[ME, WREN, alone]) == Recipient(ONE, person=alone)
 
 
 def test_a_name_that_is_near_is_offered_and_not_chosen():

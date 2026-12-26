@@ -24,7 +24,9 @@ or that answers with an id it was not given, answered nothing, and that is :data
 the next best name.
 
 **Two people registered under one name** cannot be told apart by it, whatever the rule says, so they
-are :data:`SEVERAL`. The argument of the call is a name, and the send would have to choose.
+are :data:`SEVERAL`. The argument of the call is a name, and the send would have to choose. One name is
+what a person SEES as one: a character no screen shows makes no second name
+(:mod:`cogno_anima.security.visible_text`).
 
 :func:`align_held_recipients` does it for the calls a turn holds, and writes the REGISTERED name into
 the argument, so that the name in the proposal is the one the send finds.
@@ -39,6 +41,7 @@ from dataclasses import dataclass, field
 from itertools import islice
 from typing import Any, Callable, Iterable, Mapping, NamedTuple, Optional, Sequence
 
+from cogno_anima.security.visible_text import visible_text
 from cogno_anima.tools.call_facts import CallFacts
 from cogno_anima.tools.confirmed_calls import _row_of
 
@@ -128,8 +131,9 @@ class _NoAnswer(Exception):
 
 
 def _written(label: str) -> str:
-    """A label as two registrations of the same name would share it."""
-    return " ".join(unicodedata.normalize("NFC", label).casefold().split())
+    """A label as two registrations of the same name would share it: as a person sees it, whatever its
+    case, its blanks and the way its accents are composed."""
+    return " ".join(unicodedata.normalize("NFC", visible_text(label)).casefold().split())
 
 
 class _Found(NamedTuple):

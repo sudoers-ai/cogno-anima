@@ -245,7 +245,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   **The library has no rule for near names.** `search_name=None` accepts an equal name only. The caller's
   rule is called as `search_name(query, [(id, label), …], said=…)` and read by `.outcome`, `.chosen` and
   `.options`; one that raises, or answers with an id it was not given, answered nothing. Two people
-  registered under one name are `SEVERAL` whatever the rule says. The registered name is written into the
+  registered under one name are `SEVERAL` whatever the rule says, and a character no screen shows does not
+  make it another name. The registered name is written into the
   call, so the name in the proposal is the one the send finds; `write_label=False` leaves the executor's.
 - **`held_message_refusal`/`message_problem`/`ThirdPartyMessageDispatcher`/`PresendJudge`**
   (`tools/held_message.py`) — one list of checks for a message to another person, in three places: before
