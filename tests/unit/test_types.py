@@ -304,6 +304,35 @@ def test_the_canonical_docstring_still_states_a_count():
     )
 
 
+def test_the_canonical_count_is_the_length_of_its_own_list():
+    """The number word and the bullets under it are one fact written twice in one docstring.
+
+    A bullet names its callers as ``file.py::function`` (two of them in the repair guards' one);
+    the last names a function of this module, with no file."""
+    import re
+
+    from cogno_anima.types import committed_this_turn
+
+    words = ("one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+             "fifteen sixteen seventeen eighteen nineteen twenty").split()
+    doc = committed_this_turn.__doc__ or ""
+    stated = re.search(r"(\w+) places CALL this", doc)
+    assert stated, "the docstring stopped declaring the count"
+
+    listed = doc[stated.end():].split("The COUNT above", 1)[0]
+    bullets = re.split(r"^ +\* ", listed, flags=re.MULTILINE)[1:]
+    names = []
+    for bullet in bullets:
+        found = re.findall(r"`[\w/.]*::(\w+)`", bullet) or re.findall(r"`(\w+)`", bullet)[:1]
+        assert found, f"a bullet names no caller: {bullet[:80]!r}"
+        names += found
+
+    assert len(names) == len(set(names)), f"a caller is listed twice: {names}"
+    assert words.index(stated.group(1).lower()) + 1 == len(names), (
+        f"the docstring says {stated.group(1)} and lists {len(names)}: {names}"
+    )
+
+
 # ── o eixo do DOMÍNIO: encaminhar não é escrever PARA O CONTACTO ──────────────────────────
 
 
