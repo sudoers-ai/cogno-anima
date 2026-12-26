@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — a write runs with the hour the person asked for, or does not run; the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
+## Unreleased — a message to another person is checked before the yes, and goes once; a write runs with the hour the person asked for, or does not run; the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
 
@@ -34,6 +34,32 @@
   "sim". `ClockReaders.zone` takes the person's time zone, for a call value that carries one.
 
   The three are opt-in wrappers, imported by their own path. No prompt moved by a byte.
+- **`cogno_anima.tools.repeat_guard`**: `RepeatGuard`, the idempotency window with the caller's half checked.
+  It is built whole or raises `RepeatGuardNotBuilt`: no store, a store without one of the port's methods, a
+  blank company or actor, an unusable rule, no clock. The key is company, actor, tool and the arguments each
+  rule declares as the errand; an argument in no list refuses the call. In the key a blank argument is one that
+  is left out, characters no screen shows are not there, and a whole date and hour has one spelling, so the same
+  message written in another way is the same errand. `delivered` says before a held call is proposed whether it
+  already went out, and a read that failed (`unreadable`) or a run with no recorded outcome (`unknown`) is never
+  "not sent". A store that does not answer refuses the write, and no rule runs it all the same. An undo forgets
+  the writes it reverses. `InMemoryRepeatStore` is the bounded double, and `WritesRefusedDispatcher` is for a
+  host that has to go on without a guard: reads run and no write does, except the ones `allow=` names (none by
+  default; it is for the way out to a human being).
+- **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients` and `split_unresolved`. The
+  recipient of a held message is exactly one person of the sender's company, or the call is not proposed:
+  several, too many, nobody, the sender, somebody of another company and a directory nobody could read are each
+  an outcome of its own. How near two names have to be is the caller's `search_name`; without it only an equal
+  name counts. Two people whose names are shown the same are several, whatever the rule says.
+  `split_unresolved` parts the calls to ask about from the rest, which come with their own records.
+- **`cogno_anima.tools.held_message`**: `held_message_refusal`, `ThirdPartyMessageDispatcher` and `PresendJudge`, one
+  list of checks for a message to another person, run before the proposal, at the execution and in front of
+  the judge. A text that is missing, personal, changed by the caller's guard or too long, a time that cannot be
+  read or that the scheduler does not take, a recipient nobody resolved, an attempt no judge approved and a check
+  that broke are each a closed code, and nothing is sent. A time that is wrong is never a message without a time.
+  A yes to one tool waives no check of a message held for another. The sentences the executor reads around a
+  reason are `ExecutorWording`, required and with no default.
+
+  These three are opt-in too, and imported by their own path. No prompt moved by a byte.
 - **`types.executions_of(ctx)`**: every execution record of the turn, once each, in the order of time
   (the consult, the accumulator, the surviving attempt). It reads the sources the turn predicates
   read, through the same helpers, so the list and `committed_this_turn` cannot disagree about one

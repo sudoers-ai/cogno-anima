@@ -213,12 +213,20 @@ nobody can take back, is a yes all the same. So a held call that writes to someb
 anybody is asked: `align_held_recipients` (`tools/held_recipient.py`) resolves its recipient to exactly one
 person, and `held_message_refusal` (`tools/held_message.py`) refuses it with a closed code for the text, for
 a time the scheduler does not take, or for a judge that did not approve the attempt that survived. A check
-that broke refuses too.
+that broke refuses too. A text comes back to be shown only after it was read: one that is too long and
+carries a phone is refused for the phone.
+
+**A yes is to one thing, for the checks as well.** The executor may hold a new message on the turn of a yes to
+something else. Nobody was shown that one, so `PresendJudge` checks it as on any other turn: what is left out
+is the tool the yes was given to, by its name in `mk.EGO_CONFIRMED`, or in the confirmed calls when the gate is
+open for every tool.
 
 **What a second yes does.** The rows of a confirmed turn are spent, but a yes on the NEXT turn, to a call the
 model proposed again, is a new row. `RepeatGuard` (`tools/repeat_guard.py`) answers it from one record twice:
 `delivered` before the call is proposed, and the dispatcher when it runs. Both refuse when the record cannot
-be read, and a call that crashed between the run and the mark is said to be unknown, never not sent.
+be read, and a call that crashed between the run and the mark is said to be unknown, never not sent. No rule
+runs a call all the same. The model seldom writes a call twice in the same way, so a blank argument counts as
+one that is left out, and a whole date and hour in one spelling.
 
 ## Decisions taken (the original open points)
 
