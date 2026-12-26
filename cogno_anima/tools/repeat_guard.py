@@ -27,7 +27,7 @@ these ways, and each way with a key of its own is one more time the message goes
 **One guard, two doors.**
 
 * :meth:`RepeatGuard.over` wraps the dispatcher. A twin of a call that went through is not run, and
-  a store that cannot answer refuses the call. ``run_unchecked=True`` in one tool's rule runs it.
+  a store that cannot answer refuses the call. No rule runs it all the same.
 * :meth:`RepeatGuard.delivered` asks BEFORE a held call is proposed whether it already went out. Its
   answers are typed (:class:`DeliveredCheck`) and a read that failed is :data:`UNREADABLE`: never
   :data:`NEW`, which is the only answer a proposal may go on.
@@ -209,15 +209,11 @@ class RepeatRule:
 
     ``errand`` are the arguments that make two calls the same or different; ``aside`` are the ones
     that do not. An argument in neither refuses the call. :data:`EVERY_ARGUMENT` puts them all in the
-    key and refuses none.
-
-    ``run_unchecked=True`` (the literal) runs the call when the store gives no usable answer. It is
-    the unsafe choice, because the call may be the second one. Without it the call is refused."""
+    key and refuses none."""
 
     window_s: float
     errand: "Union[str, tuple[str, ...]]"
     aside: "tuple[str, ...]" = ()
-    run_unchecked: bool = False
 
     def __post_init__(self) -> None:
         window = self.window_s
@@ -431,7 +427,7 @@ def _instant(now: Any) -> datetime:
 
 class _ReadStore:
     """The caller's store with ``claim`` read whole: a twin whose instant cannot be said is not an
-    answer, so it raises here and takes the rule's direction like any other failure."""
+    answer, so it raises here and the call is refused, as after any other failure."""
 
     def __init__(self, store: Any, tz: tzinfo) -> None:
         self._store = store
@@ -697,8 +693,7 @@ class RepeatGuardDispatcher:
             key = guard.key(name, errand)
             once = IdempotentDispatcher(
                 _ThisCall(self._inner, arguments), guard._store, scope=guard._scope,
-                rules={name: IdempotencyRule(rule.window_s,
-                                             fail_closed=rule.run_unchecked is not True)},
+                rules={name: IdempotencyRule(rule.window_s, fail_closed=True)},
                 clock=guard.now, tz=guard._tz, notice=guard.sentence,
                 closed_notice=guard.closed_sentence, on_unavailable=guard._on_unavailable)
             try:

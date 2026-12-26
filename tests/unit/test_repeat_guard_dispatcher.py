@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, fields
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -194,7 +194,7 @@ def test_a_rule_keeps_what_it_was_built_with():
     aside.append("text")
     assert (rule.errand, rule.aside) == (("to", "text"), ("tone",))
     with pytest.raises(FrozenInstanceError):
-        rule.run_unchecked = True      # type: ignore[misc]
+        rule.window_s = 1      # type: ignore[misc]
 
 
 def test_an_id_may_have_a_blank_inside():
@@ -380,20 +380,30 @@ async def test_a_claim_with_no_usable_answer_refuses_the_call(store):
     assert turn.store_unavailable == 1 and steps == ["claim"]
 
 
-@pytest.mark.parametrize("store", [_Failing("claim"), _Mumbling(None)], ids=["raises", "none"])
-async def test_run_unchecked_is_the_declared_way_to_run_it(store):
-    desk = _Desk()
-    rules = {SEND: RepeatRule(60, errand=("to", "text"), run_unchecked=True)}
-    assert (await _guard(store, rules=rules).over(desk).execute(SEND, dict(CARD))).side_effect
-    assert len(desk.calls) == 1
+class _Forgetful(InMemoryRepeatStore):
+    """Keeps the state of a row, and gives back an instant nobody can read."""
+
+    async def claim(self, key: str, *, now: datetime, window_s: float) -> Any:
+        answer = await super().claim(key, now=now, window_s=window_s)
+        return answer if answer.at is None else Claim(answer.state, at="09:00")      # type: ignore[arg-type]
+
+    async def peek(self, key: str, *, now: datetime) -> Any:
+        answer = await super().peek(key, now=now)
+        return answer and Claim(answer.state, at="09:00")      # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("almost", [1, "true", "yes", None], ids=["one", "true_text", "yes", "none"])
-async def test_only_the_literal_true_arms_it(almost):
-    desk = _Desk()
-    rules = {SEND: RepeatRule(60, errand=("to", "text"), run_unchecked=almost)}
-    assert not (await _guard(_Failing("claim"), rules=rules).over(desk).execute(SEND, dict(CARD))).ok
-    assert desk.calls == []
+@pytest.mark.parametrize("outcome", [None, TimeoutError()], ids=["done", "pending"])
+async def test_a_call_whose_state_was_read_never_runs_again(outcome):
+    """The state is enough to know that it went out, or may have. No rule can say to run it."""
+    store, desk = _Forgetful(), _Desk(outcome)
+    try:
+        await _guard(store).over(desk).execute(SEND, dict(CARD))
+    except TimeoutError:
+        pass
+    refused = await _guard(store).over(desk).execute(SEND, dict(CARD))
+    check = await _guard(store).delivered([_held()])
+    assert (len(desk.calls), refused.ok, refused.side_effect, check.state) == (1, False, False, UNREADABLE)
+    assert [field.name for field in fields(RepeatRule)] == ["window_s", "errand", "aside"]
 
 
 @pytest.mark.parametrize("clock", [lambda: None, lambda: 1.5, lambda: 1 / 0],

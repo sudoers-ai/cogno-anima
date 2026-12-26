@@ -228,7 +228,7 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   (`2031-05-04T16:30`, `2031-05-04 16:30:00` and the same instant with a zone), on the clock of the guard's
   `tz`. A time written in another way counts as it is written.
   **One configuration, two doors.** `.over(dispatcher)` claims, runs and marks; a store that gives no usable
-  answer refuses the call, and `run_unchecked=True` in one tool's rule runs it. `await .delivered(held)`
+  answer refuses the call, whatever the rule: it takes the fail-closed direction and has no other. `await .delivered(held)`
   asks, before a held call is proposed, whether it already went out: `NEW` (`.clear` is `True`),
   `DELIVERED`, `UNKNOWN` (a crash between the run and the mark: it MAY have gone out), `PARTLY`, or
   `UNREADABLE`. **A read that failed is never "not sent".** The window has to be longer than the slowest
