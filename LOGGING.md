@@ -34,10 +34,10 @@ reference host documents its side in its own `LOGGING.md`.
 
 - **ERROR** — never emitted. A fatal error becomes an exception and propagates; the host logs
   the ERROR.
-- **WARNING** — 66 calls. A condition that was recovered or handled: a reply a stage had to
+- **WARNING** — 68 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
-- **INFO** — 34 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
+- **INFO** — 35 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
   `id`, `ego`), the EGO's `start` and each `step`, the cumulative drift, the scope verdict, the
   judge's approval, the voice, and what a tool wrapper decided.
 - **DEBUG** — 2 calls: a retry the EGO loop blocked (`blocked_retry`) and the NER's domains
@@ -136,6 +136,9 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.composite` | `tool_name_collision` (`name`) | WARNING | two sources offer a tool of the same name; the first one wins |
 | `cogno_anima.tools.confirm_args` | `confirm_args_too_many` (`tool`, `n`) | WARNING | a proposal named more confirmation arguments than the recorder keeps; they are dropped |
 | `cogno_anima.tools.confirmed_calls` | `confirmed_call_refused` (`tool`, `reason=not_the_confirmed_call`) | INFO | on the confirmation turn, a confirmed tool was called with other arguments, or a second time; it was refused |
+| `cogno_anima.tools.held_recipient` | `call_facts_unreadable` (`error`) | WARNING | the host's catalogue raised about a tool, or did not answer with a boolean and names; the tool counts as one that writes to another person, and no call of it passes |
+| `cogno_anima.tools.held_recipient` | `held_recipient_unresolved` (`outcome`) | INFO | the recipient of a held call is not exactly one person; `outcome` is one of `RECIPIENT_OUTCOMES` |
+| `cogno_anima.tools.held_recipient` | `recipient_rule_failed` (`error`) | WARNING | the caller's `search_name` raised, or answered with an id it was not given; the recipient is unreadable |
 | `cogno_anima.tools.id_provenance` | `id_provenance_refused` (`tool`, `arg`, `id_len`) | WARNING | a guarded write named an id its read did not return this turn; `arg` is the argument's NAME |
 | `cogno_anima.tools.idempotency` | `idempotency_withheld` (`tool`, `state`, `at`) | INFO | the same declared call already succeeded, or is still in flight, inside its window; it was not executed again |
 | `cogno_anima.tools.idempotency` | `idempotency_store_unavailable` (`tool`, `step`, `error`) | WARNING | the store did not answer at `step=claim\|complete\|release`, or answered `claim` with something that is not a claim; the call goes on without the repeat check (fail-OPEN) |
@@ -288,7 +291,7 @@ There is no class for text, and no digest is logged today.
 | `offered` | count | how many options were offered |
 | `offered_unclassified` | count | a boolean: the turn was offered a tool nobody classified, which may write |
 | `ok` | count | a boolean |
-| `outcome` | closed | the selector's outcome, or the pre-judge's (`executed`, `held`, `executed_fail_open`) |
+| `outcome` | closed | the selector's outcome, the pre-judge's (`executed`, `held`, `executed_fail_open`), or a held recipient's (`RECIPIENT_OUTCOMES`) |
 | `part` | closed | which value differs from the one asked for: `hour`, `date` or `hour_and_date`; `hour_not_written`, `hour_never_said`, `hour_not_offered` and `offer_declined` when no single hour asked for could be read; `call` for the call as a whole |
 | `path` | closed | `native` or `text` |
 | `persona` | name | the host's persona label, cut at 40 characters, control characters removed |

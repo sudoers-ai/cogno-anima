@@ -234,6 +234,16 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   instant is the caller's `clock`. It goes above the gates that may refuse a call and below the recorders:
   a call that raises above it keeps no claim, and one that raises below it does. Fresh per turn. Import
   from `cogno_anima.tools.repeat_guard`.
+- **`resolve_recipient`/`align_held_recipients`/`split_unresolved`** (`tools/held_recipient.py`) — a held
+  message goes to exactly one person. The people come as `(id, label, company)`, and only the sender's
+  company is searched. `ONE` is the only outcome a proposal may go on. The others are `SEVERAL` (with the
+  options), `TOO_MANY` (with none), `NOBODY` (with what the rule would suggest), `SELF`, `OTHER_COMPANY`
+  (which names nobody, and is the caller's fact, not the sender's) and `UNREADABLE`.
+  **The library has no rule for near names.** `search_name=None` accepts an equal name only. The caller's
+  rule is called as `search_name(query, [(id, label), …], said=…)` and read by `.outcome`, `.chosen` and
+  `.options`; one that raises, or answers with an id it was not given, answered nothing. Two people
+  registered under one name are `SEVERAL` whatever the rule says. The registered name is written into the
+  call, so the name in the proposal is the one the send finds; `write_label=False` leaves the executor's.
 - **`PreJudgeDispatcher` + `PreJudgeSink`/`Proposal`/`PreJudgment`** (`tools/pre_judge.py`, F2.3a) —
   the judge reads a WRITE before it goes out, **in SHADOW**: it changes nothing. For every call the
   source underneath classifies as a write (`is_mutating`; a source with no policy is never judged —

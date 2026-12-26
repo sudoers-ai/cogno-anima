@@ -114,7 +114,7 @@ _PINNED: "dict[str, set[str]]" = {
     "how": {"how"},
     "intent": {"intent.intent_class"},
     "llm": {"'UNKNOWN' if llm_intent_class == 'UNKNOWN' else 'out_of_vocabulary'"},
-    "outcome": {"outcome", "entry.outcome"},
+    "outcome": {"outcome", "entry.outcome", "who.outcome"},
     "part": {"div.part", "not_written.part", "passed.part"},
     "path": {"path"},
     "pii_risk": {"intent.pii_risk"},
