@@ -191,6 +191,10 @@
 
 ### Documentation
 
+- **The docstring of `committed_this_turn` counts thirteen callers.** `cogno-soma`'s answer cache
+  (`safe_to_store`) asks it whether a reply may be stored. The sentence on what a False releases names
+  its two exceptions instead of carrying a second count, `metakeys.py` no longer states a number, and a
+  unit test holds the count to the length of the list under it. No behaviour and no prompt changed.
 - **`docs/TOOLS.md` says when a call runs without the question, and what a "yes" covers.** The executor's
   gate exists only when the outermost dispatcher has the whole policy protocol, and `ego_confirmed` opens a
   tool by name, on any target, for that turn. Each comes with what a host does about it. No behaviour

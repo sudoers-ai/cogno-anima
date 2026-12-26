@@ -61,7 +61,7 @@ HELD_RECORDED_ASK = "held_recorded_ask"
 # functions. **Do not repeat the list here.** A second copy is what four consecutive PRs of
 # drift cost (#115–#118): each one corrected the NUMBER in the copies and left a sub-count or a
 # missing name behind, because a test can pin a token and cannot read two hundred words of
-# prose. The number itself moves — eleven at the time of writing, and it fell once by
+# prose. The number itself moves: it grows with each caller, and it fell once by
 # centralisation rather than by a net being removed. Go read it there; that is the point of
 # there being one place. Cited by NAME on purpose: the line numbers a first draft
 # carried were read from an UNMERGED host branch that inserts a helper above them, so they

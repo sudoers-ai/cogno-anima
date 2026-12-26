@@ -1020,15 +1020,18 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
     host is the only layer that knows, so it says so (``mk.PRIOR_ATTEMPT_COMMITTED``) and this
     predicate believes it.
 
-    Fixing it HERE and not in each caller is the whole point. TWELVE places CALL this — six
+    Fixing it HERE and not in each caller is the whole point. THIRTEEN places CALL this — six
     measured 2026-09-06 rather than recalled, the seventh and the eighth added 2026-09-29, the ninth
-    2026-09-30, the tenth 2026-10-06, the eleventh 2026-12-10, the twelfth 2026-12-22 — and not
-    more, because the enumeration SPLIT: seven callers were asking a different question and moved to
-    `wrote_for_the_contact` (its docstring carries that list). What stayed are the callers for
-    whom the answer is *"repeating is unsafe"*, which is what this predicate means:
+    2026-09-30, the tenth 2026-10-06, the eleventh 2026-12-10, the twelfth 2026-12-22, the
+    thirteenth 2026-12-25 — and not more, because the enumeration SPLIT: seven callers were asking
+    a different question and moved to `wrote_for_the_contact` (its docstring carries that list).
+    What stayed are the callers for whom the answer is *"repeating is unsafe"*, which is what this predicate means:
 
       * the semantic cache (`cache.py::default_cacheable`) — an action must always re-run, and a
         cached reply replayed without its persona transfer promises a handoff that never happens;
+      * the answer cache (`dialogue/answer_cache.py::safe_to_store`, soma) — the thirteenth, added
+        2026-12-25. It decides whether the reply of a finished turn may be stored and said again
+        without running it, and a turn that acted is never stored, for the semantic cache's reason;
       * TWO repair guards (`service.py::_repair_repetition` and `::_repair_grounding`) —
         re-running a turn that already acted commits a SECOND time, and a re-run transfer starts
         a second conversation;
@@ -1064,9 +1067,10 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
         A / B?». Same reason as its sibling, word for word: the executor never ran on a refused
         turn, so an act can only be the host's declaration for a fallback retry whose attempt 1
         committed, and any commit keeps the refusal as it was;
-      * the payment-moment substitution (`assembler.py::_pix_no_key_before_the_judge`, host) — it
-        swaps the closure of the payment moment. Any action already done or any pending proposal
-        keeps the turn's reply as it was, so a True here preserves it rather than overwriting it.
+      * the payment-moment substitution (`assembler.py::_pix_no_key_before_the_judge`, host) — the
+        eleventh, added 2026-12-10. It swaps the closure of the payment moment. Any action already
+        done or any pending proposal keeps the turn's reply as it was, so a True here preserves it
+        rather than overwriting it.
         Same family as the two bullets above: it asks THIS predicate, the broad one, on purpose —
         any commit keeps the reply, whatever the moment was for;
       * the held-message rewrite gate (`pipeline.py::_owes_a_held_rewrite`, soma #60) — the tenth,
@@ -1122,24 +1126,27 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
     carrier whose `metadata` is missing, or is not a mapping, degrades to the trace instead of
     raising.
 
-    Be precise about the direction of THAT degradation: it answers False, which for SIX of the
-    eight callers is the RELEASING answer — the semantic cache (cacheable), the two repair guards
-    (the re-step may run), the two one-more-pass gates (the extra EGO pass is granted) and the
-    honest refusal (the fixed sentence goes over the refusal). The other two do NOT release, and
+    Be precise about the direction of THAT degradation: it answers False, which for every
+    caller but two is the RELEASING answer — the two caches (the reply may be stored), the two
+    repair guards (the re-step may run), the one-more-pass gates (the extra EGO pass is granted)
+    and the substitutions of a reply (the honest refusal, the "did you mean" question, the payment
+    moment: the fixed text goes over the reply). The other two do NOT release, and
     each was checked call by call rather than carried over: at `_finish_repair` False makes the
     HONEST pre-repair context win, which releases no action at all; and `wrote_for_the_contact`
-    only delegates, so its polarity is its own callers', not this one's. (This sentence said
-    "THREE of the five" until 2026-09-29: the sixth and the seventh callers arrived without it,
-    which is the unguarded-sentence failure the next paragraph describes, happening again.)
+    only delegates, so its polarity is its own callers', not this one's. (This sentence
+    carried a sub-count of its own, "THREE of the five" and then "SIX of the eight", and callers
+    kept arriving without it, which is the unguarded-sentence failure the next paragraph
+    describes. It now names the exceptions and counts nothing.)
 
     Getting that wrong is easy enough that THREE drafts of this very sentence did. The first two
     by putting a consumer in the wrong bucket and by OMISSION — when the count went 8 to 10 this
     half stayed at "six of the EIGHT". The third was 2026-09-01: the split to `wrote_for_the_contact`
     updated the count in the paragraph above and left "seven of the eleven" here, in the same
-    docstring, contradicting it. **The cause is stated and unchanged: only the FIRST number has a
-    test.** The guard compares one sentence to the callers on disk; every other sentence — this
-    one included — is unguarded, and so is the bullet list itself (a name that stops being a
-    caller survives all four guards; measured with a planted ghost). So it is fail-OPEN here, unlike the no-op→True choice
+    docstring, contradicting it. **The cause is stated: only the FIRST number has a test.** The
+    host's guard compares it to the callers on disk, and a unit test here compares it to the
+    length of the bullet list; every other sentence — this one included — is unguarded, and a name
+    in the list that stops being a caller still survives the host's guards (measured with a planted
+    ghost). So it is fail-OPEN here, unlike the no-op→True choice
     above, which is conservative on purpose. It stays fail-open deliberately: answering True on
     an unreadable carrier would make every test double and replayed trace read as "committed",
     which is the worse error. On a real `PipelineContext` the handler is unreachable."""
@@ -1167,7 +1174,7 @@ def committed_this_turn(ctx: "PipelineContext") -> bool:
     # `EgoResult.tools_executed` is a DERIVED property, and derived can raise. The old shape
     # touched it only when `turn_executions` was empty; touching it ALWAYS turned a turn that
     # answered True (from a complete `turn_executions`) into a turn that RAISES — fail-open
-    # traded for fail-FATAL, on a turn that COMMITTED, with eight callers, one of them inside the
+    # traded for fail-FATAL, on a turn that COMMITTED, with eight callers at the time, one inside the
     # orchestrator's loop. The docstring below objects to exactly this twice.
     #
     # `continue`, not a blanket `except: return False`: a broken source must degrade to
