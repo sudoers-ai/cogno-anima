@@ -16,6 +16,7 @@ import inspect
 import json
 import logging
 import random
+from collections import UserDict
 from dataclasses import FrozenInstanceError, fields
 from types import SimpleNamespace
 from typing import Any
@@ -824,6 +825,23 @@ def test_a_table_that_is_not_names_is_not_a_policy(table):
     [name] = table
     with pytest.raises(ValueError, match=f"^{name} has to be a collection of tool names$"):
         RolePolicy(**{"allowed": {"oar"}, **table})
+
+
+@pytest.mark.parametrize("table", [{"oar": False}, {"oar": True}, {}, UserDict({"oar": False}), b"", bytearray()],
+                         ids=["false", "true", "empty", "user_dict", "bytes", "bytearray"])
+def test_a_mapping_is_not_a_list_of_names(table):
+    """``{"oar": False}`` read by its keys opens the very tool it was written to close."""
+    source = _Shed(_tool("oar"))
+    builds = [lambda t: RolePolicy(allowed=t), lambda t: RolePolicy(allowed=(), refused=t),
+              lambda t: RowTools(agenda_writes=(), row_writes=t, listings=(), bookings=()),
+              lambda t: _scoped(source, offered_only=t),
+              *(lambda t, option=option: IdentityScopedDispatcher(source, **{option: t})
+                for option in ("allowed", "denied", "always_allow", "forward"))]
+    for build in builds:
+        with pytest.raises(ValueError, match="has to be a collection of tool names$"):
+            build(table)
+    with pytest.raises(ValueError, match="^model_fills has to be pairs"):
+        RolePolicy(allowed="oar", model_fills={("oar", "role"): False})
 
 
 def test_a_policy_keeps_the_names_it_was_given_and_cannot_be_changed_from_outside():

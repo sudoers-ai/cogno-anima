@@ -391,7 +391,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   two know the caller. The tables are the host's: a `RolePolicy` for each role (`policy_for` picks it,
   `merge_policies` joins the ones of several groups of tools) and `RowTools`, the tools that act on
   somebody's rows. Import from `cogno_anima.tools.scoped`.
-  - **A role holds what its policy lists and nothing else.** `allowed=None` is no tool. A role the
+  - **A role holds what its policy lists and nothing else.** `allowed=None` is no tool. A table is a
+    collection of names; a mapping raises `ValueError`, because `{"wipe": False}` read by its keys opens `wipe`. A role the
     library does not know, or a blank one, is a guest (`sanitize_reader_role`), and with no `GUEST` policy
     a guest holds nothing. `refused` keeps a tool on the table and refuses the call, so the executor says so
     instead of improvising. `always_allow` is what every caller has; only `refused` stops one.

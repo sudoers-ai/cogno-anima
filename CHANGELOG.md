@@ -93,7 +93,7 @@
   `identity_directory`): the model does not see them, what it writes there never arrives, and one the host
   has no value for is removed. `IdentityScopedDispatcher` cuts that to one person's list. The package names no
   tool: the policies and the tools that act on somebody's rows (`RowTools`) are arguments. An unknown role is
-  a guest, `allowed=None` is no tool, a source that does not say whether a tool needs a confirmation is asked
+  a guest, `allowed=None` is no tool, a table given as a mapping raises `ValueError`, a source that does not say whether a tool needs a confirmation is asked
   about, a permitted tool the source does not offer does not run, and no attribute of the source is reachable
   unless `forward` names it. Who fills an argument, the list nobody gave, the source that does not say and the
   tool that is not offered each have a named option that loosens it (`model_fills`, `allow_unlisted`,

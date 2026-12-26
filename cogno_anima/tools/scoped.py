@@ -101,10 +101,19 @@ def _text(value: Any) -> str:
     return value if isinstance(value, str) and visible_text(value).strip() else ""
 
 
+def _no_list(value: Any) -> bool:
+    """What can be walked and is still no list of names: a mapping, whose values would go unread, and
+    bytes."""
+    return isinstance(value, (bytes, bytearray)) or hasattr(value, "keys")
+
+
 def _tools(value: Any, table: str) -> "frozenset[str]":
     """A table of tool names. A bare text is ONE name, never its letters; anything that is not a list
-    of names is a ``ValueError`` that says which table, because a table read wrong opens a tool."""
+    of names is a ``ValueError`` that says which table, because a table read wrong opens a tool. A
+    mapping is one of those: read by its keys, ``{"wipe": False}`` would open ``wipe``."""
     try:
+        if _no_list(value):
+            raise TypeError
         names = frozenset({value} if isinstance(value, str) else value)
     except TypeError:
         names = frozenset({None})
@@ -117,7 +126,8 @@ def _tools(value: Any, table: str) -> "frozenset[str]":
 class RolePolicy:
     """What one role may see and do. The module's table says what each flag writes.
 
-    ``allowed`` are the tools it is offered. ``None`` is none, never all.
+    ``allowed`` are the tools it is offered. ``None`` is none, never all. Each table is a collection of
+    names: a mapping raises ``ValueError``, whatever its values say.
 
     ``refused`` are tools that stay on the table, with the same schema, and are refused when called.
     It is a rule of the role, so it wins over ``allowed`` and over ``always_allow``.
@@ -156,6 +166,8 @@ class RolePolicy:
         object.__setattr__(self, "allowed", _tools(allowed, "allowed"))
         object.__setattr__(self, "refused", _tools(self.refused, "refused"))
         try:
+            if _no_list(self.model_fills):
+                raise TypeError
             pairs = frozenset((tool, argument) for tool, argument in self.model_fills)
         except (TypeError, ValueError):
             pairs = frozenset({("", "")})
