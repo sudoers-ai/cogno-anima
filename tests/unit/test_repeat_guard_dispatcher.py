@@ -479,11 +479,13 @@ AT = {**CARD, "at": "2031-05-04 16:30"}
 @pytest.mark.parametrize("first, second", [
     (CARD, {**CARD, "at": ""}), ({**CARD, "at": "  \n"}, CARD), ({**CARD, "at": None}, {**CARD, "at": "\u200b"}),
     (AT, {**CARD, "at": "2031-05-04T16:30"}), (AT, {**CARD, "at": "2031-05-04 16:30:00"}),
-    (AT, {**CARD, "at": " 2031-5-4t16:30:00.000 "}), (AT, {**CARD, "at": "2031-05-04   16:30"}),
+    (AT, {**CARD, "at": " 2031-5-4t16:30:00.000 "}), (AT, {**CARD, "at": "2031-05-04   16:30:00"}),
     (AT, {**CARD, "at": "2031-05-04T16:30Z"}), (AT, {**CARD, "at": "2031-05-04T13:30:00-03:00"}),
+    (AT, {**CARD, "at": "2031-05-04T22:00+0530"}), ({**CARD, "at": "2031-05-04 16:30:00.5"},
+                                                    {**CARD, "at": "2031-05-04T16:30:00.500"}),
     ({**CARD, "at": {"day": "4", "note": ""}}, {**CARD, "at": {"day": "4"}}),
     ({**CARD, "at": ["2031-05-04T16:30"]}, {**CARD, "at": ["2031-05-04 16:30"]})],
-    ids=["blank", "spaces", "invisible", "letter_t", "seconds", "loose", "wide", "utc", "offset", "nested_blank",
+    ids=["blank", "spaces", "invisible", "letter_t", "seconds", "loose", "wide", "utc", "offset", "half_hour_offset", "fraction", "nested_blank",
          "in_a_list"])
 async def test_one_message_has_one_key_however_its_time_is_written(first, second, rules):
     """Asked before the proposal and at the send: a second yes to the same message sends nothing."""
@@ -512,12 +514,21 @@ async def test_a_time_with_no_zone_is_the_clock_of_the_guards():
 
 
 @pytest.mark.parametrize("at", ["2031-02-30 16:30", "2031-05-04 24:00", "9999-12-31T23:59-14:00",
-                                "2031-05-04T16:30+99:99", "see 2031-05-04 16:30"],
-                         ids=["no_such_day", "no_such_hour", "past_the_calendar", "no_such_zone", "inside_a_text"])
+                                "2031-05-04T16:30+99:99", "see 2031-05-04 16:30", "2031-05-04 16:30 at the pier"],
+                         ids=["no_such_day", "no_such_hour", "past_the_calendar", "no_such_zone", "ends_a_text",
+                              "opens_a_text"])
 async def test_what_is_not_a_whole_time_counts_as_it_is_written(at):
     guard = _guard(rules=TIMED)
     errand, reason = guard.errand(SEND, {**CARD, "at": at})
     assert reason == "" and errand == {**CARD, "at": at}
+
+
+@pytest.mark.parametrize("at, spelt", [("2031-05-04T16:30:00Z", "2031-05-04 16:30"),
+                                       ("2031-05-04T16:30:07.250", "2031-05-04 16:30:07.250000")],
+                         ids=["whole_minute", "fraction"])
+async def test_the_one_spelling_is_the_plain_one(at, spelt):
+    errand, _reason = _guard(rules=TIMED).errand(SEND, {**CARD, "at": at})
+    assert errand == {**CARD, "at": spelt}
 
 
 @pytest.mark.parametrize("arguments", [{"to": "", "text": " "}, {"to": "\u200b", "at": None}],
@@ -878,8 +889,9 @@ async def test_without_a_guard_the_way_out_to_a_person_runs_when_the_caller_name
     assert desk.calls == [(HAND_OFF, {"why": "lost"})] and turn.refused == 5
 
 
-@pytest.mark.parametrize("allow, runs", [((), 0), (HAND_OFF, 1), ({HAND_OFF: "a reason"}, 1), ([[HAND_OFF]], None),
-                                         (None, None)], ids=["nothing", "bare_text", "table", "nested", "none"])
+@pytest.mark.parametrize("allow, runs", [((), []), (HAND_OFF, [HAND_OFF]), ({HAND_OFF: "a reason"}, [HAND_OFF]),
+                                         ([[HAND_OFF]], None), (None, None)],
+                         ids=["nothing", "bare_text", "table", "nested", "none"])
 async def test_what_is_allowed_is_a_list_of_names(allow, runs):
     """A bare text is one name, and never its letters."""
     desk = _Desk()
@@ -890,7 +902,7 @@ async def test_what_is_allowed_is_a_list_of_names(allow, runs):
     turn = WritesRefusedDispatcher(desk, allow=allow)
     for name in (HAND_OFF, HAND_OFF[0], SEND):
         await turn.execute(name, {})
-    assert len(desk.calls) == runs
+    assert [name for name, _ in desk.calls] == runs
 
 
 @pytest.mark.parametrize("policy", [None, lambda name: None, lambda name: 0, lambda name: "no",

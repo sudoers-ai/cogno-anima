@@ -187,7 +187,7 @@ def _first_that_reads_alike(query: str, entries: Any, said: str = "") -> Any:
 
 @pytest.mark.parametrize("rule", [None, _first_that_reads_alike], ids=["equal", "rule"])
 @pytest.mark.parametrize("label", ["Wren\u200b Oduya", "Wren Oduya\u2060", "\u202aWren Oduya\u202c",
-                                   "Wre\u00adn Oduya", "Wren\u200b \u200bOduya", "Wre\u0301\u200bn Oduya"],
+                                   "Wre\u00adn Oduya", "Wren\u200b \u200bOduya", "Wre\u200b\u0301n Oduya"],
                          ids=["zero_width", "joiner", "direction", "soft_hyphen", "around_the_space", "accent"])
 def test_two_names_that_are_shown_the_same_are_several(rule, label):
     """The person reads one name twice, and the send would have to choose."""
