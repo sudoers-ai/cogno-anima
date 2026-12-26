@@ -230,7 +230,11 @@ NO_ROW_TOOLS = RowTools(agenda_writes=frozenset(), row_writes=frozenset(), listi
 
 def policy_for(policies: "Mapping[str, RolePolicy]", role: Any) -> RolePolicy:
     """The policy of ``role``, by its name in capitals. A role nobody declared gets the ``GUEST`` one,
-    and with no ``GUEST`` policy either, one that holds nothing."""
+    and with no ``GUEST`` policy either, one that holds nothing.
+
+    Case and the blanks around do not matter in ``role``: ``"admin"`` gets the ``ADMIN`` policy. A host
+    that used to look its table up by the text as stored gave that caller the ``GUEST`` tools, so it has
+    to check the roles it has stored before it adopts this. The keys of ``policies`` are in capitals."""
     held = policies.get(sanitize_reader_role(role) or _GUEST) or policies.get(_GUEST)
     return RolePolicy(allowed=frozenset()) if held is None else held
 

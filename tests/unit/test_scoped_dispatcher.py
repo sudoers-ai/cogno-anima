@@ -1021,6 +1021,21 @@ def test_a_role_with_no_policy_has_the_guests(role, held):
     assert policy_for(POLICIES, role) is POLICIES[held]
 
 
+@pytest.mark.parametrize("stored", ["admin", "Admin", "ADMIN", " admin\n"])
+def test_a_role_stored_in_another_case_is_that_role_and_not_a_guest(stored):
+    """DECLARED: a host that looked its table up by the text as stored gave this caller the guest's
+    tools. Here the policy and the wrapper read the same role."""
+    policy = policy_for(POLICIES, stored)
+    assert policy is POLICIES["ADMIN"]
+    source = _Shed(_tool("oar"), _tool("sail", "role"))
+    scoped = _scoped(source, policy=policy, always_allow="sail", own_role=stored, own_id="r-41",
+                     rows=RowTools(agenda_writes=(), row_writes="sail", listings=(), bookings=()))
+    assert list(_offered(scoped)) == ["oar", "sail"]
+    assert _sent(scoped, "sail") == {"role": "ADMIN", "identity_id": "r-41"}
+    # The key is not read that way: a policy filed under another spelling is nobody's.
+    assert policy_for({"admin": POLICIES["ADMIN"]}, stored).allowed == frozenset()
+
+
 def test_with_no_policy_for_a_guest_a_visitor_holds_nothing():
     assert policy_for({"ADMIN": POLICIES["ADMIN"]}, "OWNER") == RolePolicy(allowed=())
     assert policy_for({}, "ADMIN").allowed == frozenset()

@@ -394,7 +394,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   - **A role holds what its policy lists and nothing else.** `allowed=None` is no tool. A table is a
     collection of names; a mapping raises `ValueError`, because `{"wipe": False}` read by its keys opens `wipe`. A role the
     library does not know, or a blank one, is a guest (`sanitize_reader_role`), and with no `GUEST` policy
-    a guest holds nothing. `refused` keeps a tool on the table and refuses the call, so the executor says so
+    a guest holds nothing. Case and blanks around do not matter: a stored `admin` holds the `ADMIN` tools. **Check
+    the roles you have stored before you adopt it**, if you used to look the table up by the text as it was stored. `refused` keeps a tool on the table and refuses the call, so the executor says so
     instead of improvising. `always_allow` is what every caller has; only `refused` stops one.
   - **Who is asking is written by the host.** Seven arguments say it: `identity_id`, `user_id`, `role`,
     `said`, `identity_label`, `identity_email`, `identity_directory`. A tool takes one by declaring it.

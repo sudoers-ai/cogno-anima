@@ -93,7 +93,8 @@
   `identity_directory`): the model does not see them, what it writes there never arrives, and one the host
   has no value for is removed. `IdentityScopedDispatcher` cuts that to one person's list. The package names no
   tool: the policies and the tools that act on somebody's rows (`RowTools`) are arguments. An unknown role is
-  a guest, and `allowed=None` is no tool. A permitted tool the source does not offer does not run, and neither
+  a guest, and `allowed=None` is no tool. A role stored in another case (`admin`) is that role: a host that read
+  it as a guest checks its stored roles first. A permitted tool the source does not offer does not run, and neither
   does a tool of rows that does not declare `identity_id`, for whoever holds only their own rows. A call that
   would be refused is refused at once, and not after a "yes". No attribute of the source is reachable unless
   `forward` names it. A table given as a mapping, an `own_id` that is not a text, and a merge that would let a
