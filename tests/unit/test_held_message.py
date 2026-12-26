@@ -10,6 +10,7 @@ from __future__ import annotations
 import inspect
 import logging
 import re
+from dataclasses import replace
 from datetime import datetime, time
 from types import SimpleNamespace
 from typing import Any
@@ -31,12 +32,12 @@ from cogno_anima.tools.held_message import (
     MESSAGE_PII,
     MESSAGE_TOO_LONG,
     MESSAGE_UNREADABLE,
-    PRESEND_CRITIQUE_PREFIX,
     RECIPIENT_NOT_CHECKED,
     WHEN_IN_TEXT,
     WHEN_INCOMPLETE,
     WHEN_NOT_ACCEPTED,
     WHEN_UNGROUNDED,
+    ExecutorWording,
     HeldMessageRefusal,
     MessageProblem,
     MessageRules,
@@ -651,8 +652,15 @@ class _DeskWithPolicy(_Desk):
         return name == TEXT_TOOL
 
 
+#: Nothing a host would write: what the executor reads around a reason is the caller's, to the byte.
+WORDING = ExecutorWording(
+    refused="STAYS ({why}) | {braces} \u2014 try once more.", check_broke="STAYS, nobody could look at it.",
+    not_confirmed="STAYS, that was not the one.", no_reason="a rule of the house",
+    rejected="<{tool}> stays: {why}", critique="LOOK AGAIN / {why} / no more.")
+
+
 def _door(desk: Any, **over: Any) -> ThirdPartyMessageDispatcher:
-    given: "dict[str, Any]" = {"rules": _rules(), "said": SAID, "confirmed_calls": (),
+    given: "dict[str, Any]" = {"rules": _rules(), "said": SAID, "wording": WORDING, "confirmed_calls": (),
                                "recipient": lambda name: Recipient(ONE, WREN), **over}
     return ThirdPartyMessageDispatcher(desk, **given)
 
@@ -677,7 +685,7 @@ async def test_the_yes_is_to_one_call_and_once():
     # The confirmed call was checked when it was proposed: it is not judged again against the yes.
     door = _door(desk, confirmed_calls=CONFIRMED, rules=_rules(guard=_raises), recipient=_raises)
     other = await door.execute(TEXT_TOOL, _args(text="The tide is out."))
-    assert not other.ok and not other.side_effect and "one exact message" in other.error
+    assert not other.ok and not other.side_effect and other.error == WORDING.not_confirmed
     assert (await door.execute(TEXT_TOOL, _args())).ok
     assert not (await door.execute(TEXT_TOOL, _args())).ok
     assert desk.calls == [(TEXT_TOOL, _args())] and door.refused == 2
@@ -685,9 +693,9 @@ async def test_the_yes_is_to_one_call_and_once():
 
 async def test_a_clean_text_nobody_was_shown_does_not_leave_on_a_yes():
     desk = _Desk()
-    door = _door(desk, confirmed_calls=CONFIRMED, not_confirmed="not that one")
+    door = _door(desk, confirmed_calls=CONFIRMED)
     for arguments in (_args(to="Isko Brandt"), _args(note="x"), None, {}):
-        assert (await door.execute(TEXT_TOOL, arguments)).error == "not that one"
+        assert (await door.execute(TEXT_TOOL, arguments)).error == WORDING.not_confirmed
     assert desk.calls == []
 
 
@@ -700,7 +708,7 @@ async def test_a_message_that_does_not_pass_never_reaches_the_tool(arguments, co
     door = _door(desk)
     refused = await door.execute(TEXT_TOOL, arguments)
     assert (refused.ok, refused.side_effect, refused.output, door.refused) == (False, False, "", 1)
-    assert refused.error.startswith("NOT SENT: ") and EXECUTOR_REASONS[code] in refused.error
+    assert refused.error == WORDING.refused.replace("{why}", EXECUTOR_REASONS[code])
     assert desk.calls == []
 
 
@@ -709,9 +717,43 @@ async def test_the_reason_names_the_arguments_and_may_be_the_callers():
     assert "(`as_poem`)" in refused.error and "in `text`" in refused.error
     rules = _rules(findings=lambda text, said: ["truncated", "house_rule"])
     own = await _door(_Desk(), rules=rules, reasons={"truncated": "it is cut"}).execute(TEXT_TOOL, _args())
-    assert "it is cut; the message did not pass a check" in own.error
+    assert own.error == WORDING.refused.replace("{why}", "it is cut; a rule of the house")
     verdict = await _ask(_Judge(), _turn(_call()), rules=rules, reasons={"truncated": "it is cut"})
-    assert "it is cut; the message did not pass a check" in verdict.critique
+    assert verdict.critique == f"LOOK AGAIN / <{TEXT_TOOL}> stays: it is cut; a rule of the house / no more."
+
+
+@pytest.mark.parametrize("code", sorted(EXECUTOR_REASONS))
+async def test_every_byte_around_a_reason_is_the_callers(code):
+    """One frame at the execution and two in front of the judge, whatever the reason is."""
+    rules = _rules(findings=lambda text, said: [code])
+    reasons = {code: f"why {code}: `{{flag}}`, `{{arg}}`, {{why}}, {{tool}}"}
+    why = f"why {code}: `as_poem`, `text`, {{why}}, {{tool}}"
+    refused = await _door(_Desk(), rules=rules, reasons=reasons).execute(TEXT_TOOL, _args())
+    whole = WORDING.check_broke if code == CHECK_FAILED else f"STAYS ({why}) | {{braces}} \u2014 try once more."
+    assert refused.error == whole
+    verdict = await _ask(_Judge(), _turn(_call(), _call()), rules=rules, reasons=reasons)
+    one = f"<{TEXT_TOOL}> stays: {why}"
+    assert verdict.critique == f"LOOK AGAIN / {one}; {one} / no more."
+
+
+@pytest.mark.parametrize("missing", ["refused", "check_broke", "not_confirmed", "no_reason", "rejected", "critique"])
+def test_no_sentence_the_executor_reads_around_a_reason_has_a_default(missing):
+    given = {name: "x {why}" for name in ("refused", "check_broke", "not_confirmed", "no_reason", "rejected",
+                                          "critique")}
+    ExecutorWording(**given)
+    for blank in ("", " \n", None, 7):
+        with pytest.raises(ValueError):
+            ExecutorWording(**{**given, missing: blank})
+    del given[missing]
+    with pytest.raises(TypeError):
+        ExecutorWording(**given)
+
+
+@pytest.mark.parametrize("frame", ["refused", "rejected", "critique"])
+def test_a_frame_with_no_place_for_the_reason_is_not_built(frame):
+    """The executor would be told that the message stays, and not what to correct."""
+    with pytest.raises(ValueError):
+        replace(WORDING, **{frame: "it stays"})
 
 
 async def test_the_day_is_checked_here_unless_the_door_says_it_cannot():
@@ -733,7 +775,10 @@ async def test_the_day_is_checked_here_unless_the_door_says_it_cannot():
 async def test_a_call_nobody_confirmed_goes_to_one_person_or_does_not_go(recipient, code):
     desk = _Desk()
     refused = await _door(desk, recipient=recipient).execute(TEXT_TOOL, _args())
-    assert desk.calls == [] and EXECUTOR_REASONS[code] in refused.error
+    broke = code == CHECK_FAILED
+    assert desk.calls == []
+    assert refused.error == (WORDING.check_broke if broke else WORDING.refused.replace(
+        "{why}", EXECUTOR_REASONS[code]))
 
 
 async def test_who_it_goes_to_is_asked_by_the_name_in_the_call():
@@ -754,12 +799,20 @@ async def test_who_it_goes_to_is_asked_by_the_name_in_the_call():
     assert (await _door(_Desk(), rules=declared, recipient=_raises).execute(GROUP_TOOL, {"text": TEXT})).ok
 
 
-@pytest.mark.parametrize("missing", ["confirmed_calls", "recipient", "rules", "said"])
+@pytest.mark.parametrize("missing", ["confirmed_calls", "recipient", "rules", "said", "wording"])
 def test_the_door_says_what_it_was_not_given(missing):
-    given = {"rules": _rules(), "said": SAID, "confirmed_calls": (), "recipient": None}
+    given = {"rules": _rules(), "said": SAID, "wording": WORDING, "confirmed_calls": (), "recipient": None}
     given.pop(missing)
     with pytest.raises(TypeError):
         ThirdPartyMessageDispatcher(_Desk(), **given)
+
+
+@pytest.mark.parametrize("wording", [None, "STAYS", {"refused": "{why}"}], ids=["none", "text", "mapping"])
+def test_a_door_without_its_sentences_is_not_built(wording):
+    with pytest.raises(TypeError):
+        _door(_Desk(), wording=wording)
+    with pytest.raises(TypeError):
+        PresendJudge(_Judge(), rules=_rules(), said=lambda ctx: SAID, wording=wording)
 
 
 async def test_what_breaks_before_the_send_is_a_refusal_and_what_breaks_in_it_is_not():
@@ -768,7 +821,7 @@ async def test_what_breaks_before_the_send_is_a_refusal_and_what_breaks_in_it_is
     for broken in ({"rules": _rules(guard=_raises)}, {"reasons": {MESSAGE_EMPTY: 7}}):
         refused = await _door(desk, **broken).execute(TEXT_TOOL, _args(text=""  if "reasons" in broken
                                                                        else TEXT))
-        assert not refused.ok and EXECUTOR_REASONS[CHECK_FAILED] in refused.error
+        assert not refused.ok and refused.error == WORDING.check_broke
     assert desk.calls == []
     late = TimeoutError("late")
     with pytest.raises(TimeoutError) as caught:
@@ -822,7 +875,7 @@ def _turn(*held: Any, **meta: Any) -> Any:
 
 
 async def _ask(judge: Any, ctx: Any, **over: Any) -> SuperegoResult:
-    given: "dict[str, Any]" = {"rules": _rules(), "said": lambda ctx: SAID, **over}
+    given: "dict[str, Any]" = {"rules": _rules(), "said": lambda ctx: SAID, "wording": WORDING, **over}
     return await PresendJudge(judge, **given).evaluate(ctx, "backend", limits_prompt="limits")
 
 
@@ -830,7 +883,7 @@ async def test_a_message_that_does_not_pass_is_rejected_without_the_judge():
     judge = _Judge()
     verdict = await _ask(judge, _turn(_call(PLAIN_TOOL), _call(text=PHONE), _call(at="soon")))
     assert judge.read == [] and verdict.approved is False
-    assert verdict.critique.startswith(PRESEND_CRITIQUE_PREFIX)
+    assert verdict.critique.startswith("LOOK AGAIN / <")
     assert EXECUTOR_REASONS[MESSAGE_PII] in verdict.critique
     assert EXECUTOR_REASONS[WHEN_INCOMPLETE] in verdict.critique
     assert PHONE not in verdict.critique and TEXT not in verdict.critique
@@ -873,8 +926,8 @@ async def test_only_the_message_of_the_confirmed_tool_was_checked_before(meta):
     assert (await _ask(judge, _turn(*calls, **meta))).critique == "read"
     rules = _rules(findings=lambda text, said: ["truncated"] if text == TEXT else [])
     verdict = await _ask(judge, _turn(*calls, **meta), rules=rules)
-    assert verdict.approved is False and verdict.critique.count("the held `") == 1
-    assert f"`{GROUP_TOOL}`" in verdict.critique
+    assert verdict.approved is False and verdict.critique.count("> stays: ") == 1
+    assert f"<{GROUP_TOOL}>" in verdict.critique
 
 
 async def test_on_the_turn_of_a_yes_the_judge_is_always_asked():
@@ -936,7 +989,8 @@ async def test_no_approval_is_asked_for_what_failed_or_for_no_message():
 
 
 async def test_the_rest_of_the_stage_is_the_inners():
-    stage = PresendJudge(_Judge(), rules=_rules(), said=lambda ctx: SAID)
+    given: "dict[str, Any]" = {"rules": _rules(), "said": lambda ctx: SAID, "wording": WORDING}
+    stage = PresendJudge(_Judge(), **given)
     assert stage.name == _Judge.name
     assert await stage.voice(None, None, voice_prompt="softly") == "voiced softly"
     assert stage._blocked_response(None, block_message="no") == "no"
@@ -944,7 +998,10 @@ async def test_the_rest_of_the_stage_is_the_inners():
         stage.not_there
     import copy
     assert copy.copy(stage)._blocked_response(None, block_message="no") == "no"
-    assert PresendJudge(object(), rules=_rules(), said=lambda ctx: SAID).name == "superego"
+    assert PresendJudge(object(), **given).name == "superego"
+    del given["wording"]
+    with pytest.raises(TypeError):
+        PresendJudge(object(), **given)
 
 
 # ── the reading of a text ────────────────────────────────────────────────────────────────────

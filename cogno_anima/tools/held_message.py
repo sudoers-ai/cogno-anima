@@ -21,7 +21,8 @@ that returns something else: each is a refusal (:data:`CHECK_FAILED`), and nothi
 
 **Nothing is corrected.** A text the guard would change is refused, not changed: the person would
 otherwise confirm words they were not shown. The library returns codes. The sentence the person reads
-is the caller's, and so is the decision to show them the text.
+is the caller's, and so is the decision to show them the text. So are the ones the executor reads around a
+reason (:class:`ExecutorWording`).
 
 The same list runs in three places, so that no door is looser than another:
 
@@ -39,7 +40,7 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
@@ -78,12 +79,12 @@ __all__ = [
     "MESSAGE_PII",
     "MESSAGE_TOO_LONG",
     "MESSAGE_UNREADABLE",
-    "PRESEND_CRITIQUE_PREFIX",
     "RECIPIENT_NOT_CHECKED",
     "WHEN_INCOMPLETE",
     "WHEN_IN_TEXT",
     "WHEN_NOT_ACCEPTED",
     "WHEN_UNGROUNDED",
+    "ExecutorWording",
     "HeldMessageRefusal",
     "MessageProblem",
     "MessageRules",
@@ -129,9 +130,9 @@ RECIPIENT_NOT_CHECKED = "recipient_not_checked"
 JUDGE_NOT_RUN = "judge_not_run"
 JUDGE_REJECTED = "judge_rejected"
 
-#: What the EXECUTOR reads for each code: ``{flag}`` is the argument that composes at the send and
-#: ``{arg}`` the one that holds the text. Replace any of them, and name the codes of your own checks,
-#: with ``reasons=``.
+#: What the EXECUTOR reads for each code, inside the caller's :class:`ExecutorWording`: ``{flag}`` is
+#: the argument that composes at the send and ``{arg}`` the one that holds the text. Replace any of
+#: them, and name the codes of your own checks, with ``reasons=``.
 EXECUTOR_REASONS: "Mapping[str, str]" = {
     COMPOSED_AT_SEND: (
         "the mode that composes the text only at the moment of the send (`{flag}`) cannot be used, "
@@ -181,17 +182,36 @@ EXECUTOR_REASONS: "Mapping[str, str]" = {
     "wrong_language": "the message is not in the language of this conversation",
     "internal_jargon": "the message carries internal markers or names of tools",
 }
-_REASON_UNKNOWN = "the message did not pass a check it has to pass before it leaves"
 
-#: On the turn of a yes: another call to the confirmed tool.
-_NOT_THE_CONFIRMED_MESSAGE = (
-    "NOT SENT: on this turn the user confirmed one exact message for this tool, and this call is not "
-    "that message, or it has already been sent. Nothing was delivered by this call. Do not call it "
-    "again. Tell the user what was sent, or propose the new text on a turn of its own.")
 
-#: How a critique made by the checks opens, so that whoever reads the judge's ledger can tell it from
-#: the model's.
-PRESEND_CRITIQUE_PREFIX = "PRE-SEND CHECK (deterministic, on the exact text of the held message)"
+@dataclass(frozen=True)
+class ExecutorWording:
+    """The sentences the EXECUTOR reads around a reason. No default: a model reads them, so they are the
+    caller's, to the byte. ``{why}`` is where the reasons go, one for each code, joined by ``"; "``; a
+    frame without it is not built, because the executor would not learn what to correct."""
+
+    #: At the execution, around the reasons of a message that did not pass.
+    refused: str
+    #: At the execution, whole, when a check could not be made. Nothing was sent.
+    check_broke: str
+    #: On the turn of a yes, whole, for any other call to the confirmed tool and for a second one.
+    not_confirmed: str
+    #: What stands for a code that has no reason in ``reasons=``.
+    no_reason: str
+    #: In front of the judge, for ONE held message. ``{tool}`` is its tool.
+    rejected: str
+    #: In front of the judge, around all of them. Whoever reads the judge's ledger has this frame to tell
+    #: the critique from a model's.
+    critique: str
+
+    def __post_init__(self) -> None:
+        for sentence in fields(self):
+            text = getattr(self, sentence.name)
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError(f"{sentence.name} is a sentence")
+            if sentence.name in ("refused", "rejected", "critique") and "{why}" not in text:
+                raise ValueError(f"{sentence.name} has a place for the reason, {{why}}")
+
 
 #: A code is a word of ours or the caller's. Whatever else a caller's check answers is a check that
 #: did not work, and its text is written nowhere.
@@ -581,14 +601,17 @@ def stamp_the_hold(rows: "Optional[Iterable[Any]]", stamps: Any, *, facts: CallF
 
 
 # ── the same checks at the execution ─────────────────────────────────────────────────────────
-def _why(codes: "Sequence[str]", declared: DeclaredMessage, reasons: "Mapping[str, str]") -> str:
-    return "; ".join(reasons.get(c, _REASON_UNKNOWN).replace("{flag}", declared.composed)
+def _whole(wording: Any) -> ExecutorWording:
+    """The wording, checked where the door is built: at the refusal nobody is there to correct it."""
+    if not isinstance(wording, ExecutorWording):
+        raise TypeError("wording is an ExecutorWording")
+    return wording
+
+
+def _why(codes: "Sequence[str]", declared: DeclaredMessage, reasons: "Mapping[str, str]",
+         wording: ExecutorWording) -> str:
+    return "; ".join(reasons.get(c, wording.no_reason).replace("{flag}", declared.composed)
                      .replace("{arg}", declared.text) for c in codes)
-
-
-def _refusal_of(why: str) -> str:
-    return (f"NOT SENT: {why}. Nothing was delivered. Correct it and call again, or tell the user "
-            "plainly that it was not sent and why.")
 
 
 class ThirdPartyMessageDispatcher:
@@ -607,7 +630,7 @@ class ThirdPartyMessageDispatcher:
 
     ``confirmed_calls`` is ``mk.EGO_CONFIRMED_CALLS``. ``recipient(name)`` returns the
     :class:`~cogno_anima.tools.held_recipient.Recipient` of a name, for the calls nobody confirmed.
-    Neither has a default. ``recipient=None`` says that the send itself refuses a name that is not one
+    ``wording`` is what the executor reads. None of them has a default. ``recipient=None`` says that the send itself refuses a name that is not one
     person; where it does not, a message can reach the wrong one. ``check_day`` is
     :func:`message_problem`'s."""
 
@@ -617,11 +640,11 @@ class ThirdPartyMessageDispatcher:
         *,
         rules: MessageRules,
         said: TurnSaid,
+        wording: ExecutorWording,
         confirmed_calls: "Optional[Iterable[Any]]",
         recipient: "Optional[Callable[[Any], Recipient]]",
         check_day: bool = True,
         reasons: "Optional[Mapping[str, str]]" = None,
-        not_confirmed: str = _NOT_THE_CONFIRMED_MESSAGE,
     ) -> None:
         self._inner = inner
         self._rules = rules
@@ -631,7 +654,7 @@ class ThirdPartyMessageDispatcher:
         self._recipient = recipient
         self._check_day = check_day
         self._reasons = {**EXECUTOR_REASONS, **dict(reasons or {})}
-        self._not_confirmed = not_confirmed
+        self._wording = _whole(wording)
         #: How many calls this instance refused.
         self.refused = 0
         bind_delegated(self, inner, "is_mutating", "requires_confirmation")
@@ -647,7 +670,7 @@ class ThirdPartyMessageDispatcher:
             except Exception as exc:      # noqa: BLE001 — it broke before the send: nothing left
                 log.warning("event=message_door_failed tool=%s error=%s — the message does not leave",
                             name, type(exc).__name__)
-                error = _refusal_of(EXECUTOR_REASONS[CHECK_FAILED])
+                error = self._wording.check_broke
             if error:
                 self.refused += 1
                 return ToolResult(output="", ok=False, side_effect=False, error=error)
@@ -658,13 +681,14 @@ class ThirdPartyMessageDispatcher:
         if declared.tool in self._confirmed_tools:
             if take_confirmed(self._rows, declared.tool, arguments):
                 return ""
-            why, error = "not_the_confirmed_message", self._not_confirmed
+            why, error = "not_the_confirmed_message", self._wording.not_confirmed
         else:
             codes = message_problem(declared.tool, arguments, rules=self._rules, said=self._said,
                                     check_day=self._check_day).codes or self._who(declared, arguments)
             if not codes:
                 return ""
-            why, error = codes[0], _refusal_of(_why(codes, declared, self._reasons))
+            why, error = codes[0], self._wording.check_broke if CHECK_FAILED in codes else (
+                self._wording.refused.replace("{why}", _why(codes, declared, self._reasons, self._wording)))
         log.info("event=message_refused_at_execute reason=%s", why)
         return error
 
@@ -714,8 +738,8 @@ class PresendJudge:
     """The SUPEREGO stage with the checks of a held message in front of its judge.
 
     A refusal of :func:`message_problem` that only the gate after the loop sees comes too late: no pass
-    is left to write the message again. Here it is a REJECTION, made without a model, whose critique is
-    the reason for the executor. A turn whose held messages pass, or that holds none, goes to the
+    is left to write the message again. Here it is a REJECTION, made without a model (its metrics say
+    ``heuristic``), whose critique is the reason for the executor, in the caller's ``wording``. A turn whose held messages pass, or that holds none, goes to the
     judge underneath as it came. So does everything else the stage does.
 
     **A yes waives the checks of the tool it was given to, and of no other.** That message was checked
@@ -733,6 +757,7 @@ class PresendJudge:
         *,
         rules: MessageRules,
         said: "Callable[[Any], TurnSaid]",
+        wording: ExecutorWording,
         approve: "Optional[Callable[[Any], Any]]" = None,
         reasons: "Optional[Mapping[str, str]]" = None,
     ) -> None:
@@ -741,6 +766,7 @@ class PresendJudge:
         self._said = said
         self._approve = approve
         self._reasons = {**EXECUTOR_REASONS, **dict(reasons or {})}
+        self._wording = _whole(wording)
         self.name = getattr(inner, "name", "superego")
 
     async def evaluate(self, ctx: Any, backend: Any, *, limits_prompt: str) -> Any:
@@ -775,15 +801,12 @@ class PresendJudge:
             codes = (CHECK_FAILED,) if said is None else message_problem(
                 declared.tool, _row_of(call)[1], rules=self._rules, said=said).codes
             if codes:
-                parts.append(f"the held `{declared.tool}` message was NOT proposed: "
-                             f"{_why(codes, declared, self._reasons)}")
+                parts.append(self._wording.rejected.replace("{tool}", declared.tool).replace(
+                    "{why}", _why(codes, declared, self._reasons, self._wording)))
                 log.info("event=presend_rejected reason=%s", codes[0])
         if not parts:
             return "", True
-        return (f"{PRESEND_CRITIQUE_PREFIX}: " + "; ".join(parts) + ". Write the message again as the "
-                "words the recipient will read, with what the user asked to pass on: the question or "
-                "the fact itself, not an announcement of it. Hold it again with the same tool. "
-                "Nothing was sent."), True
+        return self._wording.critique.replace("{why}", "; ".join(parts)), True
 
     def _approves(self, ctx: Any) -> bool:
         if self._approve is None:

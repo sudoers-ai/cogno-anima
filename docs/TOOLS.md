@@ -263,6 +263,11 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   be read is `when_incomplete`, what the scheduler does not take is `when_not_accepted`, and only an absent,
   null or blank argument is a message for now. `MessageRules` is the caller's half, and what decides in it
   has no default. The library returns codes; the sentence the person reads is the caller's.
+  **So is what the executor reads around a reason**: `ExecutorWording` has a frame for a refusal at the
+  execution, a sentence for a check that broke and for a call that is not the confirmed one, two frames for the
+  critique in front of the judge, and what stands for a code without a reason. All six are required, at both
+  doors, and are rendered to the byte. The reasons inside them are `EXECUTOR_REASONS` for each code that
+  `reasons=` does not replace.
   On the turn of a yes `ThirdPartyMessageDispatcher` runs the confirmed call and no other, once, as
   `ConfirmedCallDispatcher` does, and it is the wrapper that `leave_third_party=True` leaves those tools to.
   `PresendJudge` wraps the SUPEREGO stage: a message that does not pass is a rejection made without a model,
