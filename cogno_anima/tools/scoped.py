@@ -134,7 +134,8 @@ class RolePolicy:
 
     ``pin_host_id`` and ``own_listing_only`` are about :class:`RowTools`. The first holds the agenda
     writes to the caller's own agenda. The second says the role holds its own rows only, so a caller
-    with no id lists and changes none; without the first, the role books for itself as a visitor does.
+    with no id lists and changes none, and a tool of rows that does not declare ``identity_id``, and so
+    cannot check whose the row is, is refused; without the first, the role books for itself as a visitor does.
 
     ``model_fills`` are the exceptions, as pairs ``(tool, argument)``: an argument of the module's table,
     or the ``host_id`` of an agenda write, that THIS role's model fills in THIS tool. A role that sees
@@ -193,9 +194,10 @@ class RowTools:
     ``row_writes``
         change a row they know only by its id (cancel, reschedule, confirm). They cannot tell whose row
         it is, so ``identity_id`` and ``role`` always travel, declared or not, and **the tool has to
-        check the row against them**.
+        check the row against them**. One that does not declare ``identity_id`` says it does not check,
+        so it is refused to a visitor and to a role with ``own_listing_only``.
     ``listings``
-        list rows. The same two travel, and what the model would narrow or widen the list by
+        list rows. The same two travel, the same refusal holds, and what the model would narrow or widen the list by
         (``with_name``, ``host_id``, ``guest_id``) is removed: the tool answers with what they may see.
     ``bookings``
         create a row for somebody. A visitor books for themselves: ``guest_id`` is their id, and
@@ -484,14 +486,21 @@ class RoleScopedDispatcher(_Scope):
         return (self._visitor or self._policy.pin_host_id
                 or (name, _OWNER) not in self._policy.model_fills)
 
-    def _nobodys(self, name: str) -> bool:
-        """Is this a call about the caller's own rows, made by a caller nobody knows the id of?"""
-        if self._facts[_ID]:
-            return False
-        if name in self._rows.agenda_writes:
-            return self._own_agenda(name)
+    def _own_rows(self, name: str) -> bool:
+        """Is this a tool of rows, called by somebody who holds only their own?"""
         return (name in self._rows.row_writes | self._rows.listings
                 and (self._visitor or self._policy.own_listing_only))
+
+    def _out_of_scope(self, name: str, declared: "Optional[frozenset[str]]") -> str:
+        """Why a call the role holds does not go down, or ``""``. ``declared`` is what the source says of
+        the tool now."""
+        if declared is None and (self._offered_only is None or name in self._offered_only):
+            return "not_offered"
+        own_rows = self._own_rows(name)
+        if not self._facts[_ID] and (own_rows or (name in self._rows.agenda_writes and self._own_agenda(name))):
+            return "no_id"
+        # The host writes the id all the same, and a tool that does not declare it does not read it.
+        return "undeclared_id" if own_rows and "identity_id" not in (declared or ()) else ""
 
     # ── the call ───────────────────────────────────────────────────────────
     async def execute(self, name: str, arguments: dict) -> Any:
@@ -499,10 +508,9 @@ class RoleScopedDispatcher(_Scope):
         if not self._permitted(name) or name in self._policy.refused:
             return self._refuse(name, ROLE_REFUSAL, "role")
         declared = self._offered(name)
-        if declared is None and (self._offered_only is None or name in self._offered_only):
-            return self._refuse(name, ROLE_REFUSAL, "not_offered")
-        if self._nobodys(name):
-            return self._refuse(name, ROLE_REFUSAL, "no_id")
+        why = self._out_of_scope(name, declared)
+        if why:
+            return self._refuse(name, ROLE_REFUSAL, why)
         args = dict(arguments)
         for argument, fact in self._host_writes(name, declared or frozenset()).items():
             value = await self._value(fact)

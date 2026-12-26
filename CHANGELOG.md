@@ -95,7 +95,8 @@
   tool: the policies and the tools that act on somebody's rows (`RowTools`) are arguments. An unknown role is
   a guest, `allowed=None` is no tool, a table given as a mapping and an `own_id` that is not a text raise `ValueError`,
   a source that does not say whether a tool needs a confirmation is asked
-  about, a permitted tool the source does not offer does not run, and no attribute of the source is reachable
+  about, a permitted tool the source does not offer does not run, a tool of rows that does not declare `identity_id` is
+  refused to whoever holds only their own, and no attribute of the source is reachable
   unless `forward` names it. Who fills an argument, the list nobody gave, the source that does not say and the
   tool that is not offered each have a named option that loosens it (`model_fills`, `allow_unlisted`,
   `run_unclassified`, `offered_only`); an unknown role has none. `policy_for`, `merge_policies` and

@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import inspect
+import itertools
 import json
 import logging
 import random
@@ -552,9 +553,11 @@ def test_a_role_that_runs_every_agenda_is_named_in_its_policy():
                                           ({**ME, "own_role": "OWNER"}, "GUEST")],
                          ids=["visitor", "staff", "unknown_role"])
 def test_a_change_of_a_row_always_says_who_asks_for_it(caller, role):
-    """Declared or not: the tool cannot tell whose the row is, and reads no role as no question."""
-    for fills in ((), {(CANCEL, "role"), (CANCEL, "identity_id")}):
-        scoped = _at_the_shed(flags={"model_fills": fills}, **caller)
+    """The tool cannot tell whose the row is, and reads no role as no question. The role travels declared
+    or not; the id too, to a caller who is not held to their own rows."""
+    declared = [("identity_id",), ("identity_id", "role")] + ([()] if caller is STAFF else [])
+    for fills, who in itertools.product(((), {(CANCEL, "role"), (CANCEL, "identity_id")}), declared):
+        scoped = _scoped(_Shed(_tool(CANCEL, "outing", *who)), flags={"model_fills": fills}, **caller)
         assert _sent(scoped, CANCEL, outing="o-9", identity_id="somebody", role="ADMIN") == {
             "outing": "o-9", "identity_id": "r-41", "role": role}
 
@@ -573,6 +576,26 @@ def test_somebody_with_only_their_own_rows_and_no_id_has_none(name):
         assert _refused(_at_the_shed(flags=flags, **{**caller, "own_id": " "}), name)
     # A role that is not held to its own rows goes on, and the tool reads that no id came.
     assert _sent(_at_the_shed(**{**STAFF, "own_id": ""}), name, identity_id="x") == {"role": "EMPLOYEE"}
+
+
+@pytest.mark.parametrize("name", [CANCEL, OUTINGS])
+def test_a_tool_that_cannot_tell_whose_row_it_is_does_not_run_for_somebody_with_only_their_own(name, caplog):
+    """The tool forgot to declare ``identity_id``: it cancels, or lists, whatever row it is pointed at."""
+    source = _Shed(_tool(name, "outing", "role"))
+    for caller, flags in ((VISITOR, {}), (VISITOR, {"pin_identity_id": True}), (STAFF, OWN_ROWS),
+                          (STAFF, {"own_listing_only": True})):
+        for always in ((), name):
+            caplog.clear()
+            with caplog.at_level(logging.INFO):
+                assert _refused(_scoped(source, flags=flags, always_allow=always, **caller), name, outing="o-9")
+            assert [r.getMessage() for r in caplog.records] == [
+                "event=tool_out_of_scope reason=undeclared_id"]
+    # Nobody read what a tool the source does not offer declares: it is held to the same.
+    unseen = _scoped(_Shed(), allowed={name}, offered_only=(), **VISITOR)
+    assert _refused(unseen, name, outing="o-9")
+    # A role that holds every row does not depend on the check.
+    assert _sent(_scoped(source, **STAFF), name, outing="o-9") == {
+        "outing": "o-9", "identity_id": "r-41", "role": "EMPLOYEE"}
 
 
 def test_a_visitor_books_for_themselves_and_the_team_for_whoever_it_names():

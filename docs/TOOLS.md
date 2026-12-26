@@ -410,7 +410,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   - **`RowTools`** has four tables and no default, because a tool left out of them loses its scoping without
     a word. An `agenda_writes` tool gets the caller's own id in `host_id`, unless `model_fills` opens it. A
     `row_writes` tool always gets `identity_id` and `role`, declared or not, and **has to check the row
-    against them**. A `listings` tool gets the same two and loses the filters by person. In a `bookings` tool a
+    against them**. One that does not declare `identity_id`, a list included, is refused to whoever holds only
+    their own rows (a visitor, a role with `own_listing_only`): it says it checks nothing. A `listings` tool gets the same two and loses the filters by person. In a `bookings` tool a
     visitor books for themselves. A caller with no id, who holds only their own rows, lists and changes none.
     An `own_id` that is not a text (a number, a `UUID`) raises `ValueError`; blank or `None` is no id.
   - **`merge_policies` never opens what one of its tables closed.** A flag any table sets is set. The one pair

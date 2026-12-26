@@ -174,7 +174,7 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.repeat_guard` | `write_refused_unguarded` | INFO | a host that has no repeat guard refused a write, or a call nobody could classify; the name the executor wrote is not here |
 | `cogno_anima.tools.scoped` | `identity_directory_unreadable` (`error`) | WARNING | the caller's directory raised, or answered something that is no list; the tool is called without it, and it is not read again this turn |
 | `cogno_anima.tools.scoped` | `own_address_check_failed` (`error`) | WARNING | the caller's `check_address` raised; the tool gets no address |
-| `cogno_anima.tools.scoped` | `tool_out_of_scope` (`reason`) | INFO | a call was refused before it reached the source. `reason`: `role` (the role does not hold the tool, or refuses it), `not_offered` (the source does not offer it now), `no_id` (it acts on the caller's own rows and nobody knows their id), `person` (this person's own list does not hold it); the name the executor wrote is not here |
+| `cogno_anima.tools.scoped` | `tool_out_of_scope` (`reason`) | INFO | a call was refused before it reached the source. `reason`: `role` (the role does not hold the tool, or refuses it), `not_offered` (the source does not offer it now), `no_id` (it acts on the caller's own rows and nobody knows their id), `undeclared_id` (the caller holds only their own rows, and the tool does not declare the id it would check them by: the tool's schema is what to fix), `person` (this person's own list does not hold it); the name the executor wrote is not here |
 | `cogno_anima.tools.scoped` | `tool_schema_unreadable` (`count`) | WARNING | that many tools of the source have no name or no readable arguments; they are not offered |
 | `cogno_anima.tools.terminal_once` | `terminal_repeat_blocked` (`tool`) | INFO | a terminal tool was called again on the same turn; the first outcome was returned and nothing ran |
 | `cogno_anima.tools.write_policy` | `policy_unreadable` (`tool`) | WARNING | a policy method raised or did not answer with a boolean; the strict answer is used |
@@ -317,7 +317,7 @@ There is no class for text, and no digest is logged today.
 | `read` | closed | how a verdict or a boolean was read (`VALID_VERDICT_READS`) |
 | `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`, `token_ceiling`), or why the asked clock let a call run or asked about it (the values are on its rows); otherwise a literal. In `cogno_anima.tools.repeat_guard`, why a call could not be named or looked up, or which write of the bookkeeping failed (the values are on its rows) |
 | `reason` in `cogno_anima.tools.held_message` | name | the code of the refusal: one of the module's, or the one a check of the HOST answered with, which is a word of at most 48 lower-case letters, digits and `_`. Anything else a check answers is `check_failed` and is not written |
-| `reason` in `cogno_anima.tools.scoped` | closed | why a call was out of the caller's scope: `role`, `not_offered`, `no_id` or `person` |
+| `reason` in `cogno_anima.tools.scoped` | closed | why a call was out of the caller's scope: `role`, `not_offered`, `no_id`, `undeclared_id` or `person` |
 | `refused` | count | a boolean: the reply declared a refusal/limit the approved draft did not |
 | `repairs` | closed | the repair marks of the reply, comma-joined (`-` when none) |
 | `retried_len` | count | the length of the second rewrite |
