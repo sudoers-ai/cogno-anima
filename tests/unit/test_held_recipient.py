@@ -492,9 +492,24 @@ def test_the_calls_that_resolved_are_kept_and_the_others_are_asked_about():
 
 def test_the_most_common_batch_has_nobody_apart():
     held = [_call(), _call("brandt")]
-    split = split_unresolved(held, _align(held))
+    records = _align(held)
+    split = split_unresolved(held, records)
     assert split is not None and split.kept == held and split.apart == []
-    assert split_unresolved(None, []) == ([], [])      # type: ignore[arg-type]
+    assert split.records == records
+    assert split_unresolved(None, []) == ([], [], [])      # type: ignore[arg-type]
+
+
+def test_the_records_of_what_is_kept_say_the_places_it_has_now():
+    held = [_call("Nobody Here"), _call(tool=PLAIN_TOOL), _call(), _call("wren"), _call("brandt")]
+    records = _align(held)
+    split = split_unresolved(held, records)
+    assert split is not None and split.kept == [held[1], held[2], held[4]]
+    assert [(r.index, r.tool, r.recipient.person, r.name) for r in split.records] == [
+        (1, TEXT_TOOL, WREN, "oduya"), (2, TEXT_TOOL, ISKO, "brandt")]
+    # The ones to ask about keep the place they had, and nothing is written in the caller's records.
+    assert [record.index for _call_of_it, record in split.apart] == [0, 3]
+    assert [record.index for record in records] == [0, 2, 3, 4]
+    assert split_unresolved(split.kept, split.records) == (split.kept, [], split.records)
 
 
 @pytest.mark.parametrize("name", ["Tove Lindqvar", None], ids=["self", "unreadable"])

@@ -66,9 +66,11 @@ from cogno_anima.tools.held_recipient import (
     HeldRecipient,
     Person,
     Recipient,
+    align_held_recipients,
+    split_unresolved,
 )
 from cogno_anima.types import StageMetrics, SuperegoResult, ToolResult
-from tests.unit.test_held_recipient import GROUP_TOOL, PLAIN_TOOL, TEXT_TOOL, Facts
+from tests.unit.test_held_recipient import GROUP_TOOL, ME, PEOPLE, PLAIN_TOOL, TEXT_TOOL, Facts
 
 TEXT = "The tide is in and the kites are dry."
 PHONE = "Call me on (11) 98765-4321 tonight."
@@ -412,6 +414,15 @@ def test_a_recipient_nobody_checked_is_not_proposed(recipients):
 def test_only_the_records_of_the_check_are_records():
     alike = SimpleNamespace(index=0, tool=TEXT_TOOL, recipient=Recipient(ONE, WREN), name="oduya")
     assert _refusal(recipients=[alike]).code == CHECK_FAILED
+
+
+def test_what_is_left_after_the_split_passes_the_next_door():
+    held = [_call(to="nobody"), _call(), _call(PLAIN_TOOL), _call(text="The kites are dry.")]
+    split = split_unresolved(held, align_held_recipients(held, facts=Facts(), people=PEOPLE, sender=ME))
+    assert split is not None and split.kept == held[1:]
+    assert _refusal(split.kept, recipients=split.records) is None
+    # The records of another batch are still not the ones of this one.
+    assert _refusal(split.kept, recipients=split.records[:1]).code == RECIPIENT_NOT_CHECKED
 
 
 def test_a_reason_about_the_whole_proposal_names_no_call():

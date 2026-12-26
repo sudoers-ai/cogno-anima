@@ -248,6 +248,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   registered under one name are `SEVERAL` whatever the rule says, and a character no screen shows does not
   make it another name. The registered name is written into the
   call, so the name in the proposal is the one the send finds; `write_label=False` leaves the executor's.
+  `split_unresolved` parts the calls to ask about (`apart`) from the ones that go on (`kept`), and gives the
+  `records` of these with the places they have now: hand both to `held_message_refusal`.
 - **`held_message_refusal`/`message_problem`/`ThirdPartyMessageDispatcher`/`PresendJudge`**
   (`tools/held_message.py`) — one list of checks for a message to another person, in three places: before
   the proposal, in front of the judge (so the executor can write it again inside the loop) and at the

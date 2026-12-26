@@ -30,14 +30,15 @@ what a person SEES as one: a character no screen shows makes no second name
 
 :func:`align_held_recipients` does it for the calls a turn holds, and writes the REGISTERED name into
 the argument, so that the name in the proposal is the one the send finds.
-:func:`split_unresolved` separates the calls that can be proposed from those to ask about.
+:func:`split_unresolved` separates the calls that can be proposed, with their records, from those to
+ask about.
 """
 
 from __future__ import annotations
 
 import logging
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import islice
 from typing import Any, Callable, Iterable, Mapping, NamedTuple, Optional, Sequence
 
@@ -347,11 +348,13 @@ def align_held_recipients(
 
 
 class SplitHeld(NamedTuple):
-    """``kept`` can be proposed as they are; ``apart`` are the calls to ask about, each with its
-    record."""
+    """``kept`` can be proposed as they are, with ``records`` as THEIR records: the place of each one is
+    its place in ``kept``, which is what the check before the proposal reads. ``apart`` are the calls to
+    ask about, each with its record as it was."""
 
     kept: "list[Any]"
     apart: "list[tuple[Any, HeldRecipient]]"
+    records: "list[HeldRecipient]"
 
 
 def split_unresolved(held: "Sequence[Any]", records: Any) -> Optional[SplitHeld]:
@@ -371,5 +374,6 @@ def split_unresolved(held: "Sequence[Any]", records: Any) -> Optional[SplitHeld]
         return None
     apart = [(call, of[i]) for i, call in enumerate(calls)
              if i in of and of[i].recipient.outcome != ONE]
-    kept = [call for i, call in enumerate(calls) if i not in of or of[i].recipient.outcome == ONE]
-    return SplitHeld(kept, apart)
+    places = [i for i in range(len(calls)) if i not in of or of[i].recipient.outcome == ONE]
+    return SplitHeld([calls[i] for i in places], apart,
+                     [replace(of[i], index=now) for now, i in enumerate(places) if i in of])
