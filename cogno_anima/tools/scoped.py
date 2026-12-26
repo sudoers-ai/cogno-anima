@@ -372,7 +372,8 @@ class RoleScopedDispatcher(_Scope):
     library's closed set; ``own_name``; ``own_email``, given only as the ONE address that
     ``check_address(own_email)`` returns, so with no check, or one that raises or returns nothing, no
     address is given; ``said``, the message of the turn; ``active_persona``, who is answering. A blank
-    one is absent.
+    one, or ``None``, is absent. An ``own_id`` that is there and is not a text (a number, a ``UUID``)
+    raises ``ValueError``: read as absent, it would make somebody the host knows a caller with no rows.
 
     ``identity_directory`` is a coroutine function that returns the rows of :func:`identity_directory`.
     It is awaited when a tool that declares the argument is called by a role that gets it, once in the
@@ -400,6 +401,8 @@ class RoleScopedDispatcher(_Scope):
                          run_unclassified=run_unclassified)
         if not isinstance(rows, RowTools):
             raise ValueError("rows has to be a RowTools; NO_ROW_TOOLS says there are none")
+        if own_id is not None and not isinstance(own_id, str):
+            raise ValueError("own_id has to be a text")
         self._policy = RolePolicy(allowed=frozenset()) if policy is None else policy
         self._rows = rows
         staff = sanitize_reader_role(own_role)

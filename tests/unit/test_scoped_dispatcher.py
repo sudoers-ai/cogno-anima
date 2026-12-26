@@ -16,6 +16,7 @@ import inspect
 import json
 import logging
 import random
+import uuid
 from collections import UserDict
 from dataclasses import FrozenInstanceError, fields
 from types import SimpleNamespace
@@ -377,6 +378,14 @@ def test_a_caller_the_host_says_nothing_of_is_only_a_role(caplog):
         assert _sent(scoped, **FORGED) == {"role": role or "GUEST"}
         assert _sent(scoped, BOOK, persona_id="another persona") == {}
     assert caplog.text == ""
+
+
+@pytest.mark.parametrize("own_id", [41, 0, False, uuid.UUID(int=41), b"r-41", ["r-41"]],
+                         ids=["number", "zero", "false", "uuid", "bytes", "list"])
+def test_an_id_that_is_not_a_text_is_an_error_and_not_a_caller_with_no_id(own_id):
+    with pytest.raises(ValueError, match="^own_id has to be a text$") as refused:
+        _scoped(_Shed(_tool(PROBE, "identity_id")), **{**ME, "own_id": own_id})
+    assert "41" not in str(refused.value)
 
 
 # the visitor ─────────────────────────────────────────────────────────────────────────────────

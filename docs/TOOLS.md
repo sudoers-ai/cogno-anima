@@ -412,6 +412,7 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     `row_writes` tool always gets `identity_id` and `role`, declared or not, and **has to check the row
     against them**. A `listings` tool gets the same two and loses the filters by person. In a `bookings` tool a
     visitor books for themselves. A caller with no id, who holds only their own rows, lists and changes none.
+    An `own_id` that is not a text (a number, a `UUID`) raises `ValueError`; blank or `None` is no id.
   - **`merge_policies` never opens what one of its tables closed.** A flag any table sets is set. The one pair
     that would open a booking (`own_listing_only` in one table, `pin_host_id` in another: the role stops booking
     for itself and books for whoever it names) raises `ValueError`. A role that needs both has them in one policy.
