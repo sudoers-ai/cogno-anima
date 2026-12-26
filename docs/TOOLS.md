@@ -428,6 +428,10 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     question), and covers a member that is absent, never one that raised or gave no boolean.
     `source_requires_confirmation` and `confirms_itself` are bound when the source has them, and **nothing else
     of the source is reachable** but the names in `forward`.
+  - **What would be refused is refused at once.** `requires_confirmation` is `False` for a tool that `execute`
+    refuses to this caller, whatever the source says, so nobody says yes and only then hears that they may not. If
+    the source starts to offer that tool afterwards, it does not run until the question is put again. A
+    gate ABOVE these wrappers that asks by a rule of its own (a tentative turn, over a write) still asks first.
   - `identity_directory(members, active=…, addresses=…)` builds the team's list, a name and an address for each
     row. Who is active and which address may be written to are the caller's, with no default. The dispatcher awaits
     the list once, when a tool that takes it is called, and one that fails is no list. `own_email` is given only

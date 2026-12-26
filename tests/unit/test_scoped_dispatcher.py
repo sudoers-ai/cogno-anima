@@ -754,6 +754,72 @@ def test_the_executor_asks_before_a_tool_nobody_classified_and_the_yes_runs_it()
         assert source.calls.pop()[0] == PROBE
 
 
+REFUSED_CALLS = {
+    "out_of_the_role": (PROBE, {"allowed": ()}), "refused_by_the_role": (PROBE, {"flags": {"refused": {PROBE}}}),
+    "no_id": (CANCEL, {"own_role": "GUEST"}), "no_id_in_an_agenda": (CLOSE, {"own_role": "ADMIN"}),
+    "undeclared_id": (CANCEL, {"own_role": "GUEST", "own_id": "r-41"}),
+}
+
+
+@pytest.mark.parametrize("name, options", REFUSED_CALLS.values(), ids=list(REFUSED_CALLS))
+def test_a_call_that_would_be_refused_is_refused_at_once_and_nobody_is_asked(name, options):
+    """The person said yes, and only then heard that they may not."""
+    source = _Answers(True, _tool(PROBE), _tool(CANCEL), _tool(CLOSE, "host_id"), _tool("scrap_a_boat"))
+    scoped = _scoped(source, **{"allowed": {PROBE, CANCEL, CLOSE, "scrap_a_boat"}, **options})
+    person = IdentityScopedDispatcher(source, denied={name}, allow_unlisted=True)
+    for wrapper, refusal in ((scoped, ROLE_REFUSAL), (IdentityScopedDispatcher(scoped, allow_unlisted=True),
+                                                      ROLE_REFUSAL), (person, IDENTITY_REFUSAL)):
+        assert wrapper.requires_confirmation(name) is False
+        turn, _ = _executor(wrapper, name, {})
+        errors = [call.error for step in turn.steps for call in step.tool_calls]
+        assert (turn.pending_confirmation, source.calls) == ([], [])
+        assert errors in ([refusal.format(tool=name)], [f"unknown tool {name!r}"])
+        assert wrapper.is_mutating(name) is True, "the read-only mask hides it as before"
+    if options != {"allowed": ()}:
+        assert scoped.requires_confirmation("scrap_a_boat") is True
+
+
+def test_the_gate_of_a_tentative_turn_does_not_ask_for_the_source_about_a_refused_tool():
+    """It asks the source's own word first (``source_requires_confirmation``), on any turn."""
+    source = _Answers(True, _tool(PROBE), _tool("scrap_a_boat"))
+    for build in (lambda inner: _scoped(inner, flags={"refused": {PROBE}}),
+                  lambda inner: IdentityScopedDispatcher(inner, denied=PROBE, allow_unlisted=True)):
+        gate = HesitantWriteDispatcher(build(CompositeDispatcher([source])), turn=TurnSignals(hesitant=False))
+        assert gate.source_requires_confirmation(PROBE) is gate.requires_confirmation(PROBE) is False
+        assert gate.source_requires_confirmation("scrap_a_boat") is True
+        assert gate.requires_confirmation("scrap_a_boat") is True
+
+
+def test_the_question_is_waived_only_where_the_call_is_refused():
+    """Generated policies over a source that wants every tool confirmed: no question, no run."""
+    rng = random.Random(20270307)
+    seen = {True: 0, False: 0}
+    for _ in range(2000):
+        name = rng.choice([PROBE, CLOSE, CANCEL, OUTINGS, BOOK])
+        source = _Answers(True, _tool(name if rng.random() < 0.8 else "another", *(
+            a for a in ("identity_id", "host_id") if rng.random() < 0.6)))
+        scoped = _scoped(source, policy=RolePolicy(
+            allowed={name} if rng.random() < 0.8 else (), refused={name} if rng.random() < 0.2 else (),
+            model_fills={(CLOSE, "host_id")} if rng.random() < 0.5 else (),
+            **{f: rng.random() < 0.4 for f in OWN_ROWS}), always_allow=name if rng.random() < 0.2 else (),
+            offered_only=() if rng.random() < 0.3 else None, own_id=rng.choice(["", "r-41"]),
+            own_role=rng.choice(["GUEST", "EMPLOYEE", "ADMIN"]))
+        asks = scoped.requires_confirmation(name)
+        assert _run(scoped, name).ok is bool(source.calls) is asks
+        seen[asks] += 1
+    assert min(seen.values()) > 400
+
+
+def test_a_tool_that_appears_after_its_question_was_waived_does_not_run_unasked():
+    source = _Answers(True, _tool("tide_table"))
+    scoped = _scoped(source, allowed={PROBE})
+    assert scoped.requires_confirmation(PROBE) is False
+    source.tools.append(_tool(PROBE))
+    assert _refused(scoped, PROBE)
+    assert scoped.requires_confirmation(PROBE) is True      # asked again, it is a question again
+    assert _run(scoped, PROBE).ok
+
+
 def test_an_executor_that_writes_somebody_elses_name_does_not_get_it_through():
     source = _Answers(False, _tool(PROBE, "day", *sorted(WHO)))
     scoped = _scoped(source, flags={"pin_identity_id": True, "inject_role": True}, **ME)

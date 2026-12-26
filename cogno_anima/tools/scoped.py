@@ -323,8 +323,13 @@ class _Scope:
     it needs a confirmation is read as one that DOES need it: a member that is missing, raises or
     answers with something that is no boolean gave no answer.
 
+    **A call that would be refused needs no confirmation**, so nobody says yes and only then hears that
+    they may not. That is the one case where the answer is ``False`` over a source that says otherwise,
+    and it binds the wrapper: a tool that a source starts to offer after its question was waived does not
+    run until it is asked about again.
+
     ``source_requires_confirmation`` and ``confirms_itself``, the finer questions a wrapper above asks,
-    are bound when the source has them. **Nothing else of the source is reachable** except the names in
+    are bound when the source has them, the first with the same exception. **Nothing else of the source is reachable** except the names in
     ``forward``, read from it each time. What a wrapper above asks for and does not find it reads as its
     own strict answer, so a predicate that waives something has to be named here to be heard.
     """
@@ -334,16 +339,35 @@ class _Scope:
         self._inner = inner
         self._always_allow = _tools(always_allow, "always_allow")
         self._run_unclassified = run_unclassified is True
+        self._waived: "dict[str, str]" = {}      # tool -> why its question was not put to anybody
         self._forward = _tools(forward, "forward")
         if any(name.startswith("_") or hasattr(type(self), name) for name in self._forward):
             raise ValueError("forward names a private member, or one this wrapper answers itself")
         bind_delegated(self, inner, "source_requires_confirmation", "confirms_itself")
+        finer = vars(self).get("source_requires_confirmation")
+        if finer is not None:
+            self.source_requires_confirmation = lambda name: not self._waives(name) and finer(name)
 
     def is_mutating(self, name: str) -> bool:
         asked = getattr(self._inner, "is_mutating", None)
         return asked is None or not _answers(asked, name, False)
 
+    def _why_refused(self, name: Any) -> str:
+        """The reason ``execute`` refuses this tool now, or ``""``."""
+        raise NotImplementedError
+
+    def _waives(self, name: Any) -> bool:
+        """Is nobody asked about this tool, because ``execute`` refuses it? What is answered is kept."""
+        why = self._why_refused(name)
+        if not why:
+            self._waived.pop(name, None)
+        elif isinstance(name, str):
+            self._waived[name] = why
+        return bool(why)
+
     def requires_confirmation(self, name: str) -> bool:
+        if self._waives(name):
+            return False
         asked = getattr(self._inner, "requires_confirmation", None)
         if asked is None:
             return not self._run_unclassified
@@ -442,7 +466,7 @@ class RoleScopedDispatcher(_Scope):
                         "no readable arguments; it is not offered", len(unread))
         return out
 
-    def _offered(self, name: str) -> "Optional[frozenset[str]]":
+    def _offered(self, name: Any) -> "Optional[frozenset[str]]":
         """The arguments the source declares for ``name`` now, or ``None`` when it does not offer it."""
         found: "Optional[frozenset[str]]" = None
         for tool in self._inner.tools_schema():
@@ -491,9 +515,14 @@ class RoleScopedDispatcher(_Scope):
         return (name in self._rows.row_writes | self._rows.listings
                 and (self._visitor or self._policy.own_listing_only))
 
-    def _out_of_scope(self, name: str, declared: "Optional[frozenset[str]]") -> str:
-        """Why a call the role holds does not go down, or ``""``. ``declared`` is what the source says of
-        the tool now."""
+    def _why_refused(self, name: Any) -> str:
+        return self._out_of_scope(name, self._offered(name))
+
+    def _out_of_scope(self, name: Any, declared: "Optional[frozenset[str]]") -> str:
+        """Why a call does not go down, or ``""``. ``declared`` is what the source says of the tool now."""
+        # ``refused`` is read here and not in ``_permitted``: the tool stays on the table.
+        if not self._permitted(name) or name in self._policy.refused:
+            return "role"
         if declared is None and (self._offered_only is None or name in self._offered_only):
             return "not_offered"
         own_rows = self._own_rows(name)
@@ -504,11 +533,8 @@ class RoleScopedDispatcher(_Scope):
 
     # ── the call ───────────────────────────────────────────────────────────
     async def execute(self, name: str, arguments: dict) -> Any:
-        # ``refused`` is read here and not in ``_permitted``: the tool stays on the table.
-        if not self._permitted(name) or name in self._policy.refused:
-            return self._refuse(name, ROLE_REFUSAL, "role")
         declared = self._offered(name)
-        why = self._out_of_scope(name, declared)
+        why = self._out_of_scope(name, declared) or self._waived.get(name)
         if why:
             return self._refuse(name, ROLE_REFUSAL, why)
         args = dict(arguments)
@@ -584,10 +610,14 @@ class IdentityScopedDispatcher(_Scope):
             return False
         return self._allow_unlisted if self._allowed is None else name in self._allowed
 
+    def _why_refused(self, name: Any) -> str:
+        return "" if self._permitted(name) else "person"
+
     def tools_schema(self) -> "list[dict]":
         return [tool for tool in self._inner.tools_schema() if self._permitted(_declared(tool)[0])]
 
     async def execute(self, name: str, arguments: dict) -> Any:
-        if not self._permitted(name):
-            return self._refuse(name, IDENTITY_REFUSAL, "person")
+        why = self._why_refused(name)
+        if why:
+            return self._refuse(name, IDENTITY_REFUSAL, why)
         return await self._inner.execute(name, arguments)
