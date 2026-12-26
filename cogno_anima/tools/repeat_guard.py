@@ -16,8 +16,13 @@ the guard left out.
 declares to be the ERRAND (:class:`RepeatRule`). An argument declared ``aside`` makes no difference
 between two calls. An argument in neither list refuses the call (:data:`UNDECLARED_ARGUMENT`): it
 might be the one that changes to send the same thing twice, or the one that makes two errands
-different, and nobody said which. Characters no screen shows are not a difference between two texts
-(:mod:`cogno_anima.security.visible_text`).
+different, and nobody said which.
+
+**What is not a difference between two calls.** Characters no screen shows
+(:mod:`cogno_anima.security.visible_text`). A blank argument: it is the same as one that is left out.
+The spelling of a whole date and hour: ``2031-05-04T16:30``, ``2031-05-04 16:30:00`` and the same
+instant with a zone are one time, in the guard's ``tz``. A model writes the same message in all of
+these ways, and each way with a key of its own is one more time the message goes out.
 
 **One guard, two doors.**
 
@@ -46,8 +51,9 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from dataclasses import dataclass
-from datetime import datetime, timezone, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any, Awaitable, Callable, Iterable, Mapping, Optional, Protocol, Union, runtime_checkable
 
 from cogno_anima.errors import CognoError
@@ -337,6 +343,47 @@ def family_key(company: str, tool: str) -> str:
     return hashlib.sha256(f"{company}\x1f{tool}".encode("utf-8")).hexdigest()
 
 
+# ── one spelling for what says the same ──────────────────────────────────────────────────────
+#: A text that is a whole date and hour and nothing else.
+_WHOLE_TIME = re.compile(
+    r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[Tt]|\s+)(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:[.,](\d{1,6})\d*)?)?"
+    r"\s*(?:([Zz])|([+-])(\d{2}):?(\d{2}))?")
+
+
+def _time_in_one_spelling(text: str, tz: tzinfo) -> str:
+    """``YYYY-MM-DD HH:MM`` on the clock of ``tz`` for a text that is a whole date and hour, with the
+    seconds only when there are any. A time with no zone is on that clock already. Any other text,
+    and a date that is not in the calendar, comes back as it is."""
+    found = _WHOLE_TIME.fullmatch(text.strip())
+    if found is None:
+        return text
+    *numbers, second, fraction, utc, sign, hours, minutes = found.groups()
+    try:
+        year, month, day, hour, minute = map(int, numbers)
+        moment = datetime(year, month, day, hour, minute, int(second or 0), int((fraction or "0").ljust(6, "0")))
+        if utc or sign:
+            ahead = timedelta(hours=int(hours or 0), minutes=int(minutes or 0))
+            zone = timezone(-ahead if sign == "-" else ahead)
+            moment = moment.replace(tzinfo=zone).astimezone(tz).replace(tzinfo=None)
+    except (ValueError, OverflowError):
+        return text
+    whole = not (moment.second or moment.microsecond)
+    return moment.isoformat(sep=" ", timespec="minutes" if whole else "auto")
+
+
+def _as_it_says(value: Any, tz: tzinfo) -> Any:
+    """A visible JSON value without what makes no difference: the blanks of its objects, and the way
+    a time is written."""
+    if isinstance(value, str):
+        return _time_in_one_spelling(value, tz) if value.strip() else ""
+    if isinstance(value, dict):
+        said = {k: _as_it_says(v, tz) for k, v in value.items()}
+        return {k: v for k, v in said.items() if v is not None and v != ""}
+    if isinstance(value, list):
+        return [_as_it_says(v, tz) for v in value]
+    return value
+
+
 # ── the check before the proposal ────────────────────────────────────────────────────────────
 @dataclass(frozen=True)
 class CallCheck:
@@ -421,8 +468,8 @@ class RepeatGuard:
 
     ``rules`` is ``{tool: RepeatRule}``. A tool that is not in it is never looked up, and which tools
     those are is the caller's catalog. ``undoes`` is ``{tool: the tools whose writes it reverses}``.
-    ``clock`` returns the current instant; a naive one is read as UTC. ``tz`` is the zone of the hour
-    the sentences say.
+    ``clock`` returns the current instant; a naive one is read as UTC. ``tz`` is the person's zone: the
+    one of the hour the sentences say, and of a time in the arguments that carries none.
 
     ``notice`` and ``closed_notice`` are :class:`~cogno_anima.tools.idempotency.IdempotentDispatcher`'s:
     the sentence about a repeat, and the one about a store that did not answer. One that raises, or
@@ -495,17 +542,19 @@ class RepeatGuard:
         return _instant(self._clock())
 
     def errand(self, tool: str, arguments: Any) -> "tuple[Optional[dict[str, Any]], str]":
-        """The arguments that name this call, or ``None`` with the reason nobody can name it."""
+        """The arguments that name this call, or ``None`` with the reason nobody can name it. Two calls
+        that say the same have the same ones (see the module docstring)."""
         rule = self._rules[tool]
         if not isinstance(arguments, Mapping) or canonical_arguments(arguments) is None:
             return None, UNREADABLE_ARGUMENTS
         said = {k: visible(v) for k, v in arguments.items() if v is not None}
         if rule.errand == EVERY_ARGUMENT:
-            errand = said
+            errand = _as_it_says(said, self._tz)
         else:
+            # A blank one that nobody declared is refused as any other: it is a name nobody knows.
             if set(said) - set(rule.errand) - set(rule.aside):
                 return None, UNDECLARED_ARGUMENT
-            errand = {k: v for k, v in said.items() if k in rule.errand}
+            errand = _as_it_says({k: v for k, v in said.items() if k in rule.errand}, self._tz)
             if not errand:
                 return None, NO_ERRAND
         try:

@@ -223,7 +223,10 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   **The key is company, actor, tool and the ERRAND**, the arguments the rule declares. An argument
   declared `aside` makes no difference. One that is in neither list refuses the call, because it may be
   what changes to send the same thing twice. `EVERY_ARGUMENT` puts them all in the key and refuses none:
-  it is the weaker reading. Invisible characters make no difference between two texts.
+  it is the weaker reading. **What says the same has one key**: invisible characters make no difference, a
+  blank argument is one that is left out, and a whole date and hour counts in one spelling
+  (`2031-05-04T16:30`, `2031-05-04 16:30:00` and the same instant with a zone), on the clock of the guard's
+  `tz`. A time written in another way counts as it is written.
   **One configuration, two doors.** `.over(dispatcher)` claims, runs and marks; a store that gives no usable
   answer refuses the call, and `run_unchecked=True` in one tool's rule runs it. `await .delivered(held)`
   asks, before a held call is proposed, whether it already went out: `NEW` (`.clear` is `True`),

@@ -460,6 +460,64 @@ async def test_a_different_message_is_never_taken_for_a_twin(second):
     assert await _runs(dict(CARD), second) == 2
 
 
+TIMED = {SEND: RepeatRule(1800, errand=("to", "text", "at"))}
+AT = {**CARD, "at": "2031-05-04 16:30"}
+
+
+@pytest.mark.parametrize("rules", [TIMED, {SEND: RepeatRule(1800, errand=EVERY_ARGUMENT)}],
+                         ids=["declared", "every_argument"])
+@pytest.mark.parametrize("first, second", [
+    (CARD, {**CARD, "at": ""}), ({**CARD, "at": "  \n"}, CARD), ({**CARD, "at": None}, {**CARD, "at": "\u200b"}),
+    (AT, {**CARD, "at": "2031-05-04T16:30"}), (AT, {**CARD, "at": "2031-05-04 16:30:00"}),
+    (AT, {**CARD, "at": " 2031-5-4t16:30:00.000 "}), (AT, {**CARD, "at": "2031-05-04   16:30"}),
+    (AT, {**CARD, "at": "2031-05-04T16:30Z"}), (AT, {**CARD, "at": "2031-05-04T13:30:00-03:00"}),
+    ({**CARD, "at": {"day": "4", "note": ""}}, {**CARD, "at": {"day": "4"}}),
+    ({**CARD, "at": ["2031-05-04T16:30"]}, {**CARD, "at": ["2031-05-04 16:30"]})],
+    ids=["blank", "spaces", "invisible", "letter_t", "seconds", "loose", "wide", "utc", "offset", "nested_blank",
+         "in_a_list"])
+async def test_one_message_has_one_key_however_its_time_is_written(first, second, rules):
+    """Asked before the proposal and at the send: a second yes to the same message sends nothing."""
+    store, desk = InMemoryRepeatStore(), _Desk()
+    await _guard(store, rules=rules).over(desk).execute(SEND, dict(first))
+    check = await _guard(store, rules=rules).delivered([SimpleNamespace(tool=SEND, arguments=second)])
+    await _guard(store, rules=rules).over(desk).execute(SEND, dict(second))
+    assert (check.state, check.clear, len(desk.calls)) == (DELIVERED, False, 1)
+
+
+@pytest.mark.parametrize("second", [
+    CARD, {**CARD, "at": "2031-05-04 16:31"}, {**CARD, "at": "2031-05-04 16:30:01"},
+    {**CARD, "at": "2031-05-04 16:30:00.5"}, {**CARD, "at": "2031-05-05 16:30"}, {**CARD, "at": "2031-05-04"},
+    {**CARD, "at": "16:30"}, {**CARD, "at": "2031-05-04T16:30-03:00"}, {**CARD, "at": False}],
+    ids=["none", "minute", "second", "fraction", "day", "day_alone", "hour_alone", "elsewhere", "false"])
+async def test_another_time_is_another_errand(second):
+    assert await _runs(dict(AT), second, rules=TIMED) == 2
+
+
+async def test_a_time_with_no_zone_is_the_clock_of_the_guards():
+    store, desk = InMemoryRepeatStore(), _Desk()
+    for at in ("2031-05-04 16:30", "2031-05-04T19:30Z", "2031-05-04T16:30Z"):
+        guard = _guard(store, rules=TIMED, tz=ZoneInfo("America/Recife"))
+        await guard.over(desk).execute(SEND, {**CARD, "at": at})
+    assert [a["at"] for _, a in desk.calls] == ["2031-05-04 16:30", "2031-05-04T16:30Z"]
+
+
+@pytest.mark.parametrize("at", ["2031-02-30 16:30", "2031-05-04 24:00", "9999-12-31T23:59-14:00",
+                                "2031-05-04T16:30+99:99", "see 2031-05-04 16:30"],
+                         ids=["no_such_day", "no_such_hour", "past_the_calendar", "no_such_zone", "inside_a_text"])
+async def test_what_is_not_a_whole_time_counts_as_it_is_written(at):
+    guard = _guard(rules=TIMED)
+    errand, reason = guard.errand(SEND, {**CARD, "at": at})
+    assert reason == "" and errand == {**CARD, "at": at}
+
+
+@pytest.mark.parametrize("arguments", [{"to": "", "text": " "}, {"to": "\u200b", "at": None}],
+                         ids=["blanks", "invisible"])
+async def test_an_errand_of_blanks_is_no_errand(arguments):
+    desk = _Desk()
+    refused = await _guard(rules=TIMED).over(desk).execute(SEND, arguments)
+    assert desk.calls == [] and refused.error == REPEAT_REFUSALS[NO_ERRAND]
+
+
 @pytest.mark.parametrize("arguments, reason", [
     ({**CARD, "note": "x"}, UNDECLARED_ARGUMENT), ({**CARD, "to ": "x"}, UNDECLARED_ARGUMENT),
     ({**CARD, "note": 0}, UNDECLARED_ARGUMENT), ({**CARD, "note": ""}, UNDECLARED_ARGUMENT),
