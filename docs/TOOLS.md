@@ -238,6 +238,25 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   instant is the caller's `clock`. It goes above the gates that may refuse a call and below the recorders:
   a call that raises above it keeps no claim, and one that raises below it does. Fresh per turn. Import
   from `cogno_anima.tools.repeat_guard`.
+- **`HiddenToolsDispatcher`** (`tools/hidden_tools.py`) — the tools in `names` are off the table for one
+  turn: a job that runs with nobody watching must not schedule another one. The condition is the host's; the
+  wrapper gets the names (exact; a bare text is one name), the `refusal` a caller reads (**required**, and a
+  blank one raises `ValueError`: only the host knows what the turn can do instead) and `active`.
+  **It takes the tool away in two places.** The schema loses the entry, and with it whatever is built from
+  the schema: the native list, the list in the prompt of the text path, `EgoResult.tools_offered`, the scope
+  guard's table. And `execute` refuses the call (`ok=False`, no side effect) without reaching the source.
+  **Under the EGO that refusal is not what the model reads**, because the EGO runs no name outside the schema
+  it was given. Native: it answers `unknown tool` and records the call. Text path: its parser does not read the
+  call as one, so nothing is answered or recorded and the words stay in the draft. The refusal is for the other
+  callers of `execute`: a host's own loop, a step that calls a tool by name.
+  A hidden tool **keeps its policy**: both probes answer what the source answers, so gate B is still there for
+  the tools that stay. `active=False` is the source, unchanged, schema object included; only the literal `False`
+  switches the wrapper off, so an answer that went missing hides. `hidden` counts the entries the last
+  `tools_schema()` took out, `refused` the calls. The log line has the phase and a count and no name
+  (`event=tools_hidden`); `on_hidden(phase, count)` lets a host keep a line of its own, and one that raises
+  costs nothing but a warning. It goes around the composed dispatcher, not around one source: inside the router,
+  another source with a tool of the same name would take its place. It does not reach text that names the tool:
+  the persona's prompt, another tool's description, the history. Fresh per turn; two of them add up.
 - **`resolve_recipient`/`align_held_recipients`/`split_unresolved`** (`tools/held_recipient.py`) — a held
   message goes to exactly one person. The people come as `(id, label, company)`, and only the sender's
   company is searched. `ONE` is the only outcome a proposal may go on. The others are `SEVERAL` (with the
@@ -445,7 +464,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
 
 The two recorders, the idempotency guard, the repeat guard, the pre-judge and the gates that only refuse
 (`confirmed_calls`, `terminal_once`, `asked_clock`, `held_message`, `WritesRefusedDispatcher`) bind their policy conditionally (they add
-no verdict of their own, so claiming one would be a lie about the source), and so does the mask. The
+no verdict of their own, so claiming one would be a lie about the source), and so do the two masks (`DeEscalationDispatcher`,
+`HiddenToolsDispatcher`). The
 tentative-turn wrapper overrides `requires_confirmation`, which it tightens, and binds `is_mutating`.
 The provenance guard, the write gate and the router DECLARE it: the first and the last answer the EGO's
 own fail-safe defaults, and the write gate that everything writes, because all three must answer on

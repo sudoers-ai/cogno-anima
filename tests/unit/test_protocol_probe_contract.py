@@ -23,7 +23,8 @@ herdava o buraco.
 
 **Desde que os invólucros do host entraram nesta lib, ela TEM classes com `__getattr__`** —
 `CommitRecordingDispatcher`, `ConfirmArgumentRecordingDispatcher`, `IdProvenanceDispatcher`,
-`IdempotentDispatcher`, `PreJudgeDispatcher`, `HesitantWriteDispatcher`, `DeEscalationDispatcher` —
+`IdempotentDispatcher`, `PreJudgeDispatcher`, `HesitantWriteDispatcher`, `DeEscalationDispatcher`,
+`HiddenToolsDispatcher` —
 e isso NÃO contradiz o que está escrito acima: nelas o `__getattr__` encaminha o que o
 invólucro não medeia (um contador, um predicado de política mais fino que um chamador vai
 buscar abaixo), enquanto os membros que DECIDEM a sonda são ligados à INSTÂNCIA por
@@ -190,6 +191,7 @@ def _build(klass, inner):
                                    ConfirmArgumentRecordingDispatcher,
                                    DeEscalationDispatcher,
                                    HesitantWriteDispatcher,
+                                   HiddenToolsDispatcher,
                                    IdempotentDispatcher,
                                    IdProvenanceDispatcher,
                                    InMemoryIdempotencyStore,
@@ -207,6 +209,7 @@ def _build(klass, inner):
             i, judge=lambda p: None, sink=PreJudgeSink()),
         HesitantWriteDispatcher: lambda i: HesitantWriteDispatcher(i, turn=TurnSignals()),
         DeEscalationDispatcher: lambda i: DeEscalationDispatcher(i, turn=TurnSignals(), allow=()),
+        HiddenToolsDispatcher: lambda i: HiddenToolsDispatcher(i, "x", refusal="not on this turn"),
     }
     assert klass in fabricas, (
         f"`{klass.__name__}` é um invólucro novo desta lib e ninguém lhe deu construtor aqui — "
@@ -217,7 +220,7 @@ def _build(klass, inner):
 def test_the_shipped_wrappers_are_actually_found():
     """Guarda a guarda: um `_shipped_wrappers` que devolvesse `[]` deixaria os dois testes
     seguintes verdes sobre um universo vazio — a forma de defeito que este ficheiro combate."""
-    assert len(_shipped_wrappers()) >= 7
+    assert len(_shipped_wrappers()) >= 8
 
 
 def test_every_wrapper_this_package_ships_binds_its_policy():
