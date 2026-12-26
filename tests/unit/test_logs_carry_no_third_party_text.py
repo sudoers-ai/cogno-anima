@@ -120,6 +120,7 @@ _PINNED: "dict[str, set[str]]" = {
     "pii_risk": {"intent.pii_risk"},
     "read": {"changed_read.read", "verdict.read", "VERDICT_BOOLEAN"},
     "reason": {"interrupt_reason", "passed.reason", "to_ask.reason", "reason", "why"},
+    "reason@cogno_anima.tools.scoped": {"why"},
     "repairs": {"','.join(repairs.marks()) or '-'"},
     "route": {"triad_route"},
     "sentiment": {"intent.sentiment", "ctx.intent.sentiment if ctx.intent else '?'",

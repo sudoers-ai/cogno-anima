@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — a message to another person is checked before the yes, and goes once; a write runs with the hour the person asked for, or does not run; the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
+## Unreleased — a message to another person is checked before the yes, and goes once; a write runs with the hour the person asked for, or does not run; the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; what a role may call, and who is asking; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
 
@@ -87,6 +87,18 @@
   empty table every write asks. What a source says needs confirmation is held whatever the tables say,
   even when the same source calls the tool a read, and a policy that raises or does not answer with a
   boolean is read as the strict answer. → `docs/TOOLS.md`
+- **`cogno_anima.tools.scoped`**: what the person of a turn may see and call. `RoleScopedDispatcher` offers
+  and runs the tools of the caller's `RolePolicy` and no other, and writes the arguments that say who is
+  asking (`identity_id`, `user_id`, `role`, `said`, `identity_label`, `identity_email`,
+  `identity_directory`): the model does not see them, what it writes there never arrives, and one the host
+  has no value for is removed. `IdentityScopedDispatcher` cuts that to one person's list. The package names no
+  tool: the policies and the tools that act on somebody's rows (`RowTools`) are arguments. An unknown role is
+  a guest, `allowed=None` is no tool, a source that does not say whether a tool needs a confirmation is asked
+  about, a permitted tool the source does not offer does not run, and no attribute of the source is reachable
+  unless `forward` names it. Who fills an argument, the list nobody gave, the source that does not say and the
+  tool that is not offered each have a named option that loosens it (`model_fills`, `allow_unlisted`,
+  `run_unclassified`, `offered_only`); an unknown role has none. `policy_for`, `merge_policies` and
+  `identity_directory` build what it takes. Opt-in, and imported by its own path. No prompt moved by a byte. → `docs/TOOLS.md`
 - **`ids_proven_by(tool, arguments, result, *, for_tool, guarded)`** (`cogno_anima.tools`): the ids
   one successful tool result proves for a call to `for_tool`. For a host that decides on its own
   whether an id was read this turn: pass what it returns to `id_was_read`.
