@@ -114,12 +114,12 @@ _PINNED: "dict[str, set[str]]" = {
     "how": {"how"},
     "intent": {"intent.intent_class"},
     "llm": {"'UNKNOWN' if llm_intent_class == 'UNKNOWN' else 'out_of_vocabulary'"},
-    "outcome": {"outcome", "entry.outcome"},
+    "outcome": {"outcome", "entry.outcome", "who.outcome"},
     "part": {"div.part", "not_written.part", "passed.part"},
     "path": {"path"},
     "pii_risk": {"intent.pii_risk"},
     "read": {"changed_read.read", "verdict.read", "VERDICT_BOOLEAN"},
-    "reason": {"interrupt_reason", "passed.reason", "to_ask.reason"},
+    "reason": {"interrupt_reason", "passed.reason", "to_ask.reason", "reason", "why"},
     "repairs": {"','.join(repairs.marks()) or '-'"},
     "route": {"triad_route"},
     "sentiment": {"intent.sentiment", "ctx.intent.sentiment if ctx.intent else '?'",
@@ -140,7 +140,8 @@ _PINNED: "dict[str, set[str]]" = {
     "lang": {"detected_lang"},
     "name": {"name"},
     "persona": {"persona", "vocab._label(ctx.metadata.get(mk.ACTIVE_PERSONA_ID, '?'))"},
-    "tool": {"name", "entry.tool"},
+    "reason@cogno_anima.tools.held_message": {"codes[0]", "refusal.code", "why"},
+    "tool": {"name", "entry.tool", "tool"},
 }
 
 
