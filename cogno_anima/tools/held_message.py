@@ -698,6 +698,17 @@ def _verdict(approved: bool, critique: str = "") -> SuperegoResult:
                              tokens_out=0))
 
 
+def _confirmed_tools(meta: "Mapping[str, Any]") -> "frozenset[str]":
+    """The tools the person said yes to on this turn. ``mk.EGO_CONFIRMED`` names them, in one of the
+    collections gate B reads. ``True`` opens that gate for every tool and names none, so there they are
+    the ones of ``mk.EGO_CONFIRMED_CALLS``, and anything else confirms nothing."""
+    yes = meta.get(mk.EGO_CONFIRMED)
+    if yes is True:
+        return frozenset(tool for tool, _identity in confirmed_rows(meta.get(mk.EGO_CONFIRMED_CALLS)))
+    names = yes if isinstance(yes, (list, set, tuple)) else ()
+    return frozenset(name for name in names if isinstance(name, str))
+
+
 class PresendJudge:
     """The SUPEREGO stage with the checks of a held message in front of its judge.
 
@@ -706,10 +717,14 @@ class PresendJudge:
     the reason for the executor. A turn whose held messages pass, or that holds none, goes to the
     judge underneath as it came. So does everything else the stage does.
 
+    **A yes waives the checks of the tool it was given to, and of no other.** That message was checked
+    when it was proposed, and :class:`ThirdPartyMessageDispatcher` lets no other call to its tool
+    through. One that is held after a yes to something else is new, and is checked like any other.
+
     ``said(ctx)`` gives the turn's :class:`TurnSaid`; one that raises rejects. ``approve(ctx)`` is asked
     when every held message passed and there is at least one, and the literal ``True`` approves them
     WITHOUT the judge. It is for a message with nothing in it that a model wrote. ``None``, the
-    default, always asks the judge."""
+    default, always asks the judge, and so does the turn of a yes."""
 
     def __init__(
         self,
@@ -731,12 +746,13 @@ class PresendJudge:
         ego = getattr(ctx, "ego_result", None)
         meta = getattr(ctx, "metadata", None) or {}
         held = getattr(ego, "pending_confirmation", None)
-        # On the turn of a yes the calls were checked when they were proposed.
-        if held and not meta.get(mk.EGO_CONFIRMED):
-            critique, any_message = self._critique(ctx, held)
+        if held:
+            confirmed = _confirmed_tools(meta)
+            critique, any_message = self._critique(
+                ctx, [call for call in held if _row_of(call)[0] not in confirmed])
             if critique:
                 return _verdict(False, critique)
-            if any_message and self._approves(ctx):
+            if any_message and not meta.get(mk.EGO_CONFIRMED) and self._approves(ctx):
                 log.info("event=presend_approved_without_judge")
                 return _verdict(True)
         return await self._inner.evaluate(ctx, backend, limits_prompt=limits_prompt)

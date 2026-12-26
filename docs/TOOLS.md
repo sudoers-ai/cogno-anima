@@ -262,7 +262,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   On the turn of a yes `ThirdPartyMessageDispatcher` runs the confirmed call and no other, once, as
   `ConfirmedCallDispatcher` does, and it is the wrapper that `leave_third_party=True` leaves those tools to.
   `PresendJudge` wraps the SUPEREGO stage: a message that does not pass is a rejection made without a model,
-  with the reason as the critique. `text_findings` reads a text over the caller's words (`TextPatterns`).
+  with the reason as the critique. A yes waives those checks for the tool it was given to and for no other: a
+  message held after a yes to something else was shown to nobody, and is checked. `text_findings` reads a text over the caller's words (`TextPatterns`).
   Import each from its own module.
 - **`PreJudgeDispatcher` + `PreJudgeSink`/`Proposal`/`PreJudgment`** (`tools/pre_judge.py`, F2.3a) —
   the judge reads a WRITE before it goes out, **in SHADOW**: it changes nothing. For every call the

@@ -824,6 +824,42 @@ async def test_everything_else_is_the_judges_as_it_came(ctx):
     assert judge.read == [(ctx, "backend", "limits")]
 
 
+ANOTHER = {"tool": GROUP_TOOL, "arguments": {"text": TEXT}}
+
+
+@pytest.mark.parametrize("meta", [
+    {mk.EGO_CONFIRMED: [GROUP_TOOL], mk.EGO_CONFIRMED_CALLS: [ANOTHER]}, {mk.EGO_CONFIRMED: (GROUP_TOOL,)},
+    {mk.EGO_CONFIRMED: True, mk.EGO_CONFIRMED_CALLS: [ANOTHER]}, {mk.EGO_CONFIRMED: True},
+    {mk.EGO_CONFIRMED: TEXT_TOOL}, {mk.EGO_CONFIRMED: 1}, {mk.EGO_CONFIRMED: [{"tool": TEXT_TOOL}]}],
+    ids=["other_call", "other_name", "every_tool_and_the_other_call", "every_tool", "bare_text", "one", "rows"])
+async def test_a_yes_to_something_else_waives_no_check_of_a_new_message(meta):
+    """The message was written after the yes, so nobody was shown it and nothing has read it."""
+    judge = _Judge()
+    verdict = await _ask(judge, _turn(_call(text=PHONE), **meta))
+    assert verdict.approved is False and judge.read == []
+    assert EXECUTOR_REASONS[MESSAGE_PII] in verdict.critique
+
+
+@pytest.mark.parametrize("meta", [
+    {mk.EGO_CONFIRMED: {TEXT_TOOL}}, {mk.EGO_CONFIRMED: True, mk.EGO_CONFIRMED_CALLS: CONFIRMED}],
+    ids=["name", "every_tool_and_the_call"])
+async def test_only_the_message_of_the_confirmed_tool_was_checked_before(meta):
+    judge, calls = _Judge(), (_call(text=PHONE), _call(GROUP_TOOL, at="soon"))
+    assert (await _ask(judge, _turn(calls[0], **meta))).critique == "read"
+    assert (await _ask(judge, _turn(*calls, **meta))).critique == "read"
+    rules = _rules(findings=lambda text, said: ["truncated"] if text == TEXT else [])
+    verdict = await _ask(judge, _turn(*calls, **meta), rules=rules)
+    assert verdict.approved is False and verdict.critique.count("the held `") == 1
+    assert f"`{GROUP_TOOL}`" in verdict.critique
+
+
+async def test_on_the_turn_of_a_yes_the_judge_is_always_asked():
+    judge, asked = _Judge(), []
+    ctx = _turn(_call(), **{mk.EGO_CONFIRMED: [PLAIN_TOOL]})
+    assert (await _ask(judge, ctx, approve=lambda c: asked.append(c) or True)).critique == "read"
+    assert asked == [] and len(judge.read) == 1
+
+
 @pytest.mark.parametrize("said", [_raises, lambda ctx: None, lambda ctx: {"words": "x"}],
                          ids=["raises", "none", "mapping"])
 async def test_a_turn_nobody_can_read_is_a_rejection(said):
