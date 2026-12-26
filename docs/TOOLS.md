@@ -250,8 +250,9 @@ and its business; the core ships the mechanism and takes the declaration as a pa
 - **`held_message_refusal`/`message_problem`/`ThirdPartyMessageDispatcher`/`PresendJudge`**
   (`tools/held_message.py`) — one list of checks for a message to another person, in three places: before
   the proposal, in front of the judge (so the executor can write it again inside the loop) and at the
-  execution. In order: the recipient; the text (there is one, it is the one that will be sent, it is not
-  too long, no personal data, unchanged by the caller's `guard`); the time; the caller's own checks (its
+  execution. In order: the recipient; the text (there is one, it is the one that will be sent, no personal
+  data, unchanged by the caller's `guard`, not too long: a text is given back to be shown only after it was
+  read); the time; the caller's own checks (its
   `findings` about the words, then `each` and `whole`); the judge's approval of the attempt that survived.
   **A check that breaks has not passed** (`check_failed`), and **nothing is corrected**: a text the guard
   would change is refused, since the person would confirm words they were not shown.

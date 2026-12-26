@@ -6,8 +6,9 @@ to the right person, at a time that exists. So each held message goes through on
 BEFORE it is proposed, and the first thing that is wrong refuses it with a closed code:
 
 1. **the recipient** (:mod:`cogno_anima.tools.held_recipient`): exactly one person, or no proposal;
-2. **the text** (:func:`message_problem`): there is one, it is the one that will be sent, it is not
-   too long, it carries no personal data, and the caller's ``guard`` leaves it as it is;
+2. **the text** (:func:`message_problem`): there is one, it is the one that will be sent, it carries no
+   personal data, the caller's ``guard`` leaves it as it is, and it is not too long. The length comes
+   last because a text that is only too long may be shown to the person;
 3. **the time** (same function): a call that carries a time carries one the caller can read and the
    scheduler accepts. A time that is wrong is never a message without a time;
 4. **the caller's own checks**: its ``findings`` about the words, then ``each`` and ``whole`` of
@@ -315,12 +316,12 @@ def _problem(declared: DeclaredMessage, arguments: Any, rules: MessageRules, sai
     seen = visible_text(text)
     if not seen.strip():
         return MessageProblem((MESSAGE_EMPTY,))
-    if len(text) > rules.max_chars:
-        return MessageProblem((MESSAGE_TOO_LONG,), text)
     if rules.detector.detect(text) or rules.detector.detect(seen):
         return MessageProblem((MESSAGE_PII,), text)
     if rules.guard(text) != text:
         return MessageProblem((GUARDED,), text)
+    if len(text) > rules.max_chars:
+        return MessageProblem((MESSAGE_TOO_LONG,), text)
     when, wrong = _when(declared, arguments, seen, rules, said, check_day)
     if wrong:
         return MessageProblem((wrong,), text, when)

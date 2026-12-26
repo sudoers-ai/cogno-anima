@@ -455,6 +455,19 @@ def test_a_text_the_guard_refused_is_not_given_back():
     assert (refusal.code, refusal.text) == (GUARDED, "")
 
 
+@pytest.mark.parametrize("over, code", [
+    ({}, MESSAGE_PII), ({"detector": PiiDetector([]), "guard": lambda text: text.replace("98765", "*")}, GUARDED),
+    ({"detector": PiiDetector([]), "guard": _raises}, CHECK_FAILED)], ids=["personal", "guarded", "guard_broke"])
+def test_a_text_too_long_is_given_back_only_after_it_was_read(over, code):
+    """Its length says nothing about what is in it, and the refusal gives back what may be shown."""
+    long = f"{PHONE} {TEXT}"
+    refused = _refusal([_call(text=long)], rules=_rules(max_chars=40, **over))
+    assert refused is not None and (refused.code, refused.text) == (code, "")
+    read: "list[str]" = []
+    clean = _refusal([_call()], rules=_rules(max_chars=9, guard=lambda text: read.append(text) or text))
+    assert clean is not None and (clean.code, clean.text, read) == (MESSAGE_TOO_LONG, TEXT, [TEXT])
+
+
 def test_every_finding_is_told():
     refusal = _refusal(rules=_rules(findings=lambda text, said: ("truncated", "wrong_language")))
     assert (refusal.code, refusal.codes) == ("truncated", ("truncated", "wrong_language"))
