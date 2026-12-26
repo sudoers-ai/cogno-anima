@@ -140,6 +140,7 @@ _PINNED: "dict[str, set[str]]" = {
     "lang": {"detected_lang"},
     "name": {"name"},
     "persona": {"persona", "vocab._label(ctx.metadata.get(mk.ACTIVE_PERSONA_ID, '?'))"},
+    "reason@cogno_anima.tools.held_message": {"codes[0]", "refusal.code", "why"},
     "tool": {"name", "entry.tool", "tool"},
 }
 

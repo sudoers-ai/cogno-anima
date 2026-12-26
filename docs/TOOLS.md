@@ -244,6 +244,23 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   `.options`; one that raises, or answers with an id it was not given, answered nothing. Two people
   registered under one name are `SEVERAL` whatever the rule says. The registered name is written into the
   call, so the name in the proposal is the one the send finds; `write_label=False` leaves the executor's.
+- **`held_message_refusal`/`message_problem`/`ThirdPartyMessageDispatcher`/`PresendJudge`**
+  (`tools/held_message.py`) — one list of checks for a message to another person, in three places: before
+  the proposal, in front of the judge (so the executor can write it again inside the loop) and at the
+  execution. In order: the recipient; the text (there is one, it is the one that will be sent, it is not
+  too long, no personal data, unchanged by the caller's `guard`); the time; the caller's own checks (its
+  `findings` about the words, then `each` and `whole`); the judge's approval of the attempt that survived.
+  **A check that breaks has not passed** (`check_failed`), and **nothing is corrected**: a text the guard
+  would change is refused, since the person would confirm words they were not shown.
+  **A time that is wrong is never a message without a time.** Whatever is in the time argument and cannot
+  be read is `when_incomplete`, what the scheduler does not take is `when_not_accepted`, and only an absent,
+  null or blank argument is a message for now. `MessageRules` is the caller's half, and what decides in it
+  has no default. The library returns codes; the sentence the person reads is the caller's.
+  On the turn of a yes `ThirdPartyMessageDispatcher` runs the confirmed call and no other, once, as
+  `ConfirmedCallDispatcher` does, and it is the wrapper that `leave_third_party=True` leaves those tools to.
+  `PresendJudge` wraps the SUPEREGO stage: a message that does not pass is a rejection made without a model,
+  with the reason as the critique. `text_findings` reads a text over the caller's words (`TextPatterns`).
+  Import each from its own module.
 - **`PreJudgeDispatcher` + `PreJudgeSink`/`Proposal`/`PreJudgment`** (`tools/pre_judge.py`, F2.3a) —
   the judge reads a WRITE before it goes out, **in SHADOW**: it changes nothing. For every call the
   source underneath classifies as a write (`is_mutating`; a source with no policy is never judged —
@@ -356,7 +373,7 @@ and its business; the core ships the mechanism and takes the declaration as a pa
     turn, and the tables.
 
 The two recorders, the idempotency guard, the repeat guard, the pre-judge and the gates that only refuse
-(`confirmed_calls`, `terminal_once`, `asked_clock`, `WritesRefusedDispatcher`) bind their policy conditionally (they add
+(`confirmed_calls`, `terminal_once`, `asked_clock`, `held_message`, `WritesRefusedDispatcher`) bind their policy conditionally (they add
 no verdict of their own, so claiming one would be a lie about the source), and so does the mask. The
 tentative-turn wrapper overrides `requires_confirmation`, which it tightens, and binds `is_mutating`.
 The provenance guard, the write gate and the router DECLARE it: the first and the last answer the EGO's

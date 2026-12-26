@@ -208,6 +208,13 @@ compares the held call with the message and puts both values before the proposal
 comparison that could not be made has a sentence of its own. The yes that follows confirms the value
 that was shown.
 
+**What is checked before a message to another person is proposed.** A yes to the wrong name, or to a text
+nobody can take back, is a yes all the same. So a held call that writes to somebody else is checked before
+anybody is asked: `align_held_recipients` (`tools/held_recipient.py`) resolves its recipient to exactly one
+person, and `held_message_refusal` (`tools/held_message.py`) refuses it with a closed code for the text, for
+a time the scheduler does not take, or for a judge that did not approve the attempt that survived. A check
+that broke refuses too.
+
 **What a second yes does.** The rows of a confirmed turn are spent, but a yes on the NEXT turn, to a call the
 model proposed again, is a new row. `RepeatGuard` (`tools/repeat_guard.py`) answers it from one record twice:
 `delivered` before the call is proposed, and the dispatcher when it runs. Both refuse when the record cannot
