@@ -325,6 +325,13 @@ class IntentAnalyzer:
 
         # Load prompts
         self._system = load_prompt("ner", system_prompt_name, prompts_dir=prompts_dir)
+        # A prompt chosen BY NAME has to be there. `load_prompt` answers "" for a missing file,
+        # and a stage built on that sends an EMPTY system prompt every turn and says nothing.
+        # The default name keeps that tolerance: a host may pass a `prompts_dir` that has no NER
+        # template. The message is the stage and the file name, never a folder and never a text.
+        if system_prompt_name != "system.txt" and not self._system:
+            raise ValueError(f"{STAGE_NAME}: the system prompt {Path(system_prompt_name).name!r} "
+                             "is missing or has no text")
         self._user_tpl = load_prompt("ner", "user.txt", prompts_dir=prompts_dir)
         # This stage's own prompt identity — see `prompt_digest`. Computed once: the
         # templates are fixed per instance, so a constant is not re-hashed every turn.

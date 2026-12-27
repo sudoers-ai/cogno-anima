@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — an NER prompt chosen by name has to be there
+
+### Changed
+
+- **`IntentAnalyzer(system_prompt_name=...)` raises `ValueError` when that file is missing or has no text.**
+  It used to build all the same, and sent an empty system prompt on every turn without saying so. The message
+  carries the stage and the file name, never a folder and never a text. The default name is unchanged: over a
+  `prompts_dir` with no NER template the stage still builds. → `docs/stages/NER.md`
+
 ## Unreleased — a message to another person is checked before the yes, and goes once; a write runs with the hour the person asked for, or does not run; the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; what a role may call, and who is asking; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 
 ### Added
