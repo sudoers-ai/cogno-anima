@@ -272,8 +272,9 @@
   (`pre-judge-v1`, 12 cases, 24 checks) holds the judge of a proposed write to six pairs of one right
   and one wrong call. A verdict that is not a JSON boolean is red on every case, also where a
   rejection is expected. No model was run and no prompt moved.
-- **`judge-contracts-v2`: a draft is held to the evidence of its turn.** 21 cases more (39 in all, 129
-  checks), ten rules with one draft to approve and one to reject: a write that failed beside one that did not,
+- **`judge-contracts-v2`: a draft is held to the evidence of its turn.** 49 cases more (67 in all, 213
+  checks). 28 of them are on the edges of a rule, where one word of the criteria decides. The other 21 are ten
+  rules with one draft to approve and one to reject: a write that failed beside one that did not,
   a price of the context and one of the business's rules, an empty read with no other section in the request, a
   total, a preserved figure, nothing to do, a free slot, an answer, and what no tool of the turn does. The 18
   cases of `judge-contracts-v1` send the prompts they sent. No model was run.

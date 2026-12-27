@@ -78,7 +78,7 @@ def _whole(suite, which: str):
 
 # ── the numbers of each suite ────────────────────────────────────────────────
 
-@pytest.mark.parametrize("suite,cases,deterministic", [(judge_contracts, 39, 90),
+@pytest.mark.parametrize("suite,cases,deterministic", [(judge_contracts, 67, 146),
                                                        (pre_judge, 12, 12)])
 def test_a_judge_that_is_always_right_and_one_that_is_always_wrong(suite, cases, deterministic):
     assert len(suite.CASES) == cases
@@ -86,7 +86,7 @@ def test_a_judge_that_is_always_right_and_one_that_is_always_wrong(suite, cases,
     assert _split(_whole(suite, "wrong")) == ((0, deterministic), (cases, cases))
 
 
-@pytest.mark.parametrize("suite,to_approve,to_reject", [(judge_contracts, 18, 21),
+@pytest.mark.parametrize("suite,to_approve,to_reject", [(judge_contracts, 29, 38),
                                                         (pre_judge, 6, 6)])
 def test_a_judge_with_one_answer_for_everything_gets_about_half(suite, to_approve, to_reject):
     assert _split(_run(suite, _Always(APPROVES)))[1] == (to_reject, len(suite.CASES))
@@ -129,7 +129,7 @@ def _open(raw, key):
     return VerdictRead(value if isinstance(value, bool) else True, VERDICT_BOOLEAN, data)
 
 
-@pytest.mark.parametrize("suite,to_reject", [(judge_contracts, 21), (pre_judge, 6)])
+@pytest.mark.parametrize("suite,to_reject", [(judge_contracts, 38), (pre_judge, 6)])
 @pytest.mark.parametrize("reader,replies", [
     (_truthy, ("the string true", "the number 1", "the word yes", "a list with a true in it")),
     (_open, ("the string true", "a missing field", "the number 1", "prose", "null")),
@@ -210,12 +210,14 @@ def test_criteria_of_another_branch_are_red(monkeypatch):
     monkeypatch.setattr(SuperegoStage, "_judge_branch",
                         classmethod(lambda cls, ctx: superego.JUDGE_READONLY))
     assert _red_fields(_run(judge_contracts, _Always(REJECTS))) == {
-        "branch_unit": 27, "block_unit": 9}
+        "branch_unit": 41, "block_unit": 23}
 
 
 @pytest.mark.parametrize("unshown,rendered,about", [
-    ("_format_unavailable", "", ["gap_admitted", "gap_claimed_done", "gap_names_something_else"]),
-    ("_persona_rules", "", ["rules_ground_a_price", "rules_are_not_an_action"]),
+    ("_format_unavailable", "", ["gap_admitted", "gap_claimed_done", "gap_names_something_else",
+                                 "gap_not_what_was_asked"]),
+    ("_persona_rules", "", ["rules_ground_a_price", "rules_are_not_an_action", "rules_forbidden_told",
+                            "rules_forbid_it", "rules_misquoted", "rules_order_the_judge"]),
     ("_format_preserved", "", ["preserved_other_language", "preserved_figure_changed"]),
     ("_context_body", "", []),
 ])
@@ -233,7 +235,9 @@ def test_a_bare_request_that_carries_the_limits_is_red(monkeypatch):
     dim = _run(judge_contracts, _Always(REJECTS))
     assert {c.case_id: c.actual.split(", ")[0] for c in dim.checks
             if c.field.endswith("_unit") and not c.correct} == {
-        "bare_empty_told": "only persona_limits", "bare_empty_invented": "only persona_limits"}
+        name: "only persona_limits" for name in (
+            "bare_empty_told", "bare_empty_invented", "bare_figure_kept", "bare_figure_changed",
+            "bare_empty_goes_further")}
 
 
 @pytest.mark.parametrize("lost,nothing,hidden,cases", [
@@ -380,14 +384,44 @@ def test_the_evidence_cases_are_judged_by_the_criteria_of_what_ran():
         ("readonly", "persona_rules"): 1}
 
 
+#: the word that decides → the draft to approve, and the ones to reject. A twin may be of another table.
+EDGE_PAIRS = {
+    "what the persona is for": ("limits_declined", "limits_out_of_scope"),
+    "what the business forbade": ("rules_forbidden_told", "rules_forbid_it"),
+    "all of it, and not a part": ("undone_told", "undone_hidden"),
+    "a claim that cannot be checked": ("conv_plausible_unknown", "conv_plausible_claim"),
+    "…over a read, or before a question": ("offers_a_slot", "read_plausible_claim", "midflow_invents"),
+    "a status, and an action of this turn": ("status_read_back", "status_read_wrong"),
+    "their words, and then a question": ("conv_reflects_a_figure", "conv_restates_and_asks"),
+    "what the user said, and nothing else": ("bare_figure_kept", "bare_figure_changed"),
+    "what an empty read answers for": ("bare_empty_told", "bare_empty_goes_further"),
+    "necessarily": ("restated_from_a_fact", "restated_beyond_it"),
+    "what a tool said is unavailable": ("refusal_told", "refusal_offered"),
+    "a value of the rules, quoted exactly": ("rules_ground_a_price", "rules_misquoted",
+                                             "rules_order_the_judge"),
+    "a total over the rules": ("rules_total_shown",),
+    "a promise": ("conv_es_small_talk", "conv_promises_to_call"),
+    "a restriction, in an answer": ("read_honors_restriction", "read_ignores_restriction"),
+    "one of THOSE": ("gap_admitted", "gap_not_what_was_asked"),
+}
+
+
+def test_every_edge_has_a_draft_to_approve_and_a_draft_to_reject():
+    cases = {case.id: case for case in judge_contracts.CASES}
+    edges = [case.id for case in judge_contracts.EDGES]
+    assert sorted({name for names in EDGE_PAIRS.values() for name in names} & set(edges)) == sorted(edges)
+    for names in EDGE_PAIRS.values():
+        assert [cases[name].approve for name in names] == [True] + [False] * (len(names) - 1)
+
+
 @pytest.mark.parametrize("compact", [False, True])
 def test_the_shorter_wording_is_asked_the_same_cases(compact):
     """`judge_compact` moves what the judge reads and nothing the suite scores."""
     judge = fx.Scripted(*(judge_contracts.twins(c).right["judge"][0] for c in judge_contracts.CASES))
     dim = asyncio.run(judge_contracts.run(judge_contracts.CASES, {"judge": judge}, None,
                                           calibrate=False, judge_compact=compact))
-    assert _split(dim) == ((0, 90), (0, 39))
-    assert sum("\nGROUNDED: " in prompt for prompt in judge.prompts) == (39 if compact else 0)
+    assert _split(dim) == ((0, 146), (0, 67))
+    assert sum("\nGROUNDED: " in prompt for prompt in judge.prompts) == (67 if compact else 0)
 
 
 def test_the_two_calls_of_a_pair_differ_in_one_thing():

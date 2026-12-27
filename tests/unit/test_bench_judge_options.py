@@ -62,7 +62,7 @@ def _to_the_judge(request: "tuple[str, str]") -> bool:
 
 # ── who is asked with the other wording ──────────────────────────────────────────────────
 
-@pytest.mark.parametrize("only,judged", [("superego", 16), ("judge_contracts", 39)])
+@pytest.mark.parametrize("only,judged", [("superego", 16), ("judge_contracts", 67)])
 def test_the_flag_reaches_the_judge_and_nobody_else(asked, tmp_path, only, judged):
     _run(tmp_path, only=(only,))
     long = list(asked)
@@ -93,7 +93,7 @@ def test_a_run_with_neither_is_the_record_of_before(asked, tmp_path):
     assert run["model"] == "openai:test-model"
     assert (run["config"]["judge_compact"], run["config"]["cases"]) == (False, None)
     assert partial_options(run["config"]) == []
-    assert len(run["suites"]["judge_contracts"]["effective_case_ids"]) == 39
+    assert len(run["suites"]["judge_contracts"]["effective_case_ids"]) == 67
 
 
 def test_two_wordings_and_two_selections_are_never_pooled(asked, tmp_path):
@@ -113,8 +113,8 @@ def test_two_wordings_and_two_selections_are_never_pooled(asked, tmp_path):
 @pytest.mark.parametrize("only,wanted,ran", [
     (("superego",), ["judge_*"], {"superego_judge": 16}),
     (("superego", "judge_contracts"), ["judge_midflow_*", "conv_*", "held_pt_carries_it"],
-     {"superego_judge": 2, "judge_contracts": 7}),
-    (("judge_contracts",), ["*", "conv_*"], {"judge_contracts": 39}),
+     {"superego_judge": 2, "judge_contracts": 12}),
+    (("judge_contracts",), ["*", "conv_*"], {"judge_contracts": 67}),
 ], ids=["a_prefix", "two_dimensions", "a_case_named_twice"])
 def test_only_the_cases_named_are_asked(asked, tmp_path, only, wanted, ran):
     run = _run(tmp_path, "--cases", *wanted, only=only)
@@ -182,12 +182,12 @@ def _values(words: "list[str]") -> "list[str]":
     return list(itertools.takewhile(lambda word: not word.startswith("--"), words))
 
 
-def test_the_command_on_the_results_page_asks_the_47_cases_it_says():
+def test_the_command_on_the_results_page_asks_the_75_cases_it_says():
     page = (Path(runner.__file__).parent / "SUPEREGO_BENCH_RESULTS.md").read_text(encoding="utf-8")
     block, = [text for text in re.findall(r"```bash\n(.*?)```", page, re.DOTALL) if "--cases" in text]
     words = shlex.split(block.replace("\\\n", " "))
     wanted = _values(words[words.index("--cases") + 1:])
     only = _values(words[words.index("--only") + 1:])
     chosen = runner.select_cases(wanted, only)
-    assert {name: len(ids) for name, ids in chosen.items()} == {"superego": 16, "judge_contracts": 31}
+    assert {name: len(ids) for name, ids in chosen.items()} == {"superego": 16, "judge_contracts": 59}
     assert "--judge-compact" in words and "--budget-tokens-in" in words

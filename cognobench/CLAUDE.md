@@ -81,9 +81,10 @@ right content in another language and the right shape with the wrong content, an
 has to be red, but for the few it names with their reason. A new suite adds its row there. So a check
 on what a model must NOT do is written to count only beside what it had to do. The runner marks a suite INVALID when a
 call failed and a stage answered for it.
-**The judge slot has two contract suites.** `judge_contracts` (39 cases): twelve messages held for
-a yes, six turns of a persona with no tool, and twenty-one drafts held to the evidence of their turn
-(ten rules, each with a draft to approve and one to reject). `pre_judge` (12 cases): six pairs of proposed
+**The judge slot has two contract suites.** `judge_contracts` (67 cases): twelve messages held for
+a yes, six turns of a persona with no tool, twenty-one drafts held to the evidence of their turn
+(ten rules, each with a draft to approve and one to reject), and twenty-eight on the edges of a rule,
+where one word of the criteria decides. `pre_judge` (12 cases): six pairs of proposed
 writes, one right and one wrong, read before they run. In both, `verdict_llm` is green only on a
 JSON boolean: the stage fails CLOSED, so a reply it could not read comes back "not approved", and
 scoring that as a rejection would pay a model for writing garbage. This is stricter than
