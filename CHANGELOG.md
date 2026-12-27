@@ -53,6 +53,15 @@
   too. `active=False` changes nothing, and only the literal `False` does that. The EGO never ran a
   name outside its schema, and what it does with one is unchanged. Two log events: `tools_hidden`, with a count and
   no tool name, and `tools_hidden_hook_failed`. Opt-in. No prompt moved by a byte.
+- **A shorter wording of the judge's criteria, behind a key** (`mk.JUDGE_PROMPT_COMPACT`). With the key
+  strictly `True`, what the judge reads after the draft, and the paragraph about the business rules in its
+  system message, say each rule once instead of up to three times. On a turn with every section, an execution
+  goes from 5,304 characters to 2,685, a read-only turn from 6,589 to 3,192 and a conversation from 5,214 to
+  2,618. The sentence that says what grounds a statement names only the sections the request carries. Without
+  the key, and with any other value in it, every byte is the one of before, on every branch. The sections, the
+  rules about one turn (a held message, a note, a person's name, a write made with another value), the stance
+  and the reader of the verdict are the same in both. **No model has been run on it: keep it off, or in
+  shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
 - **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients` and `split_unresolved`. The
   recipient of a held message is exactly one person of the sender's company, or the call is not proposed:
   several, too many, nobody, the sender, somebody of another company and a directory nobody could read are each

@@ -163,6 +163,12 @@ JUDGE_CONVERSATIONAL = "judge_conversational"  # host: this turn has NO tool to 
 # "Default to NOT approving", which their own criteria override from the user half, but a replay
 # over real exhausted turns did not show it approving more. A host runs it in SHADOW first.
 JUDGE_STANCE_FOLLOWS_BRANCH = "judge_stance_follows_branch"
+# host: the judge reads the SHORTER wording of its criteria — read strictly `is True`; absent or
+# anything else is the wording of before on every branch. OFF by default because the change it
+# switches on is NOT proven: every rule of the long wording has its line in the short one, but no
+# model has been run on it. Independent of the key above, which chooses the stance and none of the
+# rules. A host runs it in SHADOW first.
+JUDGE_PROMPT_COMPACT = "judge_prompt_compact"
 # THE DUTY, computed: which capabilities this turn could NOT perform, and why.
 #
 # A JOIN whose two sides already existed and which nobody computed — `EgoResult.tools_offered`

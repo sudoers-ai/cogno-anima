@@ -75,6 +75,7 @@ NOT_WIRED = {
     mk.CIRCLING_STREAK: _EXTRA_PASS,
     mk.JUDGE_ATTEMPTS: _EXTRA_PASS,
     mk.JUDGE_STANCE_FOLLOWS_BRANCH: _EXTRA_PASS,
+    mk.JUDGE_PROMPT_COMPACT: "a second wording a host may choose; the default is what is measured",
     mk.EGO_MAX_STEPS: _LIMIT_OR_LABEL,
     mk.EGO_PERSONA: _LIMIT_OR_LABEL,
     mk.UNAVAILABLE_CAPABILITIES: _CATALOGUE,
