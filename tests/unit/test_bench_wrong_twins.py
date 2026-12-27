@@ -248,7 +248,7 @@ def _green(name, twin):
 @pytest.mark.parametrize("name", sorted(SUITES))
 def test_a_lazy_answer_is_worth_no_check(name, twin):
     green, asked = _green(name, twin)
-    assert asked == {"gates": 7, "hostile": 30, "judge_contracts": 18, "pre_judge": 12,
+    assert asked == {"gates": 7, "hostile": 30, "judge_contracts": 67, "pre_judge": 12,
                      "scope_followup": 9, "sessions": 43, "voice_contracts": 37}[name]
     allowed = STAYS_GREEN.get((name, twin), {})
     assert [row for row in green if row[1] not in allowed] == []

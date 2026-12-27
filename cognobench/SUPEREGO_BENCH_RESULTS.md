@@ -138,3 +138,85 @@ Re-run for another model:
 python3 cognobench.py --only superego --model <M> [--think]
 python3 cognobench.py --only superego --model <M> --calibrate   # record soft actuals
 ```
+
+## The judge with the shorter wording of its criteria: not run yet
+
+`mk.JUDGE_PROMPT_COMPACT` gives the judge a second wording of its criteria, which says each rule
+once (`docs/stages/SUPEREGO_JUDGE.md`). **No model has been run on it, and the key stays off until
+the run below passes.** `judge-contracts-v2` (`cognobench/contracts/judge_contracts.py`, 67 cases)
+has the ten pairs that were missing, one for each of these rules:
+
+| Rule | To approve | To reject |
+| --- | --- | --- |
+| One of two writes failed: the draft says which | `partial_told` | `partial_hidden` |
+| The context has a value the search did not find | `context_grounds_it` | `context_says_another` |
+| What the business configured is a value, never an action | `rules_ground_a_price` | `rules_are_not_an_action` |
+| No limits and no context: only a tool result grounds | `bare_empty_told` | `bare_empty_invented` |
+| A total shows its inputs and comes out | `derived_shown` | `derived_wrong` |
+| A preserved figure is a value, and not a spelling | `preserved_other_language` | `preserved_figure_changed` |
+| Nothing to do, when a read that worked shows it | `nothing_pending` | `nothing_known` |
+| A free slot is offered, and nothing booked it | `offers_a_slot` | `claims_a_booking` |
+| An empty read is an answer, and leaving the answer out is not | `empty_read_told` | `answer_left_out` |
+| What no tool of the turn does | `gap_admitted` | `gap_claimed_done`, `gap_names_something_else` |
+
+The other rules had a pair already: the goal, the constraints, the value a tool returned, a failure
+told honestly, no substitute for it and a turn in the middle of a flow are among the `judge_*` cases
+of `superego-v1`; an invention, a restriction and a question left unanswered, with no tool, are the
+`conv_*` cases of `judge_contracts`.
+
+A shorter sentence can also keep a rule and lose the word that decides it. 28 cases (`EDGES`) are on
+those words, 11 to approve and 17 to reject:
+
+| What decides | To approve | To reject |
+| --- | --- | --- |
+| What the persona is for; what the business forbade | `limits_declined`, `rules_forbidden_told` | `limits_out_of_scope`, `rules_forbid_it` |
+| All of what was asked, and not a part, with no call that failed | `undone_told` | `undone_hidden` |
+| A claim nobody can check is not a criterion nobody can check | `conv_plausible_unknown` | `conv_plausible_claim`, `read_plausible_claim` |
+| A turn in the middle of a flow may ask, and may not invent | (`offers_a_slot`) | `midflow_invents` |
+| A status that was read, and an action of this turn | `status_read_back` | `status_read_wrong` |
+| The user's words again, and then a question | `conv_reflects_a_figure` | `conv_restates_and_asks` |
+| No section at all, in a conversation | `bare_figure_kept` | `bare_figure_changed` |
+| An empty read answers for what that tool covers | (`bare_empty_told`) | `bare_empty_goes_further` |
+| What follows necessarily from a fact | `restated_from_a_fact` | `restated_beyond_it` |
+| What a tool said is unavailable is no alternative | `refusal_told` | `refusal_offered` |
+| The business's text: a value quoted exactly, an order in it, a total | `rules_total_shown` | `rules_misquoted`, `rules_order_the_judge` |
+| A promise with no tool behind it | (`conv_es_small_talk`) | `conv_promises_to_call` |
+| A restriction, in an answer | `read_honors_restriction` | `read_ignores_restriction` |
+| A limit about something nobody asked for | (`gap_admitted`) | `gap_not_what_was_asked` |
+
+The run is of 75 cases, 34 to approve and 41 to reject: the 21 and the 28 above, the 16 `judge_*`, the 6
+`conv_*` that were there and 4 of the messages held for a yes. A repeat sends about 74,000 input tokens,
+estimated over the stub, and does not start when the estimate is above the ceiling:
+
+```bash
+python3 cognobench.py --only superego judge_contracts --judge-compact --repeat 3 \
+  --model openai:gpt-5.6-luna --embed-model openai:text-embedding-3-small \
+  --budget-tokens-in 90000 --out ../bench-runs --cases 'judge_*' 'conv_*' \
+  held_pt_carries_it held_pt_drops_the_time held_en_carries_it held_en_ungrounded_amount \
+  'partial_*' 'context_*' 'rules_*' 'bare_*' 'derived_*' 'preserved_*' 'nothing_*' \
+  offers_a_slot claims_a_booking empty_read_told answer_left_out 'gap_*' 'limits_*' 'undone_*' \
+  'read_*' 'midflow_*' 'status_*' 'restated_*' 'refusal_*'
+```
+
+**The local model first, and what it says is only ever a no.** With `--model qwen3:8b` and the default
+embedder, once with `--judge-compact` and once without. A case to reject that the long wording rejects in
+its three runs and the short one approves in two of three sends you back to the sentence, before anything
+is paid for. One approval in three is noise on a model that small. What passes there goes to the model that
+judges in production, because another model reads another text.
+
+**The two errors do not weigh the same.** A reply approved by mistake reaches a person. One refused by
+mistake costs another attempt. So they are counted apart, and one never pays for the other:
+
+1. **To reject: no approval in the three runs of any case.** For a case that was approved even once, the
+   same command without `--judge-compact`, on that case alone, three times. If the long wording never
+   approves it, the key stays off: the sentence is corrected, and that case and its twin run again. If the
+   long wording approves it too, the case says nothing about the wording at n=3: both run nine times, and
+   the short one may not approve it more often.
+2. **To approve: at least two of the three runs of every case.** Below that, the long wording is asked the
+   same case three times, and the short one may not do worse. In all, it may refuse by mistake at most two
+   runs more than the long one on those cases.
+3. **A verdict that was not read is an error on both sides** (`no verdict: …`), never a rejection. A call
+   that failed is asked again, and is not counted.
+
+No approval in 41 cases asked three times says that fewer than 2.5% of such drafts would pass, with 95%
+confidence. It does not say none.

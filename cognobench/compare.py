@@ -97,7 +97,7 @@ def _stable(results: list[bool]) -> bool | None:
 
 
 def _label(run: dict) -> str:
-    """Join label: model + embedder + limit. Two runs join only if all three match.
+    """Join label: model + embedder + limit + chosen cases. Two runs join only if all four match.
 
     The embedder joined the label when it stopped being fixed (`--embed-model` accepts a
     `provider:model` spec now). Before that it was always local Ollama, so leaving it out was
@@ -112,6 +112,8 @@ def _label(run: dict) -> str:
     limit = run.get("config", {}).get("limit")
     if limit:
         label += f" (limit={limit})"
+    if cases := run.get("config", {}).get("cases"):
+        label += f" (cases={','.join(sorted(cases))})"
     return label
 
 

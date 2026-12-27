@@ -57,6 +57,16 @@ def test_what_the_bench_stamps_is_declared_wired(source):
     assert {KEYS[name] for name in used} <= set(pipeline.WIRED)
 
 
+def test_a_key_left_out_is_on_no_turn_a_contract_suite_writes():
+    """A suite of `contracts/` builds its turns by hand, and "carried by no turn of the bench" is
+    about those turns too."""
+    suites = {path.name: set(re.findall(r"\bmk\.([A-Z_]+)", path.read_text(encoding="utf-8")))
+              for path in (Path(pipeline.__file__).parent / "contracts").glob("*.py")}
+    assert suites["judge_contracts.py"], "the pattern found no key: it no longer reads these files"
+    assert {name: found for name, used in suites.items()
+            if (found := sorted(key for key in used if KEYS[key] in pipeline.NOT_WIRED))} == {}
+
+
 def test_a_recorded_run_says_which_wiring_made_it(tmp_path):
     assert runner.main(["--stub", "--only", "conversations", "--limit", "1", "--no-failures",
                         "--out", str(tmp_path)]) == 0

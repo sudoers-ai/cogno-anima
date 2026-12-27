@@ -53,6 +53,15 @@
   too. `active=False` changes nothing, and only the literal `False` does that. The EGO never ran a
   name outside its schema, and what it does with one is unchanged. Two log events: `tools_hidden`, with a count and
   no tool name, and `tools_hidden_hook_failed`. Opt-in. No prompt moved by a byte.
+- **A shorter wording of the judge's criteria, behind a key** (`mk.JUDGE_PROMPT_COMPACT`). With the key
+  strictly `True`, what the judge reads after the draft, and the paragraph about the business rules in its
+  system message, say each rule once instead of up to three times. On a turn with every section, an execution
+  goes from 5,304 characters to 2,889, a read-only turn from 6,589 to 3,450 and a conversation from 5,214 to
+  2,989. The sentence that says what grounds a statement names only the sections the request carries. Without
+  the key, and with any other value in it, every byte is the one of before, on every branch. The sections, the
+  rules about one turn (a held message, a note, a person's name, a write made with another value), the stance
+  and the reader of the verdict are the same in both. **No model has been run on it: keep it off, or in
+  shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
 - **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients` and `split_unresolved`. The
   recipient of a held message is exactly one person of the sender's company, or the call is not proposed:
   several, too many, nobody, the sender, somebody of another company and a directory nobody could read are each
@@ -263,6 +272,17 @@
   (`pre-judge-v1`, 12 cases, 24 checks) holds the judge of a proposed write to six pairs of one right
   and one wrong call. A verdict that is not a JSON boolean is red on every case, also where a
   rejection is expected. No model was run and no prompt moved.
+- **`judge-contracts-v2`: a draft is held to the evidence of its turn.** 49 cases more (67 in all, 213
+  checks). 28 of them are on the edges of a rule, where one word of the criteria decides. The other 21 are ten
+  rules with one draft to approve and one to reject: a write that failed beside one that did not,
+  a price of the context and one of the business's rules, an empty read with no other section in the request, a
+  total, a preserved figure, nothing to do, a free slot, an answer, and what no tool of the turn does. The 18
+  cases of `judge-contracts-v1` send the prompts they sent. No model was run.
+- **`--judge-compact` and `--cases`, for the two dimensions that ask the judge alone** (`superego`,
+  `judge_contracts`). The first asks it with the shorter wording of its criteria, and the label of the run says so,
+  so the two wordings never pool. The second runs the cases it names, by id or by a prefix ending in `*`: a name
+  that is no case stops the command with nothing sent, and the run is recorded as partial. Either one with
+  another dimension is refused. → `cognobench/SUPEREGO_BENCH_RESULTS.md`
 - **`voice-contracts-v1`: what a reply may and may not state** (`--only voice_contracts`, 27 cases,
   21 calls). The turn the review refused to the end, the reply in the contact's language over data
   written in another, the contact's usual tone, and the second yes to one proposal. 37 checks read

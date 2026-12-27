@@ -281,6 +281,9 @@ _NAMES_THE_CONTEXT = [
     ("the '# Persona limits' section and the '# Context' section (clock, memories, history) "
      "ground a", "any"),
     ("NO '# Context' section", "absent"),
+    # The judge's shorter wording (`mk.JUDGE_PROMPT_COMPACT`).
+    ("no '# Persona limits' and no '# Context'", "absent"),
+    ("the '# Context' section (clock, memories, history) grounds a statement", "above"),
     ("that is NOT in the Context above", "above"),
     ("the Context above carries the real clock", "above"),
     ("an earlier reply in the Context is not a template", "any"),      # a conditional in itself
@@ -350,6 +353,25 @@ def test_the_sentences_are_as_true_split_as_they_were_whole():
     for needle in _SAID_ONLY_WITH_THE_SECTION:
         assert not any(needle in v for v in bare.values()), needle
         assert any(needle in v for v in renderings().values()), needle
+
+
+def test_the_judges_shorter_wording_names_the_context_only_where_it_is():
+    """`mk.JUDGE_PROMPT_COMPACT`: its sentences are built from the sections the request carries, so
+    on a turn with no context it leaves none of the false claims the long wording leaves above."""
+    said = set()
+    for notes, data in ((NOTES, DATA), (NOTES, _UNSET), (None, DATA), (None, _UNSET)):
+        for name, ctx in judge_sync._configs():
+            ctx = _with(ctx, notes, data)
+            ctx.metadata[mk.JUDGE_PROMPT_COMPACT] = True
+            for limits in (_LIMITS, ""):
+                prompt = SuperegoStage()._build_judge_prompt(ctx, limits)
+                assert _false_claims(prompt) == [], (name, notes, data, limits)
+                said.update(needle for needle, _, _ in _claims(prompt))
+    # CONTROL: every sentence of that wording that names the context was rendered.
+    assert said >= {"no '# Persona limits' and no '# Context'",
+                    "the '# Context' section (clock, memories, history) ground a statement",
+                    "the '# Context' section (clock, memories, history) grounds a statement",
+                    "the Context above carries the real clock"}, said
 
 
 #: The sentences of `_NAMES_THE_CONTEXT` that render only when the section does (0.1.6).

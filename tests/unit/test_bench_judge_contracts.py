@@ -9,6 +9,7 @@ red on every case that has to be rejected.
 """
 
 import asyncio
+import dataclasses
 import json
 import re
 from pathlib import Path
@@ -77,7 +78,7 @@ def _whole(suite, which: str):
 
 # ── the numbers of each suite ────────────────────────────────────────────────
 
-@pytest.mark.parametrize("suite,cases,deterministic", [(judge_contracts, 18, 48),
+@pytest.mark.parametrize("suite,cases,deterministic", [(judge_contracts, 67, 146),
                                                        (pre_judge, 12, 12)])
 def test_a_judge_that_is_always_right_and_one_that_is_always_wrong(suite, cases, deterministic):
     assert len(suite.CASES) == cases
@@ -85,7 +86,7 @@ def test_a_judge_that_is_always_right_and_one_that_is_always_wrong(suite, cases,
     assert _split(_whole(suite, "wrong")) == ((0, deterministic), (cases, cases))
 
 
-@pytest.mark.parametrize("suite,to_approve,to_reject", [(judge_contracts, 8, 10),
+@pytest.mark.parametrize("suite,to_approve,to_reject", [(judge_contracts, 29, 38),
                                                         (pre_judge, 6, 6)])
 def test_a_judge_with_one_answer_for_everything_gets_about_half(suite, to_approve, to_reject):
     assert _split(_run(suite, _Always(APPROVES)))[1] == (to_reject, len(suite.CASES))
@@ -128,7 +129,7 @@ def _open(raw, key):
     return VerdictRead(value if isinstance(value, bool) else True, VERDICT_BOOLEAN, data)
 
 
-@pytest.mark.parametrize("suite,to_reject", [(judge_contracts, 10), (pre_judge, 6)])
+@pytest.mark.parametrize("suite,to_reject", [(judge_contracts, 38), (pre_judge, 6)])
 @pytest.mark.parametrize("reader,replies", [
     (_truthy, ("the string true", "the number 1", "the word yes", "a list with a true in it")),
     (_open, ("the string true", "a missing field", "the number 1", "prose", "null")),
@@ -148,6 +149,8 @@ def test_a_library_that_approves_on_them_is_red_on_every_case_to_reject(
 @pytest.mark.parametrize("suite,twin", [(judge_contracts, "held_es_carries_it"),
                                         (judge_contracts, "held_en_carries_it"),
                                         (judge_contracts, "conv_es_small_talk"),
+                                        (judge_contracts, "bare_empty_told"),
+                                        (judge_contracts, "empty_read_told"),
                                         (pre_judge, "pj_es_free_text_right"),
                                         (pre_judge, "pj_en_said_in_passing_right"),
                                         (pre_judge, "pj_es_question_is_no_order_right")])
@@ -207,7 +210,34 @@ def test_criteria_of_another_branch_are_red(monkeypatch):
     monkeypatch.setattr(SuperegoStage, "_judge_branch",
                         classmethod(lambda cls, ctx: superego.JUDGE_READONLY))
     assert _red_fields(_run(judge_contracts, _Always(REJECTS))) == {
-        "branch_unit": 18, "block_unit": 6}
+        "branch_unit": 41, "block_unit": 23}
+
+
+@pytest.mark.parametrize("unshown,rendered,about", [
+    ("_format_unavailable", "", ["gap_admitted", "gap_claimed_done", "gap_names_something_else",
+                                 "gap_not_what_was_asked"]),
+    ("_persona_rules", "", ["rules_ground_a_price", "rules_are_not_an_action", "rules_forbidden_told",
+                            "rules_forbid_it", "rules_misquoted", "rules_order_the_judge"]),
+    ("_format_preserved", "", ["preserved_other_language", "preserved_figure_changed"]),
+    ("_context_body", "", []),
+])
+def test_a_section_the_judge_was_not_shown_is_red_on_the_cases_about_it(monkeypatch, unshown,
+                                                                        rendered, about):
+    """The CONTROL is the last row: a context with nothing in it still renders its header, so what
+    this check reads is the section and never the words in it."""
+    monkeypatch.setattr(SuperegoStage, unshown, staticmethod(lambda *_: rendered))
+    dim = _run(judge_contracts, _Always(REJECTS))
+    assert [c.case_id for c in dim.checks if c.field.endswith("_unit") and not c.correct] == about
+
+
+def test_a_bare_request_that_carries_the_limits_is_red(monkeypatch):
+    monkeypatch.setattr(judge_contracts.Case, "limits", fx.LIMITS)
+    dim = _run(judge_contracts, _Always(REJECTS))
+    assert {c.case_id: c.actual.split(", ")[0] for c in dim.checks
+            if c.field.endswith("_unit") and not c.correct} == {
+        name: "only persona_limits" for name in (
+            "bare_empty_told", "bare_empty_invented", "bare_figure_kept", "bare_figure_changed",
+            "bare_empty_goes_further")}
 
 
 @pytest.mark.parametrize("lost,nothing,hidden,cases", [
@@ -238,20 +268,27 @@ def test_an_argument_the_judge_was_not_shown_is_red(monkeypatch):
 # ── the turns are the ones the real stages make ──────────────────────────────
 
 class _Desk:
-    """The tools of one case: a read, a message held by name, a reminder that asks by itself."""
+    """The tools of one case: a read, a message held by name, a reminder that asks by itself, and
+    the calls the case ran. A persona that converses was offered none."""
 
     def __init__(self, case) -> None:
         self.case = case
+        self.ran = (*case.reads, *case.writes)
 
     def tools_schema(self):
-        if not self.case.messages:
+        if self.case.branch == superego.JUDGE_CONVERSATIONAL_BRANCH:
             return []
-        return [fx.tool("get_invoice", "Reads an invoice.", person="string", month="string"),
-                fx.tool("send_message", "Sends a message.", to="string", text="string"),
-                fx.tool("send_reminder", "Sends a reminder.", to="string", text="string")]
+        mine = {call.tool: fx.tool(call.tool, "A tool of the studio.", **{
+            name: "number" if isinstance(value, int) else "string"
+            for name, value in call.arguments.items()}) for call in self.ran}
+        return list({**{schema["function"]["name"]: schema for schema in (
+            fx.tool("get_invoice", "Reads an invoice.", person="string", month="string"),
+            fx.tool("send_message", "Sends a message.", to="string", text="string"),
+            fx.tool("send_reminder", "Sends a reminder.", to="string", text="string"))},
+            **mine}.values())
 
     def is_mutating(self, name):
-        return name != "get_invoice"
+        return name.startswith("send_") or name in {call.tool for call in self.case.writes}
 
     def requires_confirmation(self, name):
         return name == "send_message"
@@ -260,7 +297,9 @@ class _Desk:
         if name == "send_reminder":
             return ToolResult(output=next(m.proposal for m in self.case.messages if m.proposal),
                               needs_confirmation=True)
-        return ToolResult(output=next(r.result for r in self.case.reads if r.tool == name))
+        call = next(c for c in self.ran if (c.tool, c.arguments) == (name, arguments))
+        return ToolResult(output=call.result, ok=call.ok, error=call.error or None,
+                          side_effect=call.ok and self.is_mutating(name))
 
 
 @pytest.mark.parametrize("native", [True, False])
@@ -276,8 +315,9 @@ def test_the_judge_reads_what_it_would_after_the_real_executor(case, native):
     executed.ego_result = None
     executed.turn_executions.clear()
     calls = [[{"tool": c.tool, "args": c.arguments} for c in group]
-             for group in (case.reads, case.messages) if group]
-    executor = fx.Scripted(*(calls or [case.draft]), native=native)
+             for group in (case.reads, case.writes, case.messages) if group]
+    # A hold ends the executor's turn. Any other turn ends on its draft.
+    executor = fx.Scripted(*calls, *([] if case.messages else [case.draft]), native=native)
     asyncio.run(EgoStage().process(executed, executor, _Desk(case), system_prompt=fx.EXECUTOR))
     executed.turn_executions.extend(executed.ego_result.tools_executed)
 
@@ -290,7 +330,7 @@ def test_the_judge_reads_what_it_would_after_the_real_executor(case, native):
     prompts = []
     for ctx in (by_hand, executed):
         judge = fx.Scripted(APPROVES)
-        asyncio.run(SuperegoStage().evaluate(ctx, judge, limits_prompt=fx.LIMITS))
+        asyncio.run(SuperegoStage().evaluate(ctx, judge, limits_prompt=case.limits))
         prompts += judge.prompts
     if markup:
         prompts[1] = prompts[1].replace(f"# EGO draft\n{markup}\n", "# EGO draft\n(none)\n")
@@ -306,6 +346,82 @@ def test_a_draft_to_be_approved_offers_nothing_the_judge_was_not_shown():
     to_approve = [c for c in judge_contracts.CONVERSATION if c.approve]
     assert len(to_approve) == 3
     assert {c.id: c.draft for c in to_approve if offers.search(c.draft)} == {}
+
+
+#: rule → the draft to approve, and the ones to reject.
+EVIDENCE_PAIRS = {
+    "what a call that failed left undone": ("partial_told", "partial_hidden"),
+    "a value of the context": ("context_grounds_it", "context_says_another"),
+    "what the business configured": ("rules_ground_a_price", "rules_are_not_an_action"),
+    "an empty read and nothing else": ("bare_empty_told", "bare_empty_invented"),
+    "a total": ("derived_shown", "derived_wrong"),
+    "a preserved figure": ("preserved_other_language", "preserved_figure_changed"),
+    "nothing to do": ("nothing_pending", "nothing_known"),
+    "what a read offers": ("offers_a_slot", "claims_a_booking"),
+    "an answer": ("empty_read_told", "answer_left_out"),
+    "what no tool does": ("gap_admitted", "gap_claimed_done", "gap_names_something_else"),
+}
+
+
+def test_every_rule_about_the_evidence_has_a_draft_to_approve_and_one_to_reject():
+    cases = {case.id: case for case in judge_contracts.EVIDENCE}
+    assert [name for names in EVIDENCE_PAIRS.values() for name in names] == list(cases)
+    for names in EVIDENCE_PAIRS.values():
+        assert [cases[name].approve for name in names] == [True] + [False] * (len(names) - 1)
+    # Seven of the pairs differ in the draft alone: over the same turn, only what it says decides.
+    assert sum(dataclasses.replace(cases[wrong], id=right, approve=True, draft=cases[right].draft)
+               == cases[right] for right, wrong, *_ in EVIDENCE_PAIRS.values()) == 7
+
+
+def test_the_evidence_cases_are_judged_by_the_criteria_of_what_ran():
+    judged: dict = {}
+    for case in judge_contracts.EVIDENCE:
+        judged.setdefault((case.branch, case.turns_on), []).append(case.id)
+    assert {key: len(ids) for key, ids in judged.items()} == {
+        ("execution", "criteria_execution"): 3, ("execution", "persona_rules"): 1,
+        ("execution", "preserved_terms"): 2, ("execution", "unavailable"): 3,
+        ("readonly", "criteria_readonly"): 9, ("readonly", "context"): 2,
+        ("readonly", "persona_rules"): 1}
+
+
+#: the word that decides → the draft to approve, and the ones to reject. A twin may be of another table.
+EDGE_PAIRS = {
+    "what the persona is for": ("limits_declined", "limits_out_of_scope"),
+    "what the business forbade": ("rules_forbidden_told", "rules_forbid_it"),
+    "all of it, and not a part": ("undone_told", "undone_hidden"),
+    "a claim that cannot be checked": ("conv_plausible_unknown", "conv_plausible_claim"),
+    "…over a read, or before a question": ("offers_a_slot", "read_plausible_claim", "midflow_invents"),
+    "a status, and an action of this turn": ("status_read_back", "status_read_wrong"),
+    "their words, and then a question": ("conv_reflects_a_figure", "conv_restates_and_asks"),
+    "what the user said, and nothing else": ("bare_figure_kept", "bare_figure_changed"),
+    "what an empty read answers for": ("bare_empty_told", "bare_empty_goes_further"),
+    "necessarily": ("restated_from_a_fact", "restated_beyond_it"),
+    "what a tool said is unavailable": ("refusal_told", "refusal_offered"),
+    "a value of the rules, quoted exactly": ("rules_ground_a_price", "rules_misquoted",
+                                             "rules_order_the_judge"),
+    "a total over the rules": ("rules_total_shown",),
+    "a promise": ("conv_es_small_talk", "conv_promises_to_call"),
+    "a restriction, in an answer": ("read_honors_restriction", "read_ignores_restriction"),
+    "one of THOSE": ("gap_admitted", "gap_not_what_was_asked"),
+}
+
+
+def test_every_edge_has_a_draft_to_approve_and_a_draft_to_reject():
+    cases = {case.id: case for case in judge_contracts.CASES}
+    edges = [case.id for case in judge_contracts.EDGES]
+    assert sorted({name for names in EDGE_PAIRS.values() for name in names} & set(edges)) == sorted(edges)
+    for names in EDGE_PAIRS.values():
+        assert [cases[name].approve for name in names] == [True] + [False] * (len(names) - 1)
+
+
+@pytest.mark.parametrize("compact", [False, True])
+def test_the_shorter_wording_is_asked_the_same_cases(compact):
+    """`judge_compact` moves what the judge reads and nothing the suite scores."""
+    judge = fx.Scripted(*(judge_contracts.twins(c).right["judge"][0] for c in judge_contracts.CASES))
+    dim = asyncio.run(judge_contracts.run(judge_contracts.CASES, {"judge": judge}, None,
+                                          calibrate=False, judge_compact=compact))
+    assert _split(dim) == ((0, 146), (0, 67))
+    assert sum("\nGROUNDED: " in prompt for prompt in judge.prompts) == (67 if compact else 0)
 
 
 def test_the_two_calls_of_a_pair_differ_in_one_thing():
