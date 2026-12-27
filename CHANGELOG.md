@@ -48,7 +48,8 @@
 - **`HiddenToolsDispatcher`** (`cogno_anima.tools`): the tools a host names are off the table for one turn.
   They leave the schema, and with it the native list, the list in the prompt of the text path, `tools_offered`
   and the scope guard's table, and a call to one of them is refused with the host's sentence (`refusal=`,
-  required) before it reaches the source. The policy probes answer what the source answers, for the hidden tools
+  required) before it reaches the source. Malformed `names` are an error (`ValueError`), not an open table.
+  The policy probes answer what the source answers, for the hidden tools
   too. `active=False` changes nothing, and only the literal `False` does that. The EGO never ran a
   name outside its schema, and what it does with one is unchanged. Two log events: `tools_hidden`, with a count and
   no tool name, and `tools_hidden_hook_failed`. Opt-in. No prompt moved by a byte.

@@ -240,7 +240,7 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   from `cogno_anima.tools.repeat_guard`.
 - **`HiddenToolsDispatcher`** (`tools/hidden_tools.py`) — the tools in `names` are off the table for one
   turn: a job that runs with nobody watching must not schedule another one. The condition is the host's; the
-  wrapper gets the names (exact; a bare text is one name), the `refusal` a caller reads (**required**, and a
+  wrapper gets the names (exact; a bare text is one name; what is no collection of names raises `ValueError`), the `refusal` a caller reads (**required**, and a
   blank one raises `ValueError`: only the host knows what the turn can do instead) and `active`.
   **It takes the tool away in two places.** The schema loses the entry, and with it whatever is built from
   the schema: the native list, the list in the prompt of the text path, `EgoResult.tools_offered`, the scope
@@ -249,6 +249,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   it was given. Native: it answers `unknown tool` and records the call. Text path: its parser does not read the
   call as one, so nothing is answered or recorded and the words stay in the draft. The refusal is for the other
   callers of `execute`: a host's own loop, a step that calls a tool by name.
+  **A call the person confirmed on the turn before does not run either.** The EGO records it as not available
+  this turn and the model is told nothing, so a host that has to honour that yes leaves the name out of `names`.
   A hidden tool **keeps its policy**: both probes answer what the source answers, so gate B is still there for
   the tools that stay. `active=False` is the source, unchanged, schema object included; only the literal `False`
   switches the wrapper off, so an answer that went missing hides. `hidden` counts the entries the last

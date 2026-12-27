@@ -30,7 +30,7 @@ import logging
 from typing import Any, Callable, Iterable, Mapping, Optional, Union
 
 from cogno_anima.tools.binding import bind_delegated
-from cogno_anima.tools.write_policy import _names
+from cogno_anima.tools.scoped import _tools
 from cogno_anima.types import ToolResult
 
 log = logging.getLogger(__name__)
@@ -49,6 +49,7 @@ class HiddenToolsDispatcher:
 
     ``names`` is one name or a collection of them, compared exactly. A bare text is ONE name, never its
     letters. A name the source does not have hides nothing, and an empty collection hides nothing.
+    What is not a collection of names raises :class:`ValueError`: read wrong, it would hide nothing.
 
     ``refusal`` is what the caller of a hidden tool reads. It has no default, because only the host
     knows what this turn can do instead, and a blank one raises :class:`ValueError`.
@@ -70,7 +71,7 @@ class HiddenToolsDispatcher:
         if not isinstance(refusal, str) or not refusal.strip():
             raise ValueError("refusal must say what this turn can do instead of the hidden tool")
         self._inner = inner
-        self._hides = _names(names)
+        self._hides = _tools(names, "names")
         self._refusal = refusal
         self._active = active is not False
         self._on_hidden = on_hidden

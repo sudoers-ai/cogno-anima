@@ -51,6 +51,7 @@ NOUMENO  →  NER  →  ID  →  EGO  →  SUPEREGO        (+ Drift, woven throu
 - **Tool-dispatch adapters** (`cogno_anima.tools`) — the wrappers a host stacks around its dispatcher: `CompositeDispatcher` (many sources, one table), the commit sink, the confirm-argument recorder, id provenance, idempotency, and `PreJudgeDispatcher`, which has the judge read a WRITE before it goes out — in shadow by default, enforced per tool only where the host asks (`cogno_anima.stages.ProposalJudge` is the callback this package ships).
   The write policy is three more: `WriteConfirmingDispatcher` (every write asks before it commits, unless the host's tables exempt it), `HesitantWriteDispatcher` (a tentative person makes the exempt ones ask too) and `DeEscalationDispatcher` (a frustrated turn is offered the reads and the way out). The tables that name tools are the host's.
   Three more look at the call itself, each imported by its own path: `confirmed_calls` (a yes runs the call that was shown, not the tool's name), `terminal_once` (a tool whose outcome settles the turn runs once) and `asked_clock` (a write runs with the hour and the date the person asked for, is refused, or comes back to be asked).
+  One takes tools away: `HiddenToolsDispatcher` (the tools the host names are off the table for one turn, neither offered nor run).
 - **Drift** — pure, no I/O: epistemological → ontological → situational → execution → synthesis → cumulative, emitting a `drift_action` signal.
 
 ## Philosophy: the core signals, the host decides

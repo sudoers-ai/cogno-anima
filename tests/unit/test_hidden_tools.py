@@ -126,7 +126,7 @@ async def test_a_name_is_compared_exactly():
 def test_an_entry_whose_name_cannot_be_read_stays(odd):
     desk = _Desk()
     desk.schema = [odd, _entry(SEND), _entry(READ)]
-    kept = _hide(desk, {SEND, ""}).tools_schema()
+    kept = _hide(desk).tools_schema()
     assert kept[0] is odd and kept[1:] == [_entry(READ)]
 
 
@@ -189,8 +189,13 @@ def test_the_refusal_has_to_say_something(blank, active):
 def test_the_refusal_and_the_names_have_no_default():
     with pytest.raises(TypeError):
         HiddenToolsDispatcher(_Desk(), SEND)      # type: ignore[call-arg]
-    with pytest.raises(TypeError):
-        _hide(_Desk(), None)
+
+
+@pytest.mark.parametrize("wrong", [None, b"send_postcard", [None], [""], [b"send_postcard"], [[SEND]],
+                                   {SEND: False}], ids=repr)
+def test_names_that_are_no_collection_of_names_are_an_error_and_not_an_open_table(wrong):
+    with pytest.raises(ValueError):
+        _hide(_Desk(), wrong)
 
 
 async def test_two_of_them_hide_both_sets_and_each_counts_its_own():
