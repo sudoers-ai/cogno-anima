@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased — an NER prompt chosen by name has to be there
+## Unreleased — a shorter NER system prompt, chosen by name; a name that is not there refuses
+
+### Added
+
+- **`prompt_templates/ner/system_compact.txt`**: the NER's rules in fewer words, 2,429 tokens against 3,108,
+  chosen with `IntentAnalyzer(system_prompt_name="system_compact.txt")`. The closed vocabularies and the three
+  worked examples (byte for byte, every field) are the ones of the default. What left is what was said twice,
+  some sample words, and what the stage never takes from the model: the risk level and the language. **Not
+  measured yet**: until a run says otherwise the default is the one to use, and for a local model it stays so.
+  `system.txt` and `user.txt` did not move by a byte, and a stage built with no name sends what it always sent.
+  → `docs/stages/NER.md`
 
 ### Changed
 

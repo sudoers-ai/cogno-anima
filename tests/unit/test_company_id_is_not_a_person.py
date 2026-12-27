@@ -27,6 +27,7 @@ from cogno_anima.security.pii import (PII_RISK_MAP, VALID_PII_TYPES, compute_pii
                                       normalize_pii_types)
 from cogno_anima.stages.id import IDStage
 from tests.unit.test_id import PlainEmbedder, _intent, make_ctx
+from tests.unit.test_pipeline import _ner_prompt, each_ner_prompt
 
 
 # ── de quem é o número ───────────────────────────────────────────────────────────────────
@@ -93,13 +94,17 @@ async def test_CONTROLO_um_CPF_no_mesmo_pedido_continua_a_desviar():
 
 # ── o que o NER aprende ──────────────────────────────────────────────────────────────────
 
-def test_o_prompt_ENSINA_o_tipo_novo_e_o_escalao():
+@each_ner_prompt
+def test_o_prompt_ENSINA_o_tipo_novo(prompt):
     """Um tipo no código que o prompt não ensina é um tipo que o modelo nunca emite — e o
     `test_all_vocab_values_are_taught_by_the_prompt` guarda a mesma regra para os outros
-    vocabulários. Aqui prende-se também o ESCALÃO, porque é dele que sai a rota."""
-    from pathlib import Path
-    texto = (Path(__file__).resolve().parents[2] / "cogno_anima" / "prompt_templates"
-             / "ner" / "system.txt").read_text(encoding="utf-8")
-    assert "COMPANY_ID" in texto
+    vocabulários."""
+    assert "COMPANY_ID" in _ner_prompt(prompt)
+
+
+def test_o_prompt_ENSINA_o_escalao():
+    """Aqui prende-se também o ESCALÃO, porque é dele que sai a rota."""
+    # On `system.txt` only: `compute_pii_risk` decides the level and discards the model's.
+    texto = _ner_prompt("system.txt")
     linha = next(ln for ln in texto.splitlines() if "MEDIUM →" in ln or "MEDIUM  →" in ln)
     assert "COMPANY_ID" in linha, "o tipo está na lista mas o modelo não sabe que escalão dar"

@@ -1,15 +1,18 @@
 """The NER's system prompt, chosen by name (`IntentAnalyzer(system_prompt_name=...)`).
 
-`load_prompt` answers `""` for a file that is not there, so a misspelled name used to build a
-stage that sent an EMPTY system prompt on every turn and said nothing.
+Two texts ship: `system.txt`, the default, and `system_compact.txt`, the same rules in fewer words.
+What has to be true of each NER prompt is in `test_pipeline.py`, over both files. This file holds
+the choice between them and what the two have in common.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
+from cogno_anima.prompts import PROMPTS_ROOT, load_prompt, prompt_digest
 from cogno_anima.stages.ner import IntentAnalyzer
 from tests.conftest import StubBackend
 from tests.unit.test_ner import make_noumeno_result
@@ -40,6 +43,7 @@ def _templates(root: Path, **files: str) -> Path:
 # ── a name that is not there refuses ─────────────────────────────────────────────────────
 
 def test_a_name_with_no_file_is_refused():
+    """`load_prompt` answers `""` for it, and the stage used to send that on every turn."""
     with pytest.raises(ValueError, match=r"^ner: .*'typo\.txt'"):
         IntentAnalyzer(system_prompt_name="typo.txt")
 
@@ -82,3 +86,66 @@ async def test_a_folder_that_ships_its_own_file_builds_and_that_text_is_sent(tmp
     analyzer = IntentAnalyzer(prompts_dir=folder, system_prompt_name="system_compact.txt")
     await analyzer.analyze(make_noumeno_result(original="oi"), llm=backend)
     assert backend.sent == [("OWN SHORT RULES", "oi")]
+
+
+# ── two texts, one contract ──────────────────────────────────────────────────────────────
+
+DEFAULT, COMPACT = "system.txt", "system_compact.txt"
+
+
+def test_the_default_prompt_did_not_move():
+    """The digest `system.txt` had before the compact text existed. A change to what the default
+    says is deliberate, and it changes this line."""
+    assert prompt_digest(load_prompt("ner", DEFAULT)) == "56715d4c566c"
+
+
+def _examples(name: str) -> bytes:
+    """From `=== EXAMPLES ===` to the next `===` heading, as the file has it."""
+    raw = (PROMPTS_ROOT / "ner" / name).read_bytes()
+    start = raw.index(b"=== EXAMPLES ===")
+    return raw[start:raw.index(b"\n=== ", start)]
+
+
+def test_the_worked_examples_are_the_same_bytes_in_both():
+    """Measured: an example less, or an example without the fields nobody reads, costs accuracy
+    (`cognobench/NER_BENCH_RESULTS.md`). So the compact text saves on the rules and never here."""
+    assert _examples(DEFAULT).count(b"\n--- Example ") == 3
+    assert _examples(COMPACT) == _examples(DEFAULT)
+
+
+def test_the_compact_prompt_stays_a_fifth_shorter():
+    """A budget, so that it does not grow back into the text it was cut from."""
+    assert len(load_prompt("ner", COMPACT)) <= 0.8 * len(load_prompt("ner", DEFAULT))
+
+
+async def test_each_name_sends_its_own_text_under_its_own_label():
+    """The label is what tells the two apart in a host's records, so it must not be shared. The
+    rest of the call, and what the stage reads in one same reply, does not depend on the name."""
+    read = {}
+    for name in (DEFAULT, COMPACT):
+        backend = _Recorder()
+        intent = await IntentAnalyzer(system_prompt_name=name).analyze(make_noumeno_result(), llm=backend)
+        (system, user), = backend.sent
+        assert system == load_prompt("ner", name) != ""
+        assert intent.metrics.prompt_sha == prompt_digest(system, load_prompt("ner", "user.txt"))
+        read[name] = (intent.metrics.prompt_sha, user, intent.model_dump(exclude={"metrics"}))
+    (sha, user, intent), (compact_sha, compact_user, compact_intent) = read[DEFAULT], read[COMPACT]
+    assert compact_sha != sha
+    assert (compact_user, compact_intent) == (user, intent)
+
+
+async def test_what_the_examples_show_and_nobody_reads_changes_nothing():
+    """The examples carry fields that no rule of the compact text explains, because the stage takes
+    none of them from the model: it decides the risk, inherits the language and drops the others."""
+    reply = {**json.loads(NER_JSON), "pii": ["EMAIL"]}
+    unread = {"pii_risk": "CRITICAL", "langue": "xx", "abstract_tags": ["A_TAG"], "comparatives": ["more"],
+              "raw_intent_class": "SOCIAL", "raw_domains": ["LAW"], "raw_goal": "another goal"}
+    bare = {key: value for key, value in reply.items() if key not in unread}
+    full = {**bare, **unread,
+            "entities": {**bare["entities"], "pronouns": ["you"], "possessives": ["my"]}}
+    read = []
+    for said in (bare, full):
+        intent = await IntentAnalyzer().analyze(make_noumeno_result(), llm=_Recorder(json.dumps(said)))
+        read.append(intent.model_dump(exclude={"metrics", "raw_response"}))
+    assert read[0] == read[1]
+    assert (read[0]["pii_risk"], read[0]["langue"]) == ("MEDIUM", "pt")

@@ -30,6 +30,14 @@ from tests.conftest import StubBackend, StubEmbedder
 
 PROMPTS_DIR = Path(__file__).parent.parent.parent / "cogno_anima" / "prompt_templates"
 
+#: Every system prompt the NER ships. What the code expects of one it expects of each.
+each_ner_prompt = pytest.mark.parametrize("prompt", ["system.txt", "system_compact.txt"])
+
+
+def _ner_prompt(prompt: str) -> str:
+    return (PROMPTS_DIR / "ner" / prompt).read_text(encoding="utf-8")
+
+
 NOUMENO_JSON = json.dumps({
     "rewritten": "I want to wash my car",
     "context_turn": "car washing",
@@ -256,29 +264,31 @@ async def test_pii_risk_ignores_llm_value_and_recomputes():
 #  domains: prompt ↔ code alignment, GENERAL regression
 # ────────────────────────────────────────────────────────────────────
 
-def test_ner_prompt_defines_health_data():
-    """The HEALTH_DATA definition in ner/system.txt is load-bearing: without it the NER both
+@each_ner_prompt
+def test_ner_prompt_defines_health_data(prompt):
+    """The HEALTH_DATA definition in the NER prompt is load-bearing: without it the NER both
     over-labels administrative texts (course "admission/exit" read as hospital admission) and
     under-labels lay disclosures (measured on gpt-4o-mini 2026-09-01: genuine "tenho diabetes
     e uso insulina" → NONE at baseline, CRITICAL with the definition). Pin its presence and
     its two halves — what it IS and what it is NOT."""
-    text = (PROMPTS_DIR / "ner" / "system.txt").read_text(encoding="utf-8")
+    text = _ner_prompt(prompt)
     assert "HEALTH_DATA = a PERSON's" in text
     assert "NOT admission/exit dates" in text
 
 
-def _parse_prompt_domains() -> set[str]:
-    """Extract the closed `domains` list declared in cogno_anima/prompt_templates/ner/system.txt."""
-    text = (PROMPTS_DIR / "ner" / "system.txt").read_text(encoding="utf-8")
+def _parse_prompt_domains(prompt: str) -> set[str]:
+    """Extract the closed `domains` list declared in cogno_anima/prompt_templates/ner/<prompt>."""
+    text = _ner_prompt(prompt)
     anchor = "EXACT closed list:"
     start = text.index(anchor) + len(anchor)
     region = text[start:text.index("Do NOT invent", start)]
     return {tok.strip() for tok in re.split(r"[|\n]", region) if tok.strip().isupper()}
 
 
-def test_code_domains_match_prompt_domains_exactly():
+@each_ner_prompt
+def test_code_domains_match_prompt_domains_exactly(prompt):
     """NER_KNOWLEDGE_DOMAINS must equal the prompt's closed domain list byte-for-byte."""
-    assert NER_KNOWLEDGE_DOMAINS == _parse_prompt_domains()
+    assert NER_KNOWLEDGE_DOMAINS == _parse_prompt_domains(prompt)
 
 
 def test_general_domain_is_accepted():
@@ -286,27 +296,29 @@ def test_general_domain_is_accepted():
     assert "GENERAL" in NER_KNOWLEDGE_DOMAINS
 
 
-def _parse_prompt_mandatory_tags() -> set[str]:
-    """Extract the mandatory_tags vocabulary declared in cogno_anima/prompt_templates/ner/system.txt."""
-    text = (PROMPTS_DIR / "ner" / "system.txt").read_text(encoding="utf-8")
+def _parse_prompt_mandatory_tags(prompt: str) -> set[str]:
+    """Extract the mandatory_tags vocabulary declared in cogno_anima/prompt_templates/ner/<prompt>."""
+    text = _ner_prompt(prompt)
     anchor = "mandatory_tags — 1 to 3 of:"
     start = text.index(anchor) + len(anchor)
     line = text[start:text.index("\n", start)]
     return {tok.strip() for tok in line.split("|") if tok.strip().isupper()}
 
 
-def test_code_mandatory_tags_match_prompt_exactly():
+@each_ner_prompt
+def test_code_mandatory_tags_match_prompt_exactly(prompt):
     """VALID_MANDATORY must equal the prompt's mandatory_tags vocabulary (no stray LOGIC)."""
     from cogno_anima.stages.ner import VALID_MANDATORY
-    assert VALID_MANDATORY == _parse_prompt_mandatory_tags()
+    assert VALID_MANDATORY == _parse_prompt_mandatory_tags(prompt)
     assert "LOGIC" not in VALID_MANDATORY
 
 
-def test_all_vocab_values_are_taught_by_the_prompt():
+@each_ner_prompt
+def test_all_vocab_values_are_taught_by_the_prompt(prompt):
     """Single-source guard: every value in cogno_anima.vocab must appear in the NER
     prompt. Adding a value to vocab without teaching the LLM (or vice-versa) fails here."""
     from cogno_anima import vocab
-    text = (PROMPTS_DIR / "ner" / "system.txt").read_text(encoding="utf-8")
+    text = _ner_prompt(prompt)
     sets = {
         "VALID_INTENTS": vocab.VALID_INTENTS,
         "VALID_SENTIMENTS": vocab.VALID_SENTIMENTS,
@@ -322,7 +334,7 @@ def test_all_vocab_values_are_taught_by_the_prompt():
     missing = {name: sorted(v for v in values if v not in text)
                for name, values in sets.items()}
     missing = {k: v for k, v in missing.items() if v}
-    assert not missing, f"vocab values absent from the NER prompt: {missing}"
+    assert not missing, f"vocab values absent from ner/{prompt}: {missing}"
 
 
 def test_ner_vocab_is_sourced_from_vocab_module():
@@ -361,15 +373,16 @@ def test_intent_result_has_no_tool_fields():
     assert forbidden.isdisjoint(set(IntentResult.model_fields))
 
 
-def test_ner_module_and_prompt_have_no_tool_routing():
+@each_ner_prompt
+def test_ner_module_and_prompt_have_no_tool_routing(prompt):
     """The NER source and prompt must contain no tool/skill routing symbols."""
     import cogno_anima.stages.ner as ner_mod
     src = Path(ner_mod.__file__).read_text(encoding="utf-8").lower()
-    prompt = (PROMPTS_DIR / "ner" / "system.txt").read_text(encoding="utf-8").lower()
+    text = _ner_prompt(prompt).lower()
     for needle in ("suggested_tools", "tools_section", "skill", "skillregistry",
                    "skillselector", "tool_routing"):
         assert needle not in src, f"{needle!r} leaked into ner.py"
-        assert needle not in prompt, f"{needle!r} leaked into ner prompt"
+        assert needle not in text, f"{needle!r} leaked into ner/{prompt}"
 
 
 # ────────────────────────────────────────────────────────────────────

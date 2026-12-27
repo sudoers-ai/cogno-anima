@@ -57,9 +57,10 @@ def test_every_shipped_prompt_is_covered_by_a_declared_glob():
 
 
 def test_the_prompts_the_stages_load_are_actually_there():
-    """The glob could be right and the files still missing. Assert the ones the code reads."""
-    for stage in ("noumeno", "ner"):
-        for slot in ("system", "user"):
+    """The glob could be right and the files still missing. Assert the ones the code reads, and
+    the one a host asks for by name: no default run would miss it."""
+    for stage, slots in (("noumeno", ("system", "user")), ("ner", ("system", "user", "system_compact"))):
+        for slot in slots:
             f = TEMPLATES / stage / f"{slot}.txt"
             assert f.is_file(), f"{stage}/{slot}.txt is missing"
             assert f.read_text().strip(), f"{stage}/{slot}.txt is EMPTY"
