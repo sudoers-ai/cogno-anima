@@ -45,6 +45,14 @@
   the writes it reverses. `InMemoryRepeatStore` is the bounded double, and `WritesRefusedDispatcher` is for a
   host that has to go on without a guard: reads run and no write does, except the ones `allow=` names (none by
   default; it is for the way out to a human being).
+- **`HiddenToolsDispatcher`** (`cogno_anima.tools`): the tools a host names are off the table for one turn.
+  They leave the schema, and with it the native list, the list in the prompt of the text path, `tools_offered`
+  and the scope guard's table, and a call to one of them is refused with the host's sentence (`refusal=`,
+  required) before it reaches the source. Malformed `names` are an error (`ValueError`), not an open table.
+  The policy probes answer what the source answers, for the hidden tools
+  too. `active=False` changes nothing, and only the literal `False` does that. The EGO never ran a
+  name outside its schema, and what it does with one is unchanged. Two log events: `tools_hidden`, with a count and
+  no tool name, and `tools_hidden_hook_failed`. Opt-in. No prompt moved by a byte.
 - **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients` and `split_unresolved`. The
   recipient of a held message is exactly one person of the sender's company, or the call is not proposed:
   several, too many, nobody, the sender, somebody of another company and a directory nobody could read are each

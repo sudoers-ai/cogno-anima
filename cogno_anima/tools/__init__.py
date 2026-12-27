@@ -13,6 +13,7 @@ from cogno_anima.tools.confirm_args import (
     held_calls,
     new_confirm_args,
 )
+from cogno_anima.tools.hidden_tools import HiddenToolsDispatcher
 from cogno_anima.tools.id_provenance import (
     IdProvenanceDispatcher,
     id_was_read,
@@ -62,6 +63,7 @@ __all__ = [
     "call_key",
     "held_calls",
     "MAX_CONFIRM_ARGS",
+    "HiddenToolsDispatcher",
     "IdProvenanceDispatcher",
     "id_was_read",
     "ids_proven_by",
