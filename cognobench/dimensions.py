@@ -525,7 +525,7 @@ async def run_ego(
 #  SUPEREGO
 # ──────────────────────────────────────────────────────────────────────────
 
-def _superego_ctx(case: SuperegoCase) -> PipelineContext:
+def _superego_ctx(case: SuperegoCase, *, judge_compact: bool = False) -> PipelineContext:
     m = StageMetrics(stage="x", elapsed_ms=1.0, tokens_in=1, tokens_out=1, model="bench")
     noumeno = NoumenoResult(
         original=case.user, rewritten=case.user, context_turn="", language="pt",
@@ -542,6 +542,8 @@ def _superego_ctx(case: SuperegoCase) -> PipelineContext:
     ctx = PipelineContext(user_input=case.user, noumeno=noumeno, intent=intent)
     if case.context:
         ctx.metadata["ego_context"] = case.context      # host-injected clock/memories
+    if judge_compact and case.kind == "judge":
+        ctx.metadata[mk.JUDGE_PROMPT_COMPACT] = True
     if case.tool:
         ctx.ego_result = EgoResult(steps=[EgoStep(
             index=0, path="native", assistant_text=case.draft or "done",
@@ -555,7 +557,7 @@ def _superego_ctx(case: SuperegoCase) -> PipelineContext:
 async def run_superego(
     judge_backend: LLMBackend, voice_backend: LLMBackend, cases: list[SuperegoCase],
     calibrate: bool = False, language: str | None = None,
-    scope_backend: LLMBackend | None = None,
+    scope_backend: LLMBackend | None = None, judge_compact: bool = False,
 ) -> list[DimensionResult]:
     """Score the SUPEREGO — THREE DimensionResults, one per op (plan 0.5).
 
@@ -565,7 +567,8 @@ async def run_superego(
     ``superego_voice``. One suite file, one SUITE_ID, three scored dimensions.
 
     judge_backend should be JSON-constrained (scope/judge parse JSON); voice
-    needs a plain text backend.
+    needs a plain text backend. ``judge_compact`` asks the judge with the shorter wording of its
+    criteria (`mk.JUDGE_PROMPT_COMPACT`) and leaves the other two as they are.
     """
     scope_backend = scope_backend or judge_backend
     dims = {kind: DimensionResult(name=f"superego_{kind}")
@@ -595,7 +598,7 @@ async def run_superego(
         dim = dims[case.kind]
         if dim.invalid_reason is not None:
             continue                   # this op's backend is dead; others may live
-        ctx = _superego_ctx(case)      # harness/case-data bugs crash loudly here
+        ctx = _superego_ctx(case, judge_compact=judge_compact)   # case-data bugs crash loudly here
         try:
             if case.kind == "scope":
                 r = await stage.check_input_scope(ctx, scope_backend, scope_prompt=case.scope_prompt)

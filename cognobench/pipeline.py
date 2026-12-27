@@ -53,6 +53,9 @@ WIRED = (
     mk.VOICE_TRAITS, mk.SCOPE_PENDING_REQUEST, mk.ID_STATE, mk.TURN_NUMBER, mk.LAST_REWRITTEN,
     mk.LAST_CONTEXT_TURN, mk.LAST_GOAL, mk.ACTIVE_DOMAINS, mk.CONVERSATION_HISTORY,
     mk.ACTIVE_PERSONA_ID, mk.ACTIVE_MCP_MODULE,
+    # On turns written by hand, which do not come through this pipeline: `judge_contracts` has cases
+    # about the first two, and `--judge-compact` puts the third on every turn the judge's suites ask.
+    mk.PERSONA_RULES, mk.UNAVAILABLE_CAPABILITIES, mk.JUDGE_PROMPT_COMPACT,
 )
 
 #: Written by the stages themselves, as a record of what they did.
@@ -75,11 +78,8 @@ NOT_WIRED = {
     mk.CIRCLING_STREAK: _EXTRA_PASS,
     mk.JUDGE_ATTEMPTS: _EXTRA_PASS,
     mk.JUDGE_STANCE_FOLLOWS_BRANCH: _EXTRA_PASS,
-    mk.JUDGE_PROMPT_COMPACT: "a second wording a host may choose; the default is what is measured",
     mk.EGO_MAX_STEPS: _LIMIT_OR_LABEL,
     mk.EGO_PERSONA: _LIMIT_OR_LABEL,
-    mk.UNAVAILABLE_CAPABILITIES: _CATALOGUE,
-    mk.PERSONA_RULES: _CATALOGUE,
     mk.PERSONA_DECLARED_VALUES: _CATALOGUE,
     mk.CONTACT_MEMO: _CATALOGUE,
     mk.CONTACT_AFFINITY: _CATALOGUE,

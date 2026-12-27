@@ -81,8 +81,9 @@ right content in another language and the right shape with the wrong content, an
 has to be red, but for the few it names with their reason. A new suite adds its row there. So a check
 on what a model must NOT do is written to count only beside what it had to do. The runner marks a suite INVALID when a
 call failed and a stage answered for it.
-**The judge slot has two contract suites.** `judge_contracts` (18 cases): twelve messages held for
-a yes and six turns of a persona with no tool. `pre_judge` (12 cases): six pairs of proposed
+**The judge slot has two contract suites.** `judge_contracts` (39 cases): twelve messages held for
+a yes, six turns of a persona with no tool, and twenty-one drafts held to the evidence of their turn
+(ten rules, each with a draft to approve and one to reject). `pre_judge` (12 cases): six pairs of proposed
 writes, one right and one wrong, read before they run. In both, `verdict_llm` is green only on a
 JSON boolean: the stage fails CLOSED, so a reply it could not read comes back "not approved", and
 scoring that as a rejection would pay a model for writing garbage. This is stricter than
@@ -91,6 +92,12 @@ was shown (criteria, section, each held text inside its own fence), with no mode
 `tests/unit/test_bench_judge_contracts.py` holds the numbers of a judge that is always right, always
 wrong, constant or unreadable, and compares each hand-made turn with the one the real `EgoStage`
 leaves.
+**Two options are for the judge alone**, `superego_judge` and `judge_contracts`, and any other
+dimension beside them is refused. `--judge-compact` stamps `mk.JUDGE_PROMPT_COMPACT` on their turns
+for that run: the label of the run says `(judge compact)`, so nothing that joins runs by their label
+pools the two wordings. `--cases` takes ids, or a prefix ending in `*`: a name that is no case stops the
+command (exit 2) with nothing sent, the run is recorded as partial, and `compare.py` keeps two selections
+apart (`tests/unit/test_bench_judge_options.py`).
 **A ceiling on spending is an option, and fails
 CLOSED**: `--budget-tokens-in N` estimates the run over the stub before it starts (exit 3, with
 nothing sent, when the estimate is above N or cannot be made), checks every call on both sides,

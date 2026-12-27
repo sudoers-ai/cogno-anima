@@ -23,7 +23,7 @@ from cognobench.tree import one_clean_tree
 SLOTS = ("noumeno", "ner", "ego", "scope", "judge", "voice")
 
 # Options that make a run something other than a measurement of the whole suite.
-PARTIAL_OPTIONS = ("stub", "mutate", "calibrate", "limit")
+PARTIAL_OPTIONS = ("stub", "mutate", "calibrate", "limit", "cases")
 
 
 def percent(correct: int, total: int) -> "float | None":
