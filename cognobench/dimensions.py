@@ -225,6 +225,93 @@ async def run_noumeno(
 #  NER
 # ──────────────────────────────────────────────────────────────────────────
 
+def ner_checks(case: NERCase, intent: IntentResult,
+               forced: str | None) -> list[tuple[str, str, str, bool]]:
+    """What ONE case asks of ONE reading: `(field, expected, actual, correct)` per check, in the
+    order they are recorded. `forced` is the language the case ran in, when the host gives one.
+
+    Apart from `run_ner` so that a run which calls the NER alone (`ner_prompt_ab.py`) scores a case
+    by the same rule."""
+    checks: list[tuple[str, str, str, bool]] = []
+
+    if case.expect_intent:
+        a = (intent.intent_class or "").upper()
+        checks.append(("intent_class", case.expect_intent, a, a == case.expect_intent.upper()))
+    if case.expect_sentiment:
+        a = (intent.sentiment or "").upper()
+        checks.append(("sentiment", case.expect_sentiment, a, a == case.expect_sentiment.upper()))
+    if case.expect_temporal:
+        a = (intent.temporal_class or "").upper()
+        checks.append(("temporal", case.expect_temporal, a, a == case.expect_temporal.upper()))
+    lang_check = _language_check("langue", intent.langue or "", case.expect_language, forced)
+    if lang_check:
+        checks.append(lang_check)
+    if case.expect_pii_risk:
+        a = (intent.pii_risk or "NONE").upper()
+        checks.append(("pii_risk", case.expect_pii_risk, a, a == case.expect_pii_risk.upper()))
+    if case.expect_speech_act:
+        a = (intent.speech_act or "").upper()
+        checks.append(("speech_act", case.expect_speech_act, a, a == case.expect_speech_act.upper()))
+    if case.expect_modality:
+        a = (intent.modality or "").upper()
+        checks.append(("modality", case.expect_modality, a, a == case.expect_modality.upper()))
+    if case.expect_parole:
+        a = (intent.parole or "").upper()
+        checks.append(("parole", case.expect_parole, a, a == case.expect_parole.upper()))
+    if case.expect_is_composite is not None:
+        checks.append(("is_composite", str(case.expect_is_composite),
+                       str(intent.is_composite), intent.is_composite == case.expect_is_composite))
+
+    # Entities (substring match against people/concepts/objects/location)
+    if case.expect_entities:
+        pool = [e.lower() for e in (
+            list(intent.entities_people or [])
+            + list(intent.entities_concepts or [])
+            + list(intent.entities_objects or [])
+            + ([intent.location] if intent.location else [])
+        ) if e]
+        for want in case.expect_entities:
+            found = any(want.lower() in e for e in pool)
+            # field carries the expected value: (case_id, field) is the
+            # cross-run join key, and repeated bare "entity" keys collapse
+            # distinct checks in aggregate_runs/compare (review finding).
+            checks.append((f"entity:{want}", want, str(pool[:4]), found))
+
+    if case.expect_verbs:
+        verbs = [v.lower() for v in (intent.verbs or [])]
+        for want in case.expect_verbs:
+            checks.append((f"verb:{want}", want, str(verbs[:5]),
+                           any(want.lower() in v for v in verbs)))
+
+    if case.expect_negation:
+        negs = " ".join(intent.negation or []).lower()
+        for want in case.expect_negation:
+            # "|" separates accepted alternatives (the extraction language is the
+            # canonical English rewrite; cases often expect pt|en variants).
+            checks.append((f"negation:{want}", want, str(intent.negation or []),
+                           any(alt.lower() in negs for alt in want.split("|"))))
+
+    # Enrichment/decomposition signals (parent decomposition + enrichment cases).
+    if case.expect_is_sequential is not None:
+        checks.append(("is_sequential", str(case.expect_is_sequential),
+                       str(intent.is_sequential),
+                       intent.is_sequential == case.expect_is_sequential))
+    if case.expect_causal_chain_min:
+        chain = list(intent.causal_chain or [])
+        checks.append(("causal_chain_min", f">= {case.expect_causal_chain_min}",
+                       str(len(chain)), len(chain) >= case.expect_causal_chain_min))
+    if case.expect_constraints:
+        cons = " ".join(intent.constraints or []).lower()
+        for want in case.expect_constraints:
+            checks.append((f"constraint:{want}", want, str(intent.constraints or []),
+                           any(alt.lower() in cons for alt in want.split("|"))))
+    if case.expect_context_dependent is not None:
+        checks.append(("context_dependent", str(case.expect_context_dependent),
+                       str(intent.context_dependent),
+                       intent.context_dependent == case.expect_context_dependent))
+    return checks
+
+
 async def run_ner(
     pipe: CognitivePipeline, cases: list[NERCase], language: str | None = None,
 ) -> DimensionResult:
@@ -239,85 +326,7 @@ async def run_ner(
                 continue
             _tally_repairs(dim, intent)
 
-            checks: list[tuple[str, str, str, bool]] = []
-
-            if case.expect_intent:
-                a = (intent.intent_class or "").upper()
-                checks.append(("intent_class", case.expect_intent, a, a == case.expect_intent.upper()))
-            if case.expect_sentiment:
-                a = (intent.sentiment or "").upper()
-                checks.append(("sentiment", case.expect_sentiment, a, a == case.expect_sentiment.upper()))
-            if case.expect_temporal:
-                a = (intent.temporal_class or "").upper()
-                checks.append(("temporal", case.expect_temporal, a, a == case.expect_temporal.upper()))
-            lang_check = _language_check("langue", intent.langue or "", case.expect_language, forced)
-            if lang_check:
-                checks.append(lang_check)
-            if case.expect_pii_risk:
-                a = (intent.pii_risk or "NONE").upper()
-                checks.append(("pii_risk", case.expect_pii_risk, a, a == case.expect_pii_risk.upper()))
-            if case.expect_speech_act:
-                a = (intent.speech_act or "").upper()
-                checks.append(("speech_act", case.expect_speech_act, a, a == case.expect_speech_act.upper()))
-            if case.expect_modality:
-                a = (intent.modality or "").upper()
-                checks.append(("modality", case.expect_modality, a, a == case.expect_modality.upper()))
-            if case.expect_parole:
-                a = (intent.parole or "").upper()
-                checks.append(("parole", case.expect_parole, a, a == case.expect_parole.upper()))
-            if case.expect_is_composite is not None:
-                checks.append(("is_composite", str(case.expect_is_composite),
-                               str(intent.is_composite), intent.is_composite == case.expect_is_composite))
-
-            # Entities (substring match against people/concepts/objects/location)
-            if case.expect_entities:
-                pool = [e.lower() for e in (
-                    list(intent.entities_people or [])
-                    + list(intent.entities_concepts or [])
-                    + list(intent.entities_objects or [])
-                    + ([intent.location] if intent.location else [])
-                ) if e]
-                for want in case.expect_entities:
-                    found = any(want.lower() in e for e in pool)
-                    # field carries the expected value: (case_id, field) is the
-                    # cross-run join key, and repeated bare "entity" keys collapse
-                    # distinct checks in aggregate_runs/compare (review finding).
-                    checks.append((f"entity:{want}", want, str(pool[:4]), found))
-
-            if case.expect_verbs:
-                verbs = [v.lower() for v in (intent.verbs or [])]
-                for want in case.expect_verbs:
-                    checks.append((f"verb:{want}", want, str(verbs[:5]),
-                                   any(want.lower() in v for v in verbs)))
-
-            if case.expect_negation:
-                negs = " ".join(intent.negation or []).lower()
-                for want in case.expect_negation:
-                    # "|" separates accepted alternatives (the extraction language is the
-                    # canonical English rewrite; cases often expect pt|en variants).
-                    checks.append((f"negation:{want}", want, str(intent.negation or []),
-                                   any(alt.lower() in negs for alt in want.split("|"))))
-
-            # Enrichment/decomposition signals (parent decomposition + enrichment cases).
-            if case.expect_is_sequential is not None:
-                checks.append(("is_sequential", str(case.expect_is_sequential),
-                               str(intent.is_sequential),
-                               intent.is_sequential == case.expect_is_sequential))
-            if case.expect_causal_chain_min:
-                chain = list(intent.causal_chain or [])
-                checks.append(("causal_chain_min", f">= {case.expect_causal_chain_min}",
-                               str(len(chain)), len(chain) >= case.expect_causal_chain_min))
-            if case.expect_constraints:
-                cons = " ".join(intent.constraints or []).lower()
-                for want in case.expect_constraints:
-                    checks.append((f"constraint:{want}", want, str(intent.constraints or []),
-                                   any(alt.lower() in cons for alt in want.split("|"))))
-            if case.expect_context_dependent is not None:
-                checks.append(("context_dependent", str(case.expect_context_dependent),
-                               str(intent.context_dependent),
-                               intent.context_dependent == case.expect_context_dependent))
-
-            for field, expected, actual, correct in checks:
+            for field, expected, actual, correct in ner_checks(case, intent, forced):
                 dim.checks.append(CheckResult(case.id, field, expected, actual, correct))
         except Exception as exc:  # noqa: BLE001
             if _note_error(dim, case.id, exc):

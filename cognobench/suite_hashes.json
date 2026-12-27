@@ -5,9 +5,9 @@
     "cases": 9
   },
   "ner": {
-    "suite_id": "ner-v2",
-    "suite_hash": "9e52a1aed451e780",
-    "cases": 55
+    "suite_id": "ner-v3",
+    "suite_hash": "b96517e4232b1dae",
+    "cases": 65
   },
   "id": {
     "suite_id": "id-v1",

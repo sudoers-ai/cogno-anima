@@ -5,8 +5,8 @@ intent class, sentiment, temporal framing, speech act, modality, `parole` regist
 entities/verbs, PII, and the composite/sequential/negation/constraint signals the EGO
 and SUPEREGO consume downstream.
 
-55 cases, every check a **field-level equality** against a closed vocabulary
-(`VALID_INTENTS`, `VALID_SENTIMENTS`, `VALID_MODALITY`, `VALID_SPEECH_ACTS`,
+65 cases on `ner-v3` (55 in every table below), every check a **field-level equality** against a
+closed vocabulary (`VALID_INTENTS`, `VALID_SENTIMENTS`, `VALID_MODALITY`, `VALID_SPEECH_ACTS`,
 `VALID_PAROLE`, …). Language is forced to pt-BR (host/tenant-provided), so `langue`
 verifies **propagation** from the NOUMENO, not detection.
 
@@ -83,6 +83,35 @@ Measured on the 2026-08-05 full sweep, `gpt-4o-mini` emitted 18 fallbacks agains
 qwen3:8b's 3 while scoring within one check of it. (The harness now surfaces this
 per run — the `fallbacks=` column in the report and `meta.ner_fallbacks` in
 persisted artifacts.)
+
+## The compact system prompt — not run yet
+
+`prompt_templates/ner/system_compact.txt` is the NER's contract in fewer words: 2,429 tokens
+against 3,108 (`o200k_base`). Its three worked examples are the default's, byte for byte; the
+section below measured what cutting inside them costs. **No model has read it in a recorded run**,
+so the default stays the text to use. The run that decides, on the model it is meant for:
+
+    python -m cognobench.ner_prompt_ab --model openai:gpt-4o-mini --runs 3 \
+        --out <a folder outside the tree> \
+        --arm compact=cogno_anima/prompt_templates/ner/system_compact.txt
+
+With `--stub` the same command calls nothing and prints the calls, the tokens and the price, to be
+written down first; `--budget-tokens-in N` refuses to start above N. Another text runs beside it
+as one more `--arm name=path`.
+
+- **What varies.** The system prompt and nothing else: the NER is called alone, over one fixed
+  English rewrite per case.
+- **What it is asked.** 65 cases: the ten short everyday messages that `ner-v3` adds, thirteen
+  phrases of the safety suite, on health and on words that only sound like it, and 42 cases the
+  `ner` suite already had. Its other thirteen are left out: the prompt does not decide them, or
+  models miss them whatever it says (`LEFT_OUT` in the module).
+- **What passes.** By majority of the runs, an arm loses no `pii_risk`, `intent_class`,
+  `constraint:*`, `is_composite` or `is_sequential` check that the text in use holds, and its total
+  is at most one check below.
+- **The text in use is paid for only where it is needed.** Where it did not run, an arm is judged
+  against the expected value, and the cases it fails are printed. Run it on those, into the same
+  folder, with `--arm current=cogno_anima/prompt_templates/ner/system.txt --cases <the ids>`: a
+  check it misses too informs, and does not count against the arm.
 
 ## 2026-08-24 — the few-shot diet, measured and REFUSED
 

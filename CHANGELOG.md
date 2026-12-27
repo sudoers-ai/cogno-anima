@@ -11,6 +11,9 @@
   measured yet**: until a run says otherwise the default is the one to use, and for a local model it stays so.
   `system.txt` and `user.txt` did not move by a byte, and a stage built with no name sends what it always sent.
   → `docs/stages/NER.md`
+- **`cognobench/ner_prompt_ab.py`** (not in the wheel) compares NER system prompts, each one a file: it calls the
+  NER alone, over one fixed English rewrite per case, so nothing else varies. `--stub` prints the calls, the tokens
+  and the price and calls nothing. → `cognobench/NER_BENCH_RESULTS.md`
 
 ### Changed
 
@@ -18,6 +21,11 @@
   It used to build all the same, and sent an empty system prompt on every turn without saying so. The message
   carries the stage and the file name, never a folder and never a text. The default name is unchanged: over a
   `prompts_dir` with no NER template the stage still builds. → `docs/stages/NER.md`
+- **CognoBench's `ner` suite is `ner-v3`**: ten short everyday messages more (a bare yes or no, a thank-you that
+  brings a request, two restrictions, somebody else's phone number), 65 cases and 153 checks against 55 and 125. A
+  score on it does not compare with one on an earlier version.
+- **`cognobench/health_prompt_ab.py` is gone.** `cognobench/ner_prompt_ab.py` takes its place and carries its
+  thirteen phrases.
 
 ## Unreleased — a message to another person is checked before the yes, and goes once; a write runs with the hour the person asked for, or does not run; the prompt guard matches headers, fences and markers as they read; what the executor and the judge wrote goes through it; the scope guard's tool table; a write policy; what a role may call, and who is asking; an unknown reader role is a guest; an id is proven per tool, and an echoed id is not a read
 

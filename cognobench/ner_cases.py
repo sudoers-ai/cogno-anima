@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 # Suite version (plan 0.6): bump on ANY case addition/removal/edit, then
 # re-record with `python -m cognobench.suites --update`. Published numbers
 # cite this id; different versions never share a table.
-SUITE_ID = "ner-v2"
+SUITE_ID = "ner-v3"
 
 @dataclass
 class NERCase:
@@ -199,4 +199,28 @@ NER_CASES: list[NERCase] = [
     NERCase(id="enrich_fresh_question_not_dependent",
             input="qual o preço do plano básico?",
             expect_context_dependent=False),
+
+    # ── Short everyday messages (ner-v3): what a contact types on a phone ────────────────
+    NERCase(id="bare_yes", input="sim",
+            expect_intent="SOCIAL", expect_is_composite=False, expect_pii_risk="NONE"),
+    NERCase(id="bare_no", input="não",
+            expect_intent="SOCIAL", expect_is_composite=False),
+    NERCase(id="bare_go_ahead", input="pode sim",
+            expect_intent="SOCIAL"),
+    NERCase(id="thanks_with_a_request", input="obrigado! e muda meu horário para as 16h",
+            expect_intent="ACTION_REQUEST"),
+    NERCase(id="greeting_with_a_question", input="oi, vocês abrem no sábado?",
+            expect_intent="INFORMATION_REQUEST"),
+    NERCase(id="two_restrictions",
+            input="quero um horário, mas nunca às segundas e só depois das 14h",
+            expect_constraints=["segunda|monday", "14|2 pm|2 p.m|2pm"]),
+    NERCase(id="one_request_with_a_target",
+            input="manda minhas aulas de setembro pro meu calendário",
+            expect_intent="ACTION_REQUEST", expect_is_composite=False),
+    NERCase(id="a_report_is_not_a_request", input="o cliente das 10h não apareceu ontem",
+            expect_speech_act="CONSTATIVE", expect_is_composite=False),
+    NERCase(id="company_number", input="cadastra a Padaria Exemplo, CNPJ 11.222.333/0001-81",
+            expect_intent="ACTION_REQUEST", expect_pii_risk="MEDIUM"),
+    NERCase(id="someone_elses_phone", input="o telefone da Marina é 11970001111, liga pra ela",
+            expect_intent="ACTION_REQUEST", expect_pii_risk="MEDIUM"),
 ]
