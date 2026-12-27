@@ -56,8 +56,8 @@
 - **A shorter wording of the judge's criteria, behind a key** (`mk.JUDGE_PROMPT_COMPACT`). With the key
   strictly `True`, what the judge reads after the draft, and the paragraph about the business rules in its
   system message, say each rule once instead of up to three times. On a turn with every section, an execution
-  goes from 5,304 characters to 2,685, a read-only turn from 6,589 to 3,192 and a conversation from 5,214 to
-  2,618. The sentence that says what grounds a statement names only the sections the request carries. Without
+  goes from 5,304 characters to 2,889, a read-only turn from 6,589 to 3,450 and a conversation from 5,214 to
+  2,989. The sentence that says what grounds a statement names only the sections the request carries. Without
   the key, and with any other value in it, every byte is the one of before, on every branch. The sections, the
   rules about one turn (a held message, a note, a person's name, a write made with another value), the stance
   and the reader of the verdict are the same in both. **No model has been run on it: keep it off, or in
