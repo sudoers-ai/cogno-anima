@@ -32,6 +32,7 @@ from cogno_anima.tools.held_message import (
     MESSAGE_PII,
     MESSAGE_TOO_LONG,
     MESSAGE_UNREADABLE,
+    ONE_CALL_EACH,
     RECIPIENT_NOT_CHECKED,
     WHEN_IN_TEXT,
     WHEN_INCOMPLETE,
@@ -57,6 +58,7 @@ from cogno_anima.tools.held_message import (
     text_findings,
 )
 from cogno_anima.tools.held_recipient import (
+    JOINED,
     NOBODY,
     ONE,
     OTHER_COMPANY,
@@ -71,7 +73,16 @@ from cogno_anima.tools.held_recipient import (
     split_unresolved,
 )
 from cogno_anima.types import StageMetrics, SuperegoResult, ToolResult
-from tests.unit.test_held_recipient import GROUP_TOOL, ME, PEOPLE, PLAIN_TOOL, TEXT_TOOL, Facts
+from tests.unit.test_held_recipient import (
+    GROUP_TOOL,
+    JOINS,
+    ME,
+    PEOPLE,
+    PLAIN_TOOL,
+    TEXT_TOOL,
+    Facts,
+    the_send,
+)
 
 TEXT = "The tide is in and the kites are dry."
 PHONE = "Call me on (11) 98765-4321 tonight."
@@ -385,7 +396,7 @@ def test_what_was_not_done_has_to_be_said(missing):
         held_message_refusal([_call()], **given)
 
 
-@pytest.mark.parametrize("outcome", [SELF, UNREADABLE, SEVERAL, TOO_MANY, NOBODY, OTHER_COMPANY])
+@pytest.mark.parametrize("outcome", [SELF, UNREADABLE, SEVERAL, JOINED, TOO_MANY, NOBODY, OTHER_COMPANY])
 def test_a_recipient_that_is_not_one_person_is_not_proposed(outcome):
     refusal = _refusal(recipients=[_record(outcome=outcome)])
     assert refusal is not None and refusal.code == f"recipient_{outcome}" and refusal.place == 0
@@ -396,6 +407,9 @@ def test_of_several_reasons_about_who_the_first_is_the_sender():
     held = [_call(), _call(), _call(PLAIN_TOOL)]
     records = [_record(0, outcome=NOBODY), _record(1, outcome=SELF)]
     assert _refusal(held, recipients=records).code == f"recipient_{SELF}"
+    for first, second in ((SEVERAL, JOINED), (JOINED, TOO_MANY), (JOINED, NOBODY)):
+        both = [_record(0, outcome=second), _record(1, outcome=first)]
+        assert _refusal(held, recipients=both).code == f"recipient_{first}"
     other = [_record(0), _record(1), _record(2, PLAIN_TOOL, NOBODY)]
     assert _refusal(held, recipients=other).code == f"recipient_{NOBODY}"
 
@@ -419,7 +433,8 @@ def test_only_the_records_of_the_check_are_records():
 
 def test_what_is_left_after_the_split_passes_the_next_door():
     held = [_call(to="nobody"), _call(), _call(PLAIN_TOOL), _call(text="The kites are dry.")]
-    split = split_unresolved(held, align_held_recipients(held, facts=Facts(), people=PEOPLE, sender=ME))
+    split = split_unresolved(held, align_held_recipients(held, facts=Facts(), people=PEOPLE, sender=ME,
+                                                         joins=JOINS, sends_to=the_send))
     assert split is not None and split.kept == held[1:]
     assert _refusal(split.kept, recipients=split.records) is None
     # The records of another batch are still not the ones of this one.
@@ -780,10 +795,14 @@ async def test_the_day_is_checked_here_unless_the_door_says_it_cannot():
     (lambda name: Recipient(OTHER_COMPANY), f"recipient_{OTHER_COMPANY}"),
     (lambda name: Recipient(SELF), f"recipient_{SELF}"),
     (lambda name: Recipient(TOO_MANY), f"recipient_{TOO_MANY}"),
+    (lambda name: Recipient(JOINED), f"recipient_{JOINED}"),
+    (lambda name: Recipient(JOINED, one_call_each=True), ONE_CALL_EACH),
+    (lambda name: Recipient(JOINED, one_call_each=1), f"recipient_{JOINED}"),
     (lambda name: Recipient(UNREADABLE), f"recipient_{UNREADABLE}"),
     (lambda name: Recipient("whoever"), CHECK_FAILED), (lambda name: None, CHECK_FAILED),
     (_raises, CHECK_FAILED)],
-    ids=["several", "nobody", "elsewhere", "self", "many", "unreadable", "other_word", "none", "raises"])
+    ids=["several", "nobody", "elsewhere", "self", "many", "joined", "joined_to_split", "joined_one",
+         "unreadable", "other_word", "none", "raises"])
 async def test_a_call_nobody_confirmed_goes_to_one_person_or_does_not_go(recipient, code):
     desk = _Desk()
     refused = await _door(desk, recipient=recipient).execute(TEXT_TOOL, _args())
@@ -958,6 +977,44 @@ async def test_a_turn_nobody_can_read_is_a_rejection(said):
     assert EXECUTOR_REASONS[CHECK_FAILED] in verdict.critique
 
 
+def _joined(index: int = 0, name: str = "Wren and Isko", split: Any = True) -> HeldRecipient:
+    return HeldRecipient(index, TEXT_TOOL, Recipient(JOINED, one_call_each=split), name)
+
+
+async def test_a_recipient_that_is_two_people_goes_back_to_be_called_once_for_each():
+    judge, both = _Judge(), _call(to="Wren and Isko")
+    verdict = await _ask(judge, _turn(both), recipients=lambda ctx: [_joined()])
+    assert verdict.approved is False and judge.read == []
+    assert verdict.critique == WORDING.critique.replace("{why}", WORDING.rejected.replace(
+        "{tool}", TEXT_TOOL).replace("{why}", EXECUTOR_REASONS[ONE_CALL_EACH]))
+    assert "Wren" not in verdict.critique
+    # It goes with what is wrong with the text, and before it.
+    empty = await _ask(_Judge(), _turn(_call(to="Wren and Isko", text="")), recipients=lambda ctx: [_joined()])
+    assert f"{EXECUTOR_REASONS[ONE_CALL_EACH]}; {EXECUTOR_REASONS[MESSAGE_EMPTY]}" in empty.critique
+
+
+@pytest.mark.parametrize("held, records, meta", [
+    ([_call(to="Wren and Isko")], None, {}), ([_call(to="Wren and Isko")], [], {}),
+    ([_call(to="Wren and Isko")], [_joined(split=False)], {}), ([_call(to="Wren and Isko")], [_joined(split=1)], {}),
+    ([_call()], [_joined()], {}), ([_call(to=None)], [_joined(name="")], {}),
+    ([_call(to="Wren and Isko"), _call()], [_joined(), _record(1)], {}),
+    ([_call(to="Wren and Isko"), _call(PLAIN_TOOL)], [_joined()], {}),
+    ([_call(to="Wren and Isko")], [_joined()], {mk.EGO_CONFIRMED: [TEXT_TOOL]})],
+    ids=["no_records", "empty", "not_by_first_names", "one", "of_another_pass", "no_name", "beside_one_that_resolved",
+         "beside_another_tool", "on_its_yes"])
+async def test_the_executor_is_told_only_what_it_can_put_right(held, records, meta):
+    """Everything else about the recipient is asked of the person, by the gate after the loop."""
+    judge = _Judge()
+    assert (await _ask(judge, _turn(*held, **meta), recipients=lambda ctx: records)).critique == "read"
+    assert len(judge.read) == 1
+
+
+async def test_records_that_cannot_be_read_are_a_rejection():
+    judge = _Judge()
+    verdict = await _ask(judge, _turn(_call()), recipients=_raises)
+    assert not verdict.approved and judge.read == [] and EXECUTOR_REASONS[CHECK_FAILED] in verdict.critique
+
+
 async def test_a_turn_with_no_metadata_is_checked_too():
     ctx = SimpleNamespace(metadata=None, ego_result=SimpleNamespace(pending_confirmation=[_call(at="soon")]))
     assert (await _ask(_Judge(), ctx)).approved is False
@@ -1095,10 +1152,10 @@ def test_the_findings_come_in_one_order():
 
 def test_every_code_has_a_reason_for_the_executor():
     codes = {CHECK_FAILED, COMPOSED_AT_SEND, GUARDED, MESSAGE_EMPTY, MESSAGE_PII, MESSAGE_TOO_LONG,
-             MESSAGE_UNREADABLE, RECIPIENT_NOT_CHECKED, WHEN_IN_TEXT, WHEN_INCOMPLETE, WHEN_NOT_ACCEPTED,
-             WHEN_UNGROUNDED, "truncated", "executor_instruction", "announces_without_content",
-             "questions_without_content", "wrong_language", "internal_jargon"}
-    codes |= {f"recipient_{o}" for o in (SELF, UNREADABLE, SEVERAL, TOO_MANY, NOBODY, OTHER_COMPANY)}
+             MESSAGE_UNREADABLE, ONE_CALL_EACH, RECIPIENT_NOT_CHECKED, WHEN_IN_TEXT, WHEN_INCOMPLETE,
+             WHEN_NOT_ACCEPTED, WHEN_UNGROUNDED, "truncated", "executor_instruction",
+             "announces_without_content", "questions_without_content", "wrong_language", "internal_jargon"}
+    codes |= {f"recipient_{o}" for o in (SELF, UNREADABLE, SEVERAL, JOINED, TOO_MANY, NOBODY, OTHER_COMPANY)}
     assert codes == set(EXECUTOR_REASONS)
     assert EXECUTOR_REASONS[f"recipient_{OTHER_COMPANY}"] == EXECUTOR_REASONS[f"recipient_{NOBODY}"]
 

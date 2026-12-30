@@ -1,6 +1,6 @@
 """`tools.held_recipient`: a held message goes to exactly one person, or it is not proposed.
 
-Only one outcome lets a proposal go on, so most of these tests are about the six that do not. The
+Only one outcome lets a proposal go on, so most of these tests are about the ones that do not. The
 people, companies and tools are invented.
 """
 
@@ -15,6 +15,7 @@ import pytest
 
 from cogno_anima.security.visible_text import visible_text
 from cogno_anima.tools.held_recipient import (
+    JOINED,
     MAX_NAME_CHARS,
     MAX_OPTIONS,
     MAX_PEOPLE,
@@ -28,6 +29,7 @@ from cogno_anima.tools.held_recipient import (
     UNREADABLE,
     DeclaredMessage,
     HeldRecipient,
+    JoinedNames,
     Person,
     Recipient,
     align_held_recipients,
@@ -90,8 +92,17 @@ def by_word(query: str, entries: Any, said: str = "") -> Any:
                            options=whole or part)
 
 
+#: How a text joins two names: its own tests are in `test_one_text_two_people.py`.
+JOINS = JoinedNames(words=("and",), before=("the",), fold=str.casefold, typed=lambda part, said: True)
+
+
+def the_send(name: str) -> Recipient:
+    """A send that finds the first person whose registered name this is, or is a part of."""
+    return Recipient(ONE, person=next(p for p in PEOPLE if name.casefold() in p.label.casefold()))
+
+
 def _who(name: Any, rule: Any = None, people: Any = PEOPLE, sender: Any = ME, **kw: Any) -> Recipient:
-    return resolve_recipient(name, people=people, sender=sender, search_name=rule, **kw)
+    return resolve_recipient(name, people=people, sender=sender, joins=JOINS, search_name=rule, **kw)
 
 
 # ── one person ───────────────────────────────────────────────────────────────────────────────
@@ -124,7 +135,7 @@ def test_the_rule_is_given_the_persons_words_and_the_company_only():
 
 
 def test_people_may_be_plain_triples():
-    who = resolve_recipient("Isko Brandt", people=[tuple(p) for p in PEOPLE], sender=tuple(ME))
+    who = resolve_recipient("Isko Brandt", people=[tuple(p) for p in PEOPLE], sender=tuple(ME), joins=JOINS)
     assert who.person == ISKO and isinstance(who.person, Person)
 
 
@@ -289,11 +300,12 @@ def test_a_sender_without_a_name_can_still_write():
     assert _who("Wren Oduya", by_word, sender=Person("p0", "", "harbour")).person == WREN
 
 
-def test_the_sender_and_the_people_have_no_default():
+@pytest.mark.parametrize("missing", ["people", "sender", "joins"])
+def test_what_decides_who_it_is_has_no_default(missing):
+    given = {"people": PEOPLE, "sender": ME, "joins": JOINS}
+    given.pop(missing)
     with pytest.raises(TypeError):
-        resolve_recipient("Wren Oduya", people=PEOPLE)      # type: ignore[call-arg]
-    with pytest.raises(TypeError):
-        resolve_recipient("Wren Oduya", sender=ME)          # type: ignore[call-arg]
+        resolve_recipient("Wren Oduya", **given)
 
 
 # ── another company ──────────────────────────────────────────────────────────────────────────
@@ -379,7 +391,7 @@ def test_a_rule_that_gives_no_answer_is_never_the_next_best_name(rule):
 
 
 def test_every_outcome_is_in_the_closed_list():
-    assert RECIPIENT_OUTCOMES == {ONE, SEVERAL, TOO_MANY, NOBODY, SELF, OTHER_COMPANY, UNREADABLE}
+    assert RECIPIENT_OUTCOMES == {ONE, SEVERAL, JOINED, TOO_MANY, NOBODY, SELF, OTHER_COMPANY, UNREADABLE}
 
 
 def test_no_name_is_in_the_repr():
@@ -415,8 +427,8 @@ def _call(name: Any = "oduya", tool: str = TEXT_TOOL) -> Any:
 
 
 def _align(held: Any, **over: Any) -> Any:
-    given: "dict[str, Any]" = {"facts": Facts(), "people": PEOPLE, "sender": ME,
-                               "search_name": by_word, **over}
+    given: "dict[str, Any]" = {"facts": Facts(), "people": PEOPLE, "sender": ME, "joins": JOINS,
+                               "sends_to": the_send, "search_name": by_word, **over}
     return align_held_recipients(held, **given)
 
 

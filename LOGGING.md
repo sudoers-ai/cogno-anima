@@ -34,7 +34,7 @@ reference host documents its side in its own `LOGGING.md`.
 
 - **ERROR** — never emitted. A fatal error becomes an exception and propagates; the host logs
   the ERROR.
-- **WARNING** — 81 calls. A condition that was recovered or handled: a reply a stage had to
+- **WARNING** — 84 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
 - **INFO** — 41 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
@@ -147,11 +147,14 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.held_message` | `presend_approve_failed` (`error`) | WARNING | the caller's `approve` raised; the judge reads the held message |
 | `cogno_anima.tools.held_message` | `presend_approved_without_judge` | INFO | the caller's `approve` answered `True` for held messages that passed every check; no model read them |
 | `cogno_anima.tools.held_message` | `presend_rejected` (`reason`) | INFO | a held message did not pass the checks and was sent back to the executor without calling the judge; one line per message |
-| `cogno_anima.tools.held_message` | `presend_turn_unreadable` (`error`) | WARNING | the caller's `said` raised or did not answer with a `TurnSaid`; the held messages are rejected |
+| `cogno_anima.tools.held_message` | `presend_turn_unreadable` (`error`) | WARNING | the caller's `said` raised or did not answer with a `TurnSaid`, or its `recipients` could not be read; the held messages are rejected |
 | `cogno_anima.tools.held_message` | `recipient_check_failed` (`error`) | WARNING | the caller's `recipient` raised at the execution; the message is refused |
 | `cogno_anima.tools.held_recipient` | `call_facts_unreadable` (`error`) | WARNING | the host's catalogue raised about a tool, or did not answer with a boolean and names; the tool counts as one that writes to another person, and no call of it passes |
 | `cogno_anima.tools.held_recipient` | `held_recipient_unresolved` (`outcome`) | INFO | the recipient of a held call is not exactly one person; `outcome` is one of `RECIPIENT_OUTCOMES` |
+| `cogno_anima.tools.held_recipient` | `recipient_join_failed` (`error`) | WARNING | one of the caller's functions that read a name for the names it joins raised; the recipient is unreadable |
 | `cogno_anima.tools.held_recipient` | `recipient_rule_failed` (`error`) | WARNING | the caller's `search_name` raised, or answered with an id it was not given; the recipient is unreadable |
+| `cogno_anima.tools.held_recipient` | `recipient_send_disagrees` | WARNING | the send's own resolver would pick somebody else for the name the call was about to carry; the call is not held |
+| `cogno_anima.tools.held_recipient` | `recipient_send_unread` (`error`) | WARNING | the send's own resolver raised, or did not answer with a `Recipient`; the call is not held |
 | `cogno_anima.tools.hidden_tools` | `tools_hidden` (`phase`, `count`) | INFO | the host took tools off this turn's table. `phase=schema`: that many were left out of what the executor is offered; `phase=execute`: a call to one of them was refused. The names are not here: the one in a call is text the model wrote |
 | `cogno_anima.tools.hidden_tools` | `tools_hidden_hook_failed` (`phase`, `error`) | WARNING | the caller's `on_hidden` raised; the schema or the refusal is the one it would have been |
 | `cogno_anima.tools.id_provenance` | `id_provenance_refused` (`tool`, `arg`, `id_len`) | WARNING | a guarded write named an id its read did not return this turn; `arg` is the argument's NAME |

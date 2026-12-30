@@ -52,6 +52,7 @@ from cogno_anima.tools.binding import bind_delegated
 from cogno_anima.tools.call_facts import CallFacts
 from cogno_anima.tools.confirmed_calls import _row_of, confirmed_rows, take_confirmed
 from cogno_anima.tools.held_recipient import (
+    JOINED,
     NOBODY,
     ONE,
     OTHER_COMPANY,
@@ -63,6 +64,7 @@ from cogno_anima.tools.held_recipient import (
     HeldRecipient,
     Recipient,
     declared_message,
+    one_call_each,
 )
 from cogno_anima.types import StageMetrics, SuperegoResult, ToolResult, executions_of
 
@@ -79,6 +81,7 @@ __all__ = [
     "MESSAGE_PII",
     "MESSAGE_TOO_LONG",
     "MESSAGE_UNREADABLE",
+    "ONE_CALL_EACH",
     "RECIPIENT_NOT_CHECKED",
     "WHEN_INCOMPLETE",
     "WHEN_IN_TEXT",
@@ -127,6 +130,8 @@ WHEN_NOT_ACCEPTED = "when_not_accepted"
 CHECK_FAILED = "check_failed"
 #: No record says that the recipient of this call was resolved, or the call has changed since.
 RECIPIENT_NOT_CHECKED = "recipient_not_checked"
+#: The recipient is more than one name, and the executor can put it right: one call for each person.
+ONE_CALL_EACH = "recipient_one_call_each"
 JUDGE_NOT_RUN = "judge_not_run"
 JUDGE_REJECTED = "judge_rejected"
 
@@ -161,6 +166,11 @@ EXECUTOR_REASONS: "Mapping[str, str]" = {
         "a check that the message has to pass before it leaves did not work. Tell the user plainly "
         "that it was not sent and that they can ask again"),
     f"recipient_{SEVERAL}": "the recipient's name fits more than one person; ask the user which one",
+    f"recipient_{JOINED}": (
+        "the recipient reads as more than one person; ask the user for the name of each one"),
+    ONE_CALL_EACH: (
+        "the recipient names more than one person; call the tool once per person, each call with ONE "
+        "name as the user wrote it"),
     f"recipient_{TOO_MANY}": (
         "the recipient's name fits many people; ask the user for the full name"),
     f"recipient_{NOBODY}": (
@@ -422,7 +432,7 @@ class HeldMessageRefusal:
 
 
 #: The order in which several unresolved recipients are told: one of them is the reason.
-_RECIPIENT_ORDER = (SELF, UNREADABLE, SEVERAL, TOO_MANY, NOBODY, OTHER_COMPANY)
+_RECIPIENT_ORDER = (SELF, UNREADABLE, SEVERAL, JOINED, TOO_MANY, NOBODY, OTHER_COMPANY)
 #: The codes whose text may not be shown to the person: it is personal data, or nobody could say.
 _NOT_SHOWN = frozenset({MESSAGE_PII, GUARDED, CHECK_FAILED})
 
@@ -699,12 +709,15 @@ class ThirdPartyMessageDispatcher:
         if not declared.recipient:
             return (RECIPIENT_NOT_CHECKED,)
         try:
-            outcome = self._recipient(arguments.get(declared.recipient)).outcome
+            who = self._recipient(arguments.get(declared.recipient))
+            outcome, each = who.outcome, who.one_call_each
         except Exception as exc:      # noqa: BLE001 — nobody could say who it is
             log.warning("event=recipient_check_failed error=%s", type(exc).__name__)
             return (CHECK_FAILED,)
         if outcome == ONE:
             return ()
+        if outcome == JOINED and each is True:
+            return (ONE_CALL_EACH,)
         return (f"recipient_{outcome}" if outcome in _RECIPIENT_ORDER else CHECK_FAILED,)
 
     def __getattr__(self, name: str) -> Any:
@@ -746,10 +759,18 @@ class PresendJudge:
     when it was proposed, and :class:`ThirdPartyMessageDispatcher` lets no other call to its tool
     through. One that is held after a yes to something else is new, and is checked like any other.
 
-    ``said(ctx)`` gives the turn's :class:`TurnSaid`; one that raises rejects. ``approve(ctx)`` is asked
-    when every held message passed and there is at least one, and the literal ``True`` approves them
-    WITHOUT the judge. It is for a message with nothing in it that a model wrote. ``None``, the
-    default, always asks the judge, and so does the turn of a yes."""
+    **A recipient that is two people** can be put right here as well, by one call for each of them.
+    ``recipients(ctx)`` gives the records of
+    :func:`~cogno_anima.tools.held_recipient.align_held_recipients` for the calls held now, and when
+    :func:`~cogno_anima.tools.held_recipient.one_call_each` agrees the reason is :data:`ONE_CALL_EACH`.
+    Without it, or when it does not agree, the executor is told nothing about the name: the gate after
+    the loop refuses the call, and the person is asked.
+
+    ``said(ctx)`` gives the turn's :class:`TurnSaid`; one that raises rejects, and so does a
+    ``recipients`` that raises. ``approve(ctx)`` is asked when every held message passed and there is at
+    least one, and the literal ``True`` approves them WITHOUT the judge. It is for a message with nothing
+    in it that a model wrote. ``None``, the default, always asks the judge, and so does the turn of a
+    yes."""
 
     def __init__(
         self,
@@ -759,12 +780,14 @@ class PresendJudge:
         said: "Callable[[Any], TurnSaid]",
         wording: ExecutorWording,
         approve: "Optional[Callable[[Any], Any]]" = None,
+        recipients: "Optional[Callable[[Any], Optional[Sequence[HeldRecipient]]]]" = None,
         reasons: "Optional[Mapping[str, str]]" = None,
     ) -> None:
         self._inner = inner
         self._rules = rules
         self._said = said
         self._approve = approve
+        self._recipients = recipients
         self._reasons = {**EXECUTOR_REASONS, **dict(reasons or {})}
         self._wording = _whole(wording)
         self.name = getattr(inner, "name", "superego")
@@ -774,9 +797,7 @@ class PresendJudge:
         meta = getattr(ctx, "metadata", None) or {}
         held = getattr(ego, "pending_confirmation", None)
         if held:
-            confirmed = _confirmed_tools(meta)
-            critique, any_message = self._critique(
-                ctx, [call for call in held if _row_of(call)[0] not in confirmed])
+            critique, any_message = self._critique(ctx, held, _confirmed_tools(meta))
             if critique:
                 return _verdict(False, critique)
             if any_message and not meta.get(mk.EGO_CONFIRMED) and self._approves(ctx):
@@ -784,22 +805,32 @@ class PresendJudge:
                 return _verdict(True)
         return await self._inner.evaluate(ctx, backend, limits_prompt=limits_prompt)
 
-    def _critique(self, ctx: Any, held: Any) -> "tuple[str, bool]":
+    def _critique(self, ctx: Any, held: Any, confirmed: "frozenset[str]") -> "tuple[str, bool]":
         """The reason to write the held messages again, ``""`` for none, and whether there are any."""
-        messages = held_messages(held, facts=self._rules.facts)
+        messages = [message for message in held_messages(held, facts=self._rules.facts)
+                    if message[2].tool not in confirmed]
         if not messages:
             return "", False
+        joined: "dict[int, str]" = {}
         try:
             said = self._said(ctx)
             if not isinstance(said, TurnSaid):
                 raise TypeError("said answers with a TurnSaid")
+            records = self._recipients(ctx) if self._recipients is not None else None
+            if records and one_call_each(held, records):
+                joined = {r.index: r.name for r in records if r.recipient.outcome == JOINED}
         except Exception as exc:      # noqa: BLE001 — what the turn is could not be read
             log.warning("event=presend_turn_unreadable error=%s", type(exc).__name__)
             said = None
         parts: "list[str]" = []
-        for _place, call, declared in messages:
+        for place, call, declared in messages:
+            arguments = _row_of(call)[1]
             codes = (CHECK_FAILED,) if said is None else message_problem(
-                declared.tool, _row_of(call)[1], rules=self._rules, said=said).codes
+                declared.tool, arguments, rules=self._rules, said=said).codes
+            # A record of another pass says nothing about a call that carries another name.
+            if (place in joined and isinstance(arguments, Mapping)
+                    and arguments.get(declared.recipient) == joined[place]):
+                codes = (ONE_CALL_EACH, *codes)
             if codes:
                 parts.append(self._wording.rejected.replace("{tool}", declared.tool).replace(
                     "{why}", _why(codes, declared, self._reasons, self._wording)))

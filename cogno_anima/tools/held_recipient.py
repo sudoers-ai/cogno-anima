@@ -4,8 +4,8 @@ cogno_anima.tools.held_recipient — a held message goes to exactly one person, 
 The executor writes the recipient of a message as a NAME, often one it translated, completed or
 copied from somewhere. A yes to a proposal with the wrong name on it cannot be taken back. So the
 name is resolved BEFORE the proposal is written, against the people the sender may write to, and
-:func:`resolve_recipient` has one answer that lets it go on (:data:`ONE`) and six that do not. None
-of the six is a guess.
+:func:`resolve_recipient` has one answer that lets it go on (:data:`ONE`) and seven that do not. None
+of the seven is a guess.
 
 **The company comes first.** Every entry of the directory carries its company, and only the sender's
 own is searched. Somebody of another company is :data:`OTHER_COMPANY`: a fact for the caller's log
@@ -16,28 +16,44 @@ be told about a name that does not exist.
 and nobody else's is :data:`SELF`.
 
 **How near two names have to be is not decided here.** ``search_name`` is the caller's rule, called as
-``search_name(query, [(id, label), …], said=...)`` where ``said`` is what the person typed. Its answer
-is read by attribute: ``.outcome`` (``"sure"``, ``"ask"`` or ``"none"``), ``.chosen`` and ``.options``,
-each entry with an ``.id`` and a ``.score``; a score of 1 says that every word looked for is in that
-name. With ``search_name=None`` only an equal name counts and nothing is suggested. A rule that raises,
-or that answers with an id it was not given, answered nothing, and that is :data:`UNREADABLE`: never
-the next best name.
+``search_name(query, [(id, label), …], said=...)`` where ``said`` is what the person typed. (Each of the
+names that one text joins is asked about twice: with nothing typed, and as if the person had typed that name
+and nothing else.) Its answer is read by attribute: ``.outcome`` (``"sure"``, ``"ask"`` or ``"none"``),
+``.chosen`` and ``.options``, each entry with an ``.id`` and a ``.score``; a score of 1 says that every word
+looked for is in that name. With ``search_name=None`` only an equal name counts and nothing is suggested. A
+rule that raises, or that answers with an id it was not given, answered nothing, and that is
+:data:`UNREADABLE`: never the next best name.
 
 **Two people registered under one name** cannot be told apart by it, whatever the rule says, so they
 are :data:`SEVERAL`. The argument of the call is a name, and the send would have to choose. One name is
 what a person SEES as one: a character no screen shows makes no second name
 (:mod:`cogno_anima.security.visible_text`).
 
-:func:`align_held_recipients` does it for the calls a turn holds, and writes the REGISTERED name into
-the argument, so that the name in the proposal is the one the send finds.
+**One text that joins two names** ("Wren and Isko") is :data:`JOINED`. Held for one of them, the other
+would be dropped and nobody told. What joins is a sign (``&``, ``+``, a comma, a semicolon, a bar, a new
+line, a slash) or a word, and the words are the caller's (:class:`JoinedNames`). Two things make two
+names ONE all the same: somebody is registered with that very join ("Reed and Sons"), or it is "Surname,
+First" of one person and of nobody else. Any other two are a question, on purpose: "Ilka and Maren" and
+"Ilka, Maren" are not Ilka Maren, who would receive what nobody asked to send her. So is the name of one
+person joined by a word to a name nobody has, or beside one in a list when the person wrote that one
+too. What is nobody's after a slash, or a role in a list, is no second name ("Wren Oduya / shed 4").
+
+**The send has the last word.** It reads the name again when the message leaves, after the yes. So the
+name about to be written into the call is put to the send's own resolver first (``sends_to``), and never
+to a second reading of it here. A name the send would refuse, or give to somebody else, is not held.
+
+:func:`align_held_recipients` does all of it for the calls a turn holds, and writes the REGISTERED name
+into the argument, so that the name in the proposal is the one the send finds.
 :func:`split_unresolved` separates the calls that can be proposed, with their records, from those to
-ask about.
+ask about, and :func:`one_call_each` says when the executor can put a joined name right by itself.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field, replace
 from itertools import islice
 from typing import Any, Callable, Iterable, Mapping, NamedTuple, Optional, Sequence
@@ -49,6 +65,8 @@ from cogno_anima.tools.confirmed_calls import _row_of
 log = logging.getLogger(__name__)
 
 __all__ = [
+    "JOINED",
+    "MAX_JOINED",
     "MAX_NAME_CHARS",
     "MAX_OPTIONS",
     "MAX_PEOPLE",
@@ -62,12 +80,14 @@ __all__ = [
     "UNREADABLE",
     "DeclaredMessage",
     "HeldRecipient",
+    "JoinedNames",
     "Person",
     "Recipient",
     "SearchName",
     "SplitHeld",
     "align_held_recipients",
     "declared_message",
+    "one_call_each",
     "resolve_recipient",
     "split_unresolved",
 ]
@@ -76,6 +96,8 @@ __all__ = [
 ONE = "one"
 #: The name fits several people, and ``options`` says who.
 SEVERAL = "several"
+#: It is more than one name, joined in one text. ``options`` says whose, when each of them is one person.
+JOINED = "joined"
 #: It fits more than a question can list. No name is given: a part of the directory is no question.
 TOO_MANY = "too_many"
 #: Nobody has that name. ``near`` may hold what the caller's rule would ask about.
@@ -84,13 +106,13 @@ NOBODY = "nobody"
 SELF = "self"
 #: It names somebody of another company, and nobody of the sender's.
 OTHER_COMPANY = "other_company"
-#: The directory, the name or the rule's answer could not be read. ``reason`` says which.
+#: The directory, the name, the rule's answer or the send's could not be read. ``reason`` says which.
 UNREADABLE = "unreadable"
 
-RECIPIENT_OUTCOMES = frozenset({ONE, SEVERAL, TOO_MANY, NOBODY, SELF, OTHER_COMPANY, UNREADABLE})
+RECIPIENT_OUTCOMES = frozenset({ONE, SEVERAL, JOINED, TOO_MANY, NOBODY, SELF, OTHER_COMPANY, UNREADABLE})
 
 #: The outcomes a question to the sender can settle, apart from the calls that did resolve.
-_TO_ASK = frozenset({SEVERAL, TOO_MANY, NOBODY, OTHER_COMPANY})
+_TO_ASK = frozenset({SEVERAL, JOINED, TOO_MANY, NOBODY, OTHER_COMPANY})
 
 #: How many names a question may list.
 MAX_OPTIONS = 4
@@ -98,8 +120,11 @@ MAX_OPTIONS = 4
 #: :data:`UNREADABLE`: a directory cut short may hide the second person of the same name.
 MAX_NAME_CHARS = 200
 MAX_PEOPLE = 20_000
+#: How many names one text may join before nobody is looked for: past it the answer is :data:`JOINED`.
+MAX_JOINED = 20
 
 SearchName = Callable[..., Any]
+SendsTo = Callable[[str], "Recipient"]
 
 
 class Person(NamedTuple):
@@ -113,9 +138,11 @@ class Person(NamedTuple):
 
 @dataclass(frozen=True)
 class Recipient:
-    """Who a name is. ``person`` is set for :data:`ONE` alone, ``options`` for :data:`SEVERAL`,
-    ``near`` for :data:`NOBODY`, ``reason`` for :data:`UNREADABLE` (``no_directory``,
-    ``bad_directory``, ``bad_name``, ``rule_failed``, ``catalog`` or ``bad_call``).
+    """Who a name is. ``person`` is set for :data:`ONE` alone, ``options`` for :data:`SEVERAL` and
+    :data:`JOINED`, ``near`` for :data:`NOBODY`, ``reason`` for :data:`UNREADABLE` (``no_directory``,
+    ``bad_directory``, ``bad_name``, ``rule_failed``, ``catalog``, ``bad_call``, ``send_failed`` or
+    ``send_disagrees``). ``one_call_each`` is for :data:`JOINED`: the executor may be told to call once
+    for each person. When it is false the person is asked.
 
     Whether the sender may be shown a name of ``options`` or ``near`` is the caller's to decide. The
     names are not in the ``repr``."""
@@ -125,6 +152,7 @@ class Recipient:
     options: "tuple[Person, ...]" = field(default=(), repr=False)
     near: "tuple[Person, ...]" = field(default=(), repr=False)
     reason: str = ""
+    one_call_each: bool = False
 
 
 class _NoAnswer(Exception):
@@ -183,6 +211,213 @@ def _search(name: str, people: "Sequence[Person]", rule: Optional[SearchName], s
     return _Found(near=tuple(p for p, _fits in options.values()))
 
 
+# ── one text, more than one name ─────────────────────────────────────────────────────────────
+#: The signs that join two names in any language, and the wide form of each: those that join as a word
+#: does, those between the items of a list, and the slash, which may also stand before a room.
+_SIGN = r"\s*[&+\uff06\uff0b]\s*"
+_LISTED = re.compile(r"\s*[,;|\uff0c\u3001\uff1b\uff5c\n\r\v\f\x85\u2028\u2029]\s*")
+_SLASH = r"\s*[/\uff0f]\s*"
+_LETTER = re.compile(r"[^\W\d_]")
+_WORD = re.compile(r"[^\W_]+")
+
+
+@dataclass(frozen=True)
+class JoinedNames:
+    """How the caller's languages join two names in one text. The signs are read without it.
+
+    * ``words``: the words that join ("and", "e", "y"), with a blank on each side.
+    * ``before``: the words that may stand before a name and are no part of it ("the", "to", "o", "a").
+    * ``fold(text)``: the text as two spellings of one name share it, in its case and its accents.
+    * ``typed(part, said)``: did the person write ``part`` as the name of somebody? It is asked about a
+      name nobody has, beside one that somebody has, in a list: a role or a subject is written there too.
+      Only ``False`` says no, and with nothing in ``said`` it is not asked.
+    * ``first_name(label)``: what a registered person is called by. Without it the executor is never
+      told to call once for each person.
+    * ``bare(name)``: the name without what the caller writes after it to tell namesakes apart, such as a
+      channel in brackets."""
+
+    words: "tuple[str, ...]"
+    before: "tuple[str, ...]"
+    fold: "Callable[[str], str]"
+    typed: "Callable[[str, str], Any]"
+    first_name: "Optional[Callable[[str], str]]" = None
+    bare: "Optional[Callable[[str], str]]" = None
+    _by_word: "re.Pattern[str]" = field(init=False, repr=False, compare=False)
+    _any: "re.Pattern[str]" = field(init=False, repr=False, compare=False)
+    _lead: "re.Pattern[str]" = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        lists = {"words": self.words, "before": self.before}
+        for name, given in lists.items():
+            if isinstance(given, str) or not all(isinstance(w, str) and w.strip() for w in given):
+                raise TypeError(f"{name} is a collection of words")
+            object.__setattr__(self, name, tuple(w.strip() for w in given))
+        if not (callable(self.fold) and callable(self.typed)) or not all(
+                f is None or callable(f) for f in (self.first_name, self.bare)):
+            raise TypeError("fold and typed are functions, and so are first_name and bare when they are given")
+        words = "|".join(map(re.escape, self.words))
+        by_word = (rf"\s+(?:{words})\s+|" if words else "") + _SIGN
+        lead = "|".join(map(re.escape, (*self.before, *self.words)))
+        for name, pattern in (("_by_word", by_word), ("_any", f"({by_word}|{_LISTED.pattern}|{_SLASH})"),
+                              ("_lead", rf"^(?:(?:{lead})\s+)+" if lead else r"(?!)")):
+            object.__setattr__(self, name, re.compile(pattern, re.IGNORECASE))
+
+
+class _Names(NamedTuple):
+    """A written name, read for what it joins. ``parts`` are the names, ``numbers`` the parts that have no
+    letter and name nobody, and ``seams`` the last word of a name, how it is joined to the next one, and
+    the first word of that."""
+
+    text: str
+    parts: "tuple[str, ...]"
+    numbers: "frozenset[str]"
+    seams: "frozenset[tuple[str, str, str]]"
+    by_word: bool
+    listed: bool
+
+
+def _words(text: str, joins: JoinedNames) -> "list[str]":
+    return _WORD.findall(joins.fold(visible_text(text)))
+
+
+def _names_in(name: str, joins: JoinedNames) -> _Names:
+    """What ``name`` joins, without the words that stand before a name."""
+    text = visible_text(name).strip()
+    text = joins._lead.sub("", (joins.bare(text) if joins.bare else text).strip())
+    parts: "list[str]" = []
+    numbers: "set[str]" = set()
+    seams: "set[tuple[str, str, str]]" = set()
+    signs = ""                               # between the last name and the next one
+    for place, piece in enumerate(joins._any.split(text)):
+        if place % 2:                        # what joins comes between the parts
+            signs += "/" if re.fullmatch(_SLASH, piece) else "," if _LISTED.fullmatch(piece) else "&"
+            continue
+        part = joins._lead.sub("", piece.strip())
+        if _LETTER.search(part):
+            if parts:
+                seams.add((_words(parts[-1], joins)[-1], signs, _words(part, joins)[0]))
+            parts.append(part)
+            signs = ""
+        elif part:
+            numbers.add(part)
+    return _Names(text, tuple(parts), frozenset(numbers), frozenset(seams),
+                  bool(seams and joins._by_word.search(text)), bool(seams and _LISTED.search(text)))
+
+
+def _registered_so(names: _Names, fits: "Sequence[Person]", found: "Sequence[tuple[Person, ...]]",
+                   people: "Sequence[Person]", joins: JoinedNames) -> bool:
+    """Is it ONE name, because somebody is registered with that very join ("Reed and Sons")?
+
+    The whole of that name is it. A piece of it is not when each part of the piece is also somebody else.
+    A text with more in it ("Reed and Sons Ltd") is that name too, unless two of its parts are names by
+    themselves, a second name of the directory is whole in it (a "Sons Ltd"; one word is no such name), or
+    the name is whole in one part of it, and the rest is something else."""
+    def joined_so(label: str) -> bool:
+        its = _names_in(label, joins)
+        return names.seams <= its.seams and names.numbers <= its.numbers
+
+    text = _words(names.text, joins)
+    so = [_words(person.label, joins) for person in fits if joined_so(person.label)]
+    if text in so:
+        return True
+    if any(not Counter(text) - Counter(label) for label in so):
+        return not all(any(person not in fits for person in who) for who in found)
+    labels = {joins.fold(visible_text(person.label)): _words(person.label, joins) for person in people}
+    whole = [label for label in labels.values() if len(set(label)) > 1 and set(label) <= set(text)]
+    return len(whole) == 1 and whole[0] in so and sum(map(bool, found)) < 2 and not any(
+        set(whole[0]) <= set(_words(part, joins)) for part in names.parts)
+
+
+def _surname_first(names: _Names, fits: "Sequence[Person]", every_word: bool,
+                   found: "Sequence[tuple[Person, ...]]", joins: JoinedNames) -> bool:
+    """Is it ONE name written the other way round ("Surname, First")? Every word of it is in that name, for
+    the rule and for us, and no part of it is anybody else, or one alone of the people who share the name."""
+    if names.by_word or not every_word or any(who and set(who) != set(fits) for who in found):
+        return False
+    text = set(_words(names.text, joins))
+    return all(text <= set(label) and label.index(left) > label.index(right)
+               for label in (_words(person.label, joins) for person in fits) for left, _signs, right in names.seams)
+
+
+def _each_alone(names: _Names, people: "Sequence[Person]",
+                rule: Optional[SearchName]) -> "list[list[tuple[Person, ...]]]":
+    """Who each name is, in the two ways the rule is asked: with nothing typed, and as if that name were all
+    the person typed. It is never told the whole of it: a name they wrote in full would answer for the one
+    beside it."""
+    return [[(who.one,) if who.one else who.several
+             for who in (_search(part, people, rule, part if told else "") for part in names.parts)]
+            for told in (False, True)]
+
+
+def _joined(names: _Names, here: "Sequence[Person]", sender: Person, joins: JoinedNames,
+            rule: Optional[SearchName], said: str) -> Optional[Recipient]:
+    """:data:`JOINED` when ``names`` are the names of more than one person, ``None`` when they are one
+    name, or nobody's.
+
+    The sender is somebody too: "me and Wren" names two people. A name is somebody's when either way of
+    asking says so. And whether the words are those of ONE name is read here as well as by the rule, which
+    may offer the two people that a list names as if each had all of them."""
+    if len(names.parts) > MAX_JOINED:
+        return Recipient(JOINED)
+    people = [*here, sender] if sender.label.strip() else here
+    whole = _search(names.text, people, rule, names.text)
+    fits = (whole.one,) if whole.one else whole.several
+    every_word = whole.whole or bool(whole.several)
+    readings = _each_alone(names, people, rule)
+    found = [untold or told for untold, told in zip(*readings)]
+    if _registered_so(names, fits, found, people, joins) or _surname_first(names, fits, every_word, found, joins):
+        return None
+    known = sum(map(bool, found))
+    if known < 2 and not (known and (names.by_word or names.listed and any(
+            _was_written(part, joins, said) for part, who in zip(names.parts, found) if not who))):
+        return None
+    # The people are listed when each name is one of them: a list without the others would be read as the
+    # whole of it. The executor is told to call for each when no reading is against it, and one of them is
+    # what those calls will find, where the sender is nobody.
+    each = [who[0] for who in found if len(who) == 1]
+    named = tuple(dict.fromkeys(each)) if len(each) == len(found) else ()
+    readings += _each_alone(names, here, rule)
+    return Recipient(JOINED, options=named if len(named) > 1 else (),
+                     one_call_each=all(_by_first_names(names, reading, joins) for reading in readings))
+
+
+def _was_written(part: str, joins: JoinedNames, said: str) -> bool:
+    """Did the person write ``part`` as somebody's name? Yes, when nobody can say that they did not."""
+    return not said.strip() or joins.typed(part, said) is not False
+
+
+def _drops_a_name(names: _Names, found: Person, joins: JoinedNames, said: str) -> bool:
+    """Would a message held for ``found`` drop another name of the text? They were found by the whole of it,
+    or by what the person typed, when no part of it alone was theirs."""
+    if names.by_word and not _names_in(found.label, joins).by_word:
+        return True
+    theirs = set(_words(found.label, joins))
+    return (names.by_word or names.listed) and any(
+        not theirs & set(_words(part, joins)) and _was_written(part, joins, said) for part in names.parts)
+
+
+def _by_first_names(names: _Names, found: "Sequence[tuple[Person, ...]]", joins: JoinedNames) -> bool:
+    """Does each name that is somebody's carry their FIRST name, and nobody come twice?
+
+    A surname with a joining word in it, of which only a half is registered, reads as two names. Split
+    into two calls, the second half reaches whoever has that surname, and nobody named them. A name
+    nobody has is no obstacle beside a joining word: its own call finds nobody. In a list it may be a
+    role, and the executor is not told that it is a person."""
+    if joins.first_name is None or not (names.by_word or sum(map(bool, found)) > 1):
+        return False
+    seen: "set[str]" = set()
+    for part, who in zip(names.parts, found):
+        written = set(_words(part, joins))
+        firsts = [set(_words(joins.first_name(person.label), joins)) for person in who]
+        if who and not any(first and first <= written for first in firsts):
+            return False
+        if len(who) == 1:
+            if who[0].id in seen:
+                return False
+            seen.add(who[0].id)
+    return True
+
+
 def _directory(people: Any) -> "Optional[list[Person]]":
     """The directory's entries, or ``None`` when one of them cannot be read. An entry with a blank
     label is left out: no name can reach it."""
@@ -206,6 +441,7 @@ def resolve_recipient(
     *,
     people: "Optional[Iterable[Any]]",
     sender: Person,
+    joins: JoinedNames,
     search_name: Optional[SearchName] = None,
     said: str = "",
 ) -> Recipient:
@@ -213,8 +449,15 @@ def resolve_recipient(
 
     ``people`` are :class:`Person` entries, or triples in that order: whom the sender may write to.
     ``None`` is a directory that could not be read, and it is not an empty one. ``sender`` is the entry
-    of the person the turn belongs to, and their company is the only one searched. Both have no
-    default. ``said`` is handed to the rule and read nowhere else."""
+    of the person the turn belongs to, and their company is the only one searched. ``joins`` is how a
+    text joins two names, read before anything else about it. None of the three has a default. ``said``
+    is what the person typed: it is handed to the rule and to ``joins.typed``, and read nowhere else.
+
+    A text that joins two names by a word is nobody whose registered name has none, whatever the rule
+    finds in ``said``: the executor may have translated both names, and only one of them is there. And no
+    text is somebody while it has another name in it that the person wrote."""
+    if not isinstance(joins, JoinedNames):
+        raise TypeError("joins is a JoinedNames")
     sender = Person(*sender)
     if not all(isinstance(part, str) for part in sender) or not (sender.id.strip()
                                                                 and sender.company.strip()):
@@ -231,7 +474,13 @@ def resolve_recipient(
             return Recipient(UNREADABLE, reason="bad_directory")
         others = [p for p in entries if p.id != sender.id]
         here = [p for p in others if p.company == sender.company]
+        names = _names_in(wanted, joins)
+        more = _joined(names, here, sender, joins, search_name, said) if len(names.parts) > 1 else None
+        if more is not None:
+            return more
         found = _search(wanted, here, search_name, said)
+        if found.one and _drops_a_name(names, found.one, joins, said):
+            return Recipient(JOINED)         # not to be split: each half would find the same person
         # The name is the sender's too. Another person keeps it only when the whole of it is theirs.
         if own and not found.several and not (found.one and found.whole):
             return Recipient(SELF)
@@ -248,6 +497,10 @@ def resolve_recipient(
             return Recipient(OTHER_COMPANY)
         return Recipient(NOBODY, near=found.near if len(found.near) <= MAX_OPTIONS else ())
     except _NoAnswer:
+        return Recipient(UNREADABLE, reason="rule_failed")
+    except Exception as exc:      # noqa: BLE001 — a name nobody could read for a join is nobody's
+        log.warning("event=recipient_join_failed error=%s — nobody is written to on a name that could "
+                    "not be read", type(exc).__name__)
         return Recipient(UNREADABLE, reason="rule_failed")
 
 
@@ -303,12 +556,36 @@ class HeldRecipient:
     name: str = field(default="", repr=False)
 
 
+def _as_the_send_reads(who: Recipient, name: str, sender: Person, sends_to: SendsTo) -> Recipient:
+    """``who``, when the send reads ``name`` as the same person. Otherwise what the send says of it."""
+    try:
+        sent = sends_to(name)
+        if not isinstance(sent, Recipient) or sent.outcome not in RECIPIENT_OUTCOMES:
+            raise TypeError("the send answers with a Recipient")
+        if sent.outcome != ONE:
+            return sent
+        picked, meant = Person(*(sent.person or ())), Person(*(who.person or ()))
+    except Exception as exc:      # noqa: BLE001 — nobody knows whom the send would pick
+        log.warning("event=recipient_send_unread error=%s — nothing is held for a name the send did not "
+                    "answer about", type(exc).__name__)
+        return Recipient(UNREADABLE, reason="send_failed")
+    if picked.id == sender.id:
+        return Recipient(SELF)
+    if picked.id != meant.id:
+        log.warning("event=recipient_send_disagrees — the send would pick somebody else, and nothing is "
+                    "held")
+        return Recipient(UNREADABLE, reason="send_disagrees")
+    return who
+
+
 def align_held_recipients(
     held: "Sequence[Any]",
     *,
     facts: CallFacts,
     people: "Optional[Iterable[Any]]",
     sender: Person,
+    joins: JoinedNames,
+    sends_to: SendsTo,
     search_name: Optional[SearchName] = None,
     said: str = "",
     write_label: bool = True,
@@ -316,9 +593,18 @@ def align_held_recipients(
     """One record for each held call whose tool declares a recipient's name, in order.
 
     When the name is one person, the registered label is written into the call's own argument.
-    ``write_label=False`` (the literal) leaves the argument as the executor wrote it, and the send may
-    then read that name differently from what was checked here. A call that names no recipient where
-    its tool declares one has a record too, :data:`UNREADABLE`."""
+    ``write_label=False`` (the literal) leaves the argument as the executor wrote it.
+
+    ``sends_to(name)`` is the send's OWN resolver, asked about the name the call is going to carry, for a
+    name that is one person here: whom would the send pick? It answers with a :class:`Recipient` whose
+    ``person`` is the entry of ``people``, by its id. The sender is :data:`SELF`, somebody else is
+    ``send_disagrees``, and any other outcome takes the place of ours. The argument is then left as the
+    executor wrote it. It has no default: without it a yes is spent on a name the send refuses.
+
+    A call that names no recipient where its tool declares one has a record too, :data:`UNREADABLE`. A
+    tool that may write to several people at once declares no recipient's name in the catalog."""
+    if not callable(sends_to):
+        raise TypeError("sends_to is the send's resolver")
     directory: "Optional[list[Any]]" = None
     if people is not None:
         try:
@@ -337,10 +623,13 @@ def align_held_recipients(
         elif not isinstance(arguments, dict):
             who = Recipient(UNREADABLE, reason="bad_call")
         else:
-            who = resolve_recipient(name, people=directory, sender=sender, search_name=search_name,
-                                    said=said)
-            if who.person is not None and write_label is not False:
-                arguments[declared.recipient] = who.person.label
+            who = resolve_recipient(name, people=directory, sender=sender, joins=joins,
+                                    search_name=search_name, said=said)
+            if who.person is not None and isinstance(name, str):
+                sent = name if write_label is False else who.person.label
+                who = _as_the_send_reads(who, sent, Person(*sender), sends_to)
+                if who.outcome == ONE:
+                    arguments[declared.recipient] = sent
         if who.outcome != ONE:
             log.info("event=held_recipient_unresolved outcome=%s", who.outcome)
         records.append(HeldRecipient(index, tool, who, name if isinstance(name, str) else ""))
@@ -377,3 +666,20 @@ def split_unresolved(held: "Sequence[Any]", records: Any) -> Optional[SplitHeld]
     places = [i for i in range(len(calls)) if i not in of or of[i].recipient.outcome == ONE]
     return SplitHeld([calls[i] for i in places], apart,
                      [replace(of[i], index=now) for now, i in enumerate(places) if i in of])
+
+
+def one_call_each(held: "Sequence[Any]", records: Any) -> bool:
+    """May the executor be told to call again, once for each person? The other answer to a name that is
+    several is to ask the sender.
+
+    Only when every joined name of the batch can be split, no name of it is a tie, and no call of it can
+    be proposed as it is: another pass could lose that one, so the question goes apart from it
+    (:func:`split_unresolved`). Which pass this is, the caller knows. To an executor that was told and
+    joined the names again there is nothing more to say, and the person is asked."""
+    split = split_unresolved(held, records)
+    if split is None or split.kept:
+        return False
+    outcomes = [record.recipient for _call, record in split.apart]
+    joined = [who for who in outcomes if who.outcome == JOINED]
+    return bool(joined) and all(who.one_call_each is True for who in joined) and not any(
+        who.outcome == SEVERAL for who in outcomes)
