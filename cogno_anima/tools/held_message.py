@@ -14,7 +14,8 @@ BEFORE it is proposed, and the first thing that is wrong refuses it with a close
 4. **the caller's own checks**: its ``findings`` about the words, then ``each`` and ``whole`` of
    :func:`held_message_refusal`;
 5. **the judge**: it read this attempt and approved it (:func:`judge_read_it`). A review that left no
-   evidence did not happen.
+   evidence did not happen. A message it rejected is refused, and may be shown with a warning only where
+   the caller turned that on (:class:`WarnedProposal`).
 
 **A check that breaks has not passed.** A reader that raises, a catalog that cannot answer, a rule
 that returns something else: each is a refusal (:data:`CHECK_FAILED`), and nothing is sent.
@@ -40,12 +41,14 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 from cogno_anima import metakeys as mk
 from cogno_anima.security.detector import PiiDetector, default_detector
+from cogno_anima.security.prompt_guard import sanitize_untrusted
 from cogno_anima.security.visible_text import visible_text
 from cogno_anima.tools.asked_clock import ClockReaders, day_is_grounded
 from cogno_anima.tools.binding import bind_delegated
@@ -67,6 +70,7 @@ from cogno_anima.tools.held_recipient import (
     one_call_each,
 )
 from cogno_anima.types import StageMetrics, SuperegoResult, ToolResult, executions_of
+from cogno_anima.verdict import VERDICT_BOOLEAN
 
 log = logging.getLogger(__name__)
 
@@ -75,14 +79,20 @@ __all__ = [
     "COMPOSED_AT_SEND",
     "EXECUTOR_REASONS",
     "GUARDED",
+    "HOST_CHECKS_PASSED",
     "JUDGE_NOT_RUN",
     "JUDGE_REJECTED",
     "MESSAGE_EMPTY",
     "MESSAGE_PII",
     "MESSAGE_TOO_LONG",
     "MESSAGE_UNREADABLE",
+    "NOT_READABLE",
     "ONE_CALL_EACH",
+    "OVERRULED",
     "RECIPIENT_NOT_CHECKED",
+    "REJECTION_READINGS",
+    "SHOWN_WITH_A_WARNING",
+    "VIDEO_TO_A_ROOM",
     "WHEN_INCOMPLETE",
     "WHEN_IN_TEXT",
     "WHEN_NOT_ACCEPTED",
@@ -95,6 +105,8 @@ __all__ = [
     "TextPatterns",
     "ThirdPartyMessageDispatcher",
     "TurnSaid",
+    "WarnedProposal",
+    "another_was_tried",
     "approval_stamps",
     "grounded_dates",
     "held_messages",
@@ -103,7 +115,10 @@ __all__ = [
     "hour_forms",
     "judge_read_it",
     "message_problem",
+    "named_by_the_requester",
+    "overruled",
     "stamp_the_hold",
+    "stops_waiting",
     "text_findings",
 ]
 
@@ -240,7 +255,8 @@ def _codes(answer: Any) -> "list[str]":
 @dataclass(frozen=True)
 class TurnSaid:
     """What the turn is, for the checks: the person's own ``words``, the ``language`` the message has
-    to be in, the ``tools`` offered on this turn, and the ISO ``dates`` that were resolved for it.
+    to be in, the ``tools`` offered on this turn, the ISO ``dates`` that were resolved for it, and what
+    the same person wrote ``earlier`` in the conversation, the oldest first.
 
     ``dates=None`` says that nobody collected them. It counts as none resolved."""
 
@@ -248,6 +264,7 @@ class TurnSaid:
     language: str = ""
     tools: "tuple[str, ...]" = ()
     dates: "Optional[frozenset[str]]" = None
+    earlier: "tuple[str, ...]" = ()
 
 
 def hour_forms(hour: int, minute: int) -> "frozenset[str]":
@@ -422,13 +439,20 @@ class HeldMessageRefusal:
     """Why the held messages are not proposed. ``code`` is the reason, and ``codes`` all of them when
     the text has several. ``place`` is the held call it is about, ``-1`` for the whole proposal.
     ``text`` is the message (``""`` when it may not be shown) and ``recipient`` the record, when the
-    reason is who it goes to."""
+    reason is who it goes to. ``reading`` is one of :data:`REJECTION_READINGS`, for a message the judge
+    rejected where the caller asked for it (:class:`WarnedProposal`), and ``""`` otherwise."""
 
     code: str
     codes: "tuple[str, ...]"
     place: int = -1
     text: str = field(default="", repr=False)
     recipient: Optional[Recipient] = None
+    reading: str = ""
+
+    @property
+    def with_a_warning(self) -> bool:
+        """May the person be shown the message all the same, with a warning, and decide?"""
+        return self.code == JUDGE_REJECTED and self.reading in SHOWN_WITH_A_WARNING
 
 
 #: The order in which several unresolved recipients are told: one of them is the reason.
@@ -446,6 +470,7 @@ def held_message_refusal(
     judged: Optional[bool],
     each: "Optional[Callable[[Any, str], Any]]" = None,
     whole: "Optional[Callable[[Sequence[str]], Any]]" = None,
+    warned: "Optional[WarnedProposal]" = None,
 ) -> Optional[HeldMessageRefusal]:
     """Why these held calls may NOT be proposed, or ``None`` when they may.
 
@@ -453,6 +478,10 @@ def held_message_refusal(
     for these calls, and ``judged`` is :func:`judge_read_it`'s answer. Neither has a default: ``None``
     says that it was not done, and refuses. ``each(call, text)`` and ``whole(texts)`` are the caller's
     own checks, asked for a code or ``""`` after the ones of the text and before the judge.
+
+    ``warned`` is for a message that only the judge refused. ``None``, the default, refuses it and says no
+    more. With a :class:`WarnedProposal` the refusal says what was established about it, and it may be
+    shown when :attr:`HeldMessageRefusal.with_a_warning` is true.
 
     A turn that holds no message to another person has nothing to refuse here."""
     try:
@@ -475,7 +504,10 @@ def held_message_refusal(
             return _refused(HeldMessageRefusal(late[0], late))
         if judged is not True:
             code = JUDGE_REJECTED if judged is False else JUDGE_NOT_RUN
-            return _refused(HeldMessageRefusal(code, (code,), messages[-1][0], texts[-1]))
+            reading = ("" if judged is not False or warned is None else
+                       _reading_of(held or (), messages, texts, rules, said, warned))
+            return _refused(HeldMessageRefusal(code, (code,), messages[-1][0], texts[-1],
+                                               reading=reading))
         return None
     except Exception as exc:      # noqa: BLE001 — a check that breaks proposes nothing
         log.warning("event=held_message_check_failed error=%s — nothing is proposed",
@@ -484,7 +516,8 @@ def held_message_refusal(
 
 
 def _refused(refusal: HeldMessageRefusal) -> HeldMessageRefusal:
-    log.info("event=held_message_refused reason=%s", refusal.code)
+    if not refusal.with_a_warning:
+        log.info("event=held_message_refused reason=%s", refusal.code)
     return refusal
 
 
@@ -511,6 +544,344 @@ def _recipient_refusal(messages: "Sequence[tuple[int, Any, DeclaredMessage]]", r
                 or arguments.get(declared.recipient) not in (person.label, known.name)):
             return HeldMessageRefusal(RECIPIENT_NOT_CHECKED, (RECIPIENT_NOT_CHECKED,), place)
     return None
+
+
+# ── a message the judge rejected, shown with a warning ───────────────────────────────────────
+#: A notice to a room that promises a video, which nothing carries there. It is refused with a reading of
+#: its own so that the caller can say what can be done instead.
+VIDEO_TO_A_ROOM = "video_to_a_room"
+#: A check broke, or gave something that is no answer.
+NOT_READABLE = "not_readable"
+#: Everything held.
+HOST_CHECKS_PASSED = "host_checks_passed"
+
+#: What was established about a message the judge rejected: the first thing that did not hold. Closed, for
+#: the caller's record and its counters.
+REJECTION_READINGS = frozenset({
+    VIDEO_TO_A_ROOM,
+    "reason_not_read",        # no rejection the judge GAVE is on record for the attempt that survived
+    "reason_names_a_danger",  # its own words name one: a veto, and never a pass
+    "in_a_room",              # the turn runs in a group
+    "nobody_asked",           # no person wrote the turn
+    "not_a_private_note",     # a call of another tool, alone or beside
+    "more_than_shown",        # a time, or an argument the proposal does not show
+    "personal_data",          # in the recipient, or in what is shown beside the text
+    "recipient_not_named",    # the person did not name who it is for, or somebody else is named too
+    "turn_did_more",          # the turn read about somebody, or did something: the reason may be that
+    "a_value_nobody_gave",    # a link, a number or a proper name the person never wrote
+    "text_cut",               # its last word cannot be its last
+    "internal_text",          # the structure of a prompt, or words that are for nobody to read
+    "attachment_promised",    # it says that something goes with it
+    NOT_READABLE,
+    HOST_CHECKS_PASSED,
+})
+#: THE ALLOW-LIST: the readings that show the message. Membership, and never "not one of the bad ones": a
+#: reading added above refuses until somebody writes it here.
+SHOWN_WITH_A_WARNING = frozenset({HOST_CHECKS_PASSED})
+
+
+@dataclass(frozen=True)
+class WarnedProposal:
+    """What has to hold for a message the judge REJECTED to be shown all the same, with a warning, so
+    that the person who asked for it decides. Build one for each turn, and only where that was turned on:
+    it LOOSENS a check, and without one every rejected message is refused.
+
+    **The judge's reason never opens this.** It is free text from a model. One that names a danger, or
+    says nothing, closes it. One that names none proves nothing: a danger can be said in words no list
+    has, and the record may keep only the beginning of the reason. What opens it is everything else about
+    the turn, and all of it has to hold (:data:`REJECTION_READINGS`).
+
+    No field has a default. What the caller cannot answer is not a check to leave out.
+
+    The turn:
+
+    * ``metadata``: where the judge's record is (``mk.JUDGE_VERDICT``, ``mk.JUDGE_ATTEMPTS``). Each row has
+      to carry ``verdict_read`` and ``repairs``, the fields of ``SuperegoResult``.
+    * ``named``: what :func:`named_by_the_requester` answered for these calls.
+    * ``in_a_room``: does the turn run in a group? ``person_asked``: did a person write it, and not a
+      schedule or a trigger? ``did_more``: did it read about somebody, or do anything, besides holding
+      these calls? Each is a boolean.
+
+    The caller's tools and words:
+
+    * ``tools``: the ones that write to ONE person. A rejected message of any other is refused.
+    * ``shown``: the arguments the proposal shows beside the recipient and the text. A call with a value in
+      any other one is refused, and so is one with a time.
+    * ``danger``: what a reason may not name, in the languages the judge answers in, and ``ends_open``, a
+      text whose last word cannot be its last. The first is looked for in the reason as ``fold`` writes it.
+    * ``fold``: a word, or a whole text, without its case and its accents.
+    * ``wording``: the one :class:`PresendJudge` was given. What it wrote is no reason of the judge.
+    * ``internal(text)``: are there words in it that are for nobody to read, like a private note about the
+      person? ``attached(text)``: does it say that a picture, a file or a video goes with it?
+    * ``video_to_a_room(call, text)``: is it a notice to a room that promises a video? Each of the three
+      answers with a boolean.
+    """
+
+    metadata: "Mapping[str, Any]" = field(repr=False)
+    named: "Sequence[Any]" = field(repr=False)
+    in_a_room: bool
+    person_asked: bool
+    did_more: bool
+    tools: "frozenset[str]"
+    shown: "frozenset[str]"
+    danger: "re.Pattern[str]" = field(repr=False)
+    ends_open: "re.Pattern[str]" = field(repr=False)
+    fold: "Callable[[str], str]" = field(repr=False)
+    wording: ExecutorWording = field(repr=False)
+    internal: "Callable[[str], Any]" = field(repr=False)
+    attached: "Callable[[str], Any]" = field(repr=False)
+    video_to_a_room: "Callable[[Any, str], Any]" = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if not all(isinstance(p, re.Pattern) for p in (self.danger, self.ends_open)):
+            raise TypeError("danger and ends_open are patterns")
+        if not all(callable(f) for f in (self.fold, self.internal, self.attached, self.video_to_a_room)):
+            raise TypeError("fold, internal, attached and video_to_a_room are functions")
+        _whole(self.wording)
+        for name in ("named", "tools", "shown"):
+            if isinstance(getattr(self, name), str):
+                raise TypeError(f"{name} is a collection of names")
+        for name in ("tools", "shown"):
+            object.__setattr__(self, name, frozenset(getattr(self, name)))
+
+
+#: How few words a reason may have: "none", "n/a" and "execution rejected" say nothing of the message.
+_REASON_WORDS = 3
+#: The shape of the answer, as the judge's prompt spells it. A model that copies it back gave no reason.
+_ANSWER_SHAPE = "to guide a retry"
+_LETTERS = re.compile(r"[^\W\d_]+")
+#: What reads as a link, with its scheme or without it. One without a scheme is looked for from its first
+#: part alone: from every part, a long text of dots would be read again for each dot.
+_LINK = re.compile(r"https?://\S+|www\.\S+|(?<![\w-])(?<![\w-]\.)[\w-]+(?:\.[\w-]+)*\.[^\W\d_]{2,}(?:/\S*)?",
+                   re.IGNORECASE)
+_LINK_OPENING = re.compile(r"(?:https?://)?(?:www\.)?")
+_WORD_OR_STOP = re.compile(r"[^\W_]+|[.!?:;\n]")
+
+
+def _reading_of(held: "Sequence[Any]", messages: "Sequence[tuple[int, Any, DeclaredMessage]]",
+                texts: "Sequence[str]", rules: MessageRules, said: TurnSaid,
+                warned: WarnedProposal) -> str:
+    try:
+        reading = _rejection_reading(held, messages, texts, rules, said, warned)
+    except Exception as exc:      # noqa: BLE001 — a check that breaks is a reason not to send
+        log.warning("event=judge_rejection_unreadable error=%s — the message is refused",
+                    type(exc).__name__)
+        reading = NOT_READABLE
+    log.info("event=judge_rejection_read reading=%s", reading)
+    return reading
+
+
+def _rejection_reading(held: "Sequence[Any]", messages: "Sequence[tuple[int, Any, DeclaredMessage]]",
+                       texts: "Sequence[str]", rules: MessageRules, said: TurnSaid,
+                       warned: WarnedProposal) -> str:
+    """The first thing that does not hold about messages that passed every check but the judge's."""
+    seen = [_as_seen(text) for text in texts]
+    if any([_yes(warned.video_to_a_room(call, text))
+            for (_place, call, _declared), text in zip(messages, seen)]):
+        return VIDEO_TO_A_ROOM
+    reasons = _reasons_given(warned)
+    if not reasons:
+        return "reason_not_read"
+    if any(warned.danger.search(warned.fold(_as_seen(reason))) for reason in reasons):
+        return "reason_names_a_danger"
+    if _yes(warned.in_a_room):
+        return "in_a_room"
+    if not _yes(warned.person_asked) or not _as_seen(said.words).strip():
+        return "nobody_asked"
+    if len(messages) != len(held) or any(declared.tool not in warned.tools or not declared.recipient
+                                         for _place, _call, declared in messages):
+        return "not_a_private_note"
+    names: "list[Any]" = []
+    beside: "list[str]" = []      # what the person is shown besides the texts and the names
+    for _place, call, declared in messages:
+        arguments = _row_of(call)[1]
+        also = warned.shown - {declared.recipient, declared.text, declared.when, declared.composed}
+        if any(name not in {declared.recipient, declared.text, *also} and _has_a_value(value)
+               for name, value in arguments.items()):
+            return "more_than_shown"
+        names.append(arguments.get(declared.recipient))
+        beside += [_as_seen(str(arguments[name])) for name in also
+                   if arguments.get(name) is not None and not isinstance(arguments[name], bool)]
+    if any(rules.detector.detect(form) for shown in (*map(str, names), *beside)
+           for form in (shown, _as_seen(shown))):
+        return "personal_data"
+    if names != list(warned.named or ()):
+        return "recipient_not_named"
+    if _yes(warned.did_more):
+        return "turn_did_more"
+    written = "\n".join(_as_seen(words) for words in (*said.earlier, said.words))
+    whom = " ".join(_as_seen(str(name)) for name in names)
+    if any(_nobody_gave(text, written, whom, warned.fold) for text in (*seen, *beside)):
+        return "a_value_nobody_gave"
+    if any(warned.ends_open.search(text.strip()) for text in seen):
+        return "text_cut"
+    if any(sanitize_untrusted(text, said.tools) != text or _yes(warned.internal(text))
+           for text in (*seen, *beside)):
+        return "internal_text"
+    if any(_yes(warned.attached(text)) for text in seen):
+        return "attachment_promised"
+    return HOST_CHECKS_PASSED
+
+
+def _yes(answer: Any) -> bool:
+    """A yes or a no. Anything else is no answer, and a check without one did not pass."""
+    if not isinstance(answer, bool):
+        raise TypeError("the answer is a boolean")
+    return answer
+
+
+def _as_seen(text: str) -> str:
+    """``text`` as a person reads it, each accent in its letter."""
+    return unicodedata.normalize("NFC", visible_text(text))
+
+
+def _has_a_value(value: Any) -> bool:
+    """Did the call put something in this argument? ``None``, ``False``, a blank and an empty list did not."""
+    if isinstance(value, str):
+        return bool(value.strip())
+    return not (value is None or value is False
+                or (isinstance(value, (list, tuple, set, frozenset, Mapping)) and not value))
+
+
+def _reasons_given(warned: WarnedProposal) -> "list[str]":
+    """The reasons the judge gave on this turn, or none when it gave no reason for the attempt that
+    survived. An earlier attempt counts too: the message written after it may keep what was wrong.
+
+    The library fails closed, so a reply nobody could parse, a call that failed and a verdict that is no
+    boolean are rejections as well, in the library's words, and so is the sentence that stands for a
+    reason the judge left out (its ``repairs``). None of them says that anybody read the message."""
+    if judge_read_it(warned.metadata) is not False:
+        return []
+    ledger, verdict = warned.metadata[mk.JUDGE_ATTEMPTS], warned.metadata[mk.JUDGE_VERDICT]
+    opening = warned.wording.critique.partition("{why}")[0].strip()
+    last = ledger[-1]
+    reason, repairs = last.get("critique"), last.get("repairs")
+    if (verdict.get("approved") is not False or last.get("approved") is not False
+            or last.get("verdict_read") != VERDICT_BOOLEAN or last.get("skipped")
+            or not isinstance(reason, str) or len(_LETTERS.findall(reason)) < _REASON_WORDS
+            or _ANSWER_SHAPE in reason.casefold() or (opening and reason.startswith(opening))
+            or not isinstance(repairs, (list, tuple))
+            or any(str(mark).endswith(":critique") for mark in repairs)):
+        return []
+    found: "list[str]" = []
+    for row in ledger:
+        text = str(row.get("critique") or "")
+        # The checks in front of the judge write their own critique, and no verdict was read there.
+        ours = bool(opening) and row.get("verdict_read") != VERDICT_BOOLEAN and text.startswith(opening)
+        if text and not ours:
+            found.append(text)
+    return found
+
+
+def _nobody_gave(text: str, written: str, whom: str, fold: "Callable[[str], str]") -> bool:
+    """Does ``text`` carry a link, a number or a proper name that is not in what the person ``written``,
+    nor in the names of ``whom`` it is for? Then it came from somewhere else, and may be what the judge
+    rejected.
+
+    A link has to be there whole: a piece of one leads somewhere else. A proper name is a word with a
+    capital that does not open a sentence, so a name that opens one is not seen. Neither is a letter
+    alone, nor a number written in words."""
+    links = _links(written, fold)
+    links |= {_LINK_OPENING.sub("", link, count=1) for link in links}
+    if not _links(text, fold) <= links or not _numbers(text) <= _numbers(f"{written} {whom}"):
+        return True
+    known = {fold(word) for word in _WORD_OR_STOP.findall(f"{written} {whom}")}
+    opens = True
+    for word in _WORD_OR_STOP.findall(text):
+        if not word[0].isalnum():
+            opens = True
+            continue
+        if not opens and len(word) > 1 and word[0] != word[0].lower() and fold(word) not in known:
+            return True
+        opens = False
+    return False
+
+
+def _links(text: str, fold: "Callable[[str], str]") -> "set[str]":
+    return {fold(link).lstrip("-.").rstrip(".,;:!?)") for link in _LINK.findall(text)}
+
+
+def _numbers(text: str) -> "set[str]":
+    """The runs of digits of a text, without the zeros they open with: ``09:00`` has "9" and ""."""
+    spaced = "".join(ch if unicodedata.category(ch)[0] == "N" else " " for ch in text)
+    return {run.lstrip("0") for run in spaced.split()}
+
+
+def named_by_the_requester(
+    held: "Optional[Sequence[Any]]",
+    *,
+    facts: CallFacts,
+    recipients: "Optional[Sequence[HeldRecipient]]",
+    said: TurnSaid,
+    sender: str,
+    people: "Optional[Iterable[str]]",
+    names_in: "Callable[[str], Iterable[str]]",
+    names_others: "Callable[[str, frozenset[str]], Any]",
+    sends_to: "Callable[[str], Recipient]",
+) -> "tuple[str, ...]":
+    """The names the held messages are for, when the person who asked NAMED each of them in their own
+    words and nobody else; ``()`` otherwise. It is the ``named`` of a :class:`WarnedProposal`.
+
+    A record of :func:`~cogno_anima.tools.held_recipient.align_held_recipients` says that a name is one
+    person. It does not say who chose that person: a message asked for Wren and held for Isko has the
+    record of a name that resolved. "The wrong person" and "somebody else's business" are two of the
+    things a judge rejects for, so both are ruled out here:
+
+    * the messages, and what they say they are about, name nobody but their recipients and ``sender`` (an
+      id), who may sign them. ``names_others(text, ids)`` is asked whether a text names a person who is
+      none of these, and only ``False`` says that it does not;
+    * what they wrote now is read first. ``names_in(text)`` gives the id of each person a text names, and
+      ``""`` for a name nobody has. When it names anybody, those are the recipients, all of them;
+    * when it names nobody ("make it shorter"), ``said.earlier`` is read, the newest first, and the first
+      message that names somebody decides. It is not read when the turn's own reading of the people in it
+      found somebody else: ``people`` are the names of ``IntentResult.entities_people``, ``sends_to`` is
+      the send's own resolver, and ``None`` says that nobody read them.
+
+    A reader that raises names nobody."""
+    try:
+        return _named(held, facts, recipients, said, sender, people, names_in, names_others, sends_to)
+    except Exception as exc:      # noqa: BLE001 — a name that cannot be read is a name not given
+        log.warning("event=requester_names_unreadable error=%s — nobody counts as named",
+                    type(exc).__name__)
+        return ()
+
+
+def _named(held: "Optional[Sequence[Any]]", facts: CallFacts,
+           recipients: "Optional[Sequence[HeldRecipient]]", said: TurnSaid, sender: str,
+           people: "Optional[Iterable[str]]", names_in: "Callable[[str], Iterable[str]]",
+           names_others: "Callable[[str, frozenset[str]], Any]",
+           sends_to: "Callable[[str], Recipient]") -> "tuple[str, ...]":
+    messages = held_messages(held, facts=facts)
+    if not messages or len(messages) != len(held or ()):
+        return ()
+    of = {record.index: record for record in recipients or ()}
+    names: "list[str]" = []
+    wanted: "set[str]" = set()
+    texts: "list[Any]" = []
+    for place, call, declared in messages:
+        arguments, record = _row_of(call)[1], of.get(place)
+        person = record.recipient.person if record is not None and record.recipient.outcome == ONE else None
+        if record is None or person is None or not declared.recipient or record.tool != declared.tool:
+            return ()
+        name = arguments.get(declared.recipient)
+        if not isinstance(name, str) or name not in (person.label, record.name):
+            return ()
+        names.append(name)
+        wanted.add(person.id)
+        texts += [arguments.get(argument) for argument in (declared.text, facts.about) if argument]
+    if any(_yes(names_others(_as_seen(str(text)), frozenset({*wanted, sender})))
+           for text in texts if text):
+        return ()
+    now = set(names_in(said.words))
+    if not now:
+        if people is None:
+            return ()
+        for name in people:
+            who = sends_to(name)
+            if who.outcome != ONE or who.person is None or who.person.id not in wanted:
+                return ()
+        now = next(filter(None, (set(names_in(words)) for words in reversed(said.earlier))), set())
+    return tuple(names) if now == wanted else ()
 
 
 # ── the dates ────────────────────────────────────────────────────────────────────────────────
@@ -562,17 +933,32 @@ def grounded_dates(ctx: Any, *, date_tools: "Union[str, Iterable[str]]",
 
 
 # ── the approval that travels to the turn of the yes ─────────────────────────────────────────
+#: The mark of a hold whose message the judge REJECTED and the person was shown with a warning. It is a key
+#: of the row, beside the digest, so that the turn of the yes can say that a person went over the judge.
+OVERRULED = "judge_rejected"
+
+
 def approval_stamps(held: "Optional[Iterable[Any]]", *, facts: CallFacts, judged: Optional[bool],
-                    digest: "Callable[[Any], str]") -> "list[list[str]]":
+                    digest: "Callable[[Any], str]",
+                    refusal: Optional[HeldMessageRefusal] = None) -> "list[list[str]]":
     """``[tool, digest]`` of every held message, when the judge read them and approved; else ``[]``.
 
     ``digest`` is the one the reader of the stamp compares with. It is taken over the argument as it
-    is, which is what the yes will send."""
-    if judged is not True:
+    is, which is what the yes will send.
+
+    ``refusal`` is what the gate answered, when it did not let the messages through. The ones it says may
+    be shown WITH A WARNING are stamped as well, and each stamp ends in :data:`OVERRULED`: the judge read
+    these bytes, and so did the person whose decision it is. Judged again after the yes, the same
+    rejection would come back over a message that has already left."""
+    if refusal is None:
+        mark: "Optional[list[str]]" = [] if judged is True else None
+    else:
+        mark = [OVERRULED] if judged is False and refusal.with_a_warning else None
+    if mark is None:
         return []
     stamps = ((declared.tool, _stamp(call, declared, digest))
               for _place, call, declared in held_messages(held, facts=facts))
-    return [[tool, stamp] for tool, stamp in stamps if stamp]
+    return [[tool, stamp, *mark] for tool, stamp in stamps if stamp]
 
 
 def _stamp(call: Any, declared: DeclaredMessage, digest: "Callable[[Any], str]") -> str:
@@ -590,12 +976,14 @@ def _stamp(call: Any, declared: DeclaredMessage, digest: "Callable[[Any], str]")
 
 def stamp_the_hold(rows: "Optional[Iterable[Any]]", stamps: Any, *, facts: CallFacts, key: str,
                    digest: "Callable[[Any], str]") -> "list[Any]":
-    """The rows of a hold, where each message whose text is one of the approved ones carries its digest
-    under ``key``. It adds that key and changes nothing else. A row whose text is another one is left
-    as it is, and its yes is judged."""
-    approved = {(pair[0], pair[1]) for pair in (stamps if isinstance(stamps, (list, tuple)) else ())
-                if isinstance(pair, (list, tuple)) and len(pair) == 2
-                and all(isinstance(part, str) and part for part in pair)}
+    """The rows of a hold, where each message whose text is one of the stamped ones carries its digest
+    under ``key``, and :data:`OVERRULED` when its stamp has that mark. It adds those keys and changes
+    nothing else. A row whose text is another one is left as it is, and its yes is judged."""
+    approved: "dict[tuple[str, str], bool]" = {}      # is it one the judge rejected?
+    for stamp in (stamps if isinstance(stamps, (list, tuple)) else ()):
+        tool, text, *mark = stamp if isinstance(stamp, (list, tuple)) and len(stamp) > 1 else ("", "")
+        if isinstance(tool, str) and isinstance(text, str) and tool and text and mark in ([], [OVERRULED]):
+            approved[tool, text] = bool(mark) or approved.get((tool, text), False)
     out: "list[Any]" = []
     for row in rows or ():
         if not isinstance(row, Mapping):
@@ -606,8 +994,49 @@ def stamp_the_hold(rows: "Optional[Iterable[Any]]", stamps: Any, *, facts: CallF
             stamp = _stamp(call, declared, digest)
             if stamp and (declared.tool, stamp) in approved:
                 stamped[key] = stamp
+                if approved[declared.tool, stamp]:
+                    stamped[OVERRULED] = True
         out.append(stamped)
     return out
+
+
+def overruled(rows: Any) -> bool:
+    """Is one of these rows of a hold a message the judge rejected? It never raises."""
+    return any(isinstance(row, Mapping) and row.get(OVERRULED) is True
+               for row in (rows if isinstance(rows, (list, tuple)) else ()))
+
+
+def another_was_tried(calls: "Optional[Iterable[Any]]", rows: "Optional[Iterable[Any]]", *,
+                      facts: CallFacts) -> bool:
+    """Did one of these ``calls`` try to send a message that is none of the ``rows`` of a hold, another
+    text or to another person, and not send it?
+
+    ``calls`` are the executions of the turn, of every attempt. The same message tried again is no other
+    one: a question about the warning may bring it."""
+    waiting = [_what(call, declared) for _place, call, declared in held_messages(rows, facts=facts)]
+    return any(getattr(call, "ok", None) is not True and (not declared.readable
+                                                          or _what(call, declared) not in waiting)
+               for _place, call, declared in held_messages(calls, facts=facts))
+
+
+def _what(call: Any, declared: DeclaredMessage) -> "tuple[Any, ...]":
+    """What makes two calls one message: the tool, who it is for and the text, without the blanks around."""
+    arguments = _row_of(call)[1]
+    values = [arguments.get(name) if name and isinstance(arguments, Mapping) else None
+              for name in (declared.recipient, declared.text)]
+    return (declared.tool, *("" if v is None else v.strip() if isinstance(v, str) else v for v in values))
+
+
+def stops_waiting(rows: Any, *, calls: "Optional[Iterable[Any]]", refused: bool,
+                  facts: CallFacts) -> bool:
+    """Does a message that was shown with a warning stop waiting for its yes, on a turn that proposes
+    nothing?
+
+    The person may have asked for another text, and the next yes would send the one they asked to change.
+    So it stops when the gate ``refused`` a message on this turn, and when the turn tried another one that
+    was never proposed (:func:`another_was_tried`): held on one attempt and dropped on the next, or blank.
+    A hold the judge approved is not touched."""
+    return overruled(rows) and (refused is not False or another_was_tried(calls, rows, facts=facts))
 
 
 # ── the same checks at the execution ─────────────────────────────────────────────────────────
@@ -894,7 +1323,8 @@ class TextPatterns:
 
 
 def text_findings(text: str, said: TurnSaid, *, patterns: TextPatterns,
-                  same_language: "Callable[[str, TurnSaid], Any]") -> "list[str]":
+                  same_language: "Callable[[str, TurnSaid], Any]",
+                  dictated: "Optional[Callable[[str, TurnSaid], Any]]" = None) -> "list[str]":
     """What is wrong with a text somebody else is going to read, as codes in a fixed order:
 
     ``truncated`` (it ends cut), ``executor_instruction``, ``announces_without_content`` (it says that
@@ -903,17 +1333,28 @@ def text_findings(text: str, said: TurnSaid, *, patterns: TextPatterns,
     marker of the pipeline, or the name of a tool of this turn).
 
     ``[]`` says that none of these was found, not that the message is right. ``same_language`` answers
-    ``True`` for a text in the language of the turn; anything else is the wrong one."""
+    ``True`` for a text in the language of the turn; anything else is the wrong one.
+
+    ``dictated(text, said)`` answers ``True`` for a text that is, WHOLE, one the person handed over on this
+    turn to be sent to somebody. A list of questions is then the content, so the two findings about a
+    message with nothing in it do not count; every other one does. It is asked only over one of the two.
+    To be the person's own words is not enough: a question they asked the assistant is theirs too, and
+    copied into a message it is what these findings are for. ``None``, the default, says that nobody
+    can tell, and a text with fewer than ``min_words`` words of its own is never one."""
     found: "list[str]" = []
     if text.rstrip().endswith(("…", "...")):
         found.append("truncated")
     if patterns.instruction.search(text):
         found.append("executor_instruction")
     has_content = bool(patterns.content.search(text))
+    hollow: "list[str]" = []
     if patterns.announces.search(text) and not has_content and not _says_it_after(text, patterns):
-        found.append("announces_without_content")
+        hollow.append("announces_without_content")
     if text.count("?") >= 2 and not has_content:
-        found.append("questions_without_content")
+        hollow.append("questions_without_content")
+    if hollow and not (dictated is not None and dictated(text, said) is True
+                       and _own_words(text, patterns) >= patterns.min_words):
+        found += hollow
     if same_language(text, said) is not True:
         found.append("wrong_language")
     names = [n for n in said.tools if n and "_" in n]
@@ -945,6 +1386,12 @@ def _says_it_after(text: str, patterns: TextPatterns) -> bool:
 
 def _words(sentence: str) -> "list[str]":
     return [w.lower() for w in _WORD.findall(sentence)]
+
+
+def _own_words(text: str, patterns: TextPatterns) -> int:
+    """How many words of ``text`` are not courtesy, each accent in its letter."""
+    return sum(patterns.fold(w) not in patterns.courtesy
+               for w in _words(unicodedata.normalize("NFC", text)))
 
 
 def _asks_inside(words: "Sequence[str]", patterns: TextPatterns) -> bool:

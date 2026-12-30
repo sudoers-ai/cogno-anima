@@ -34,10 +34,10 @@ reference host documents its side in its own `LOGGING.md`.
 
 - **ERROR** — never emitted. A fatal error becomes an exception and propagates; the host logs
   the ERROR.
-- **WARNING** — 84 calls. A condition that was recovered or handled: a reply a stage had to
+- **WARNING** — 86 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
-- **INFO** — 41 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
+- **INFO** — 42 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
   `id`, `ego`), the EGO's `start` and each `step`, the cumulative drift, the scope verdict, the
   judge's approval, the voice, and what a tool wrapper decided.
 - **DEBUG** — 2 calls: a retry the EGO loop blocked (`blocked_retry`) and the NER's domains
@@ -140,7 +140,9 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.held_message` | `grounded_dates_unreadable` (`error`) | WARNING | the turn's executions could not be read for the dates they resolved; only the ones of the held proposals count |
 | `cogno_anima.tools.held_message` | `held_date_unreadable` (`error`) | WARNING | the caller's date reader raised on the time of a held proposal; that proposal gives no date |
 | `cogno_anima.tools.held_message` | `held_message_check_failed` (`error`) | WARNING | a check of the held messages raised, or answered with something that is no code; nothing is proposed |
-| `cogno_anima.tools.held_message` | `held_message_refused` (`reason`) | INFO | the held messages were not proposed; `reason` is the code of the refusal |
+| `cogno_anima.tools.held_message` | `held_message_refused` (`reason`) | INFO | the held messages were not proposed; `reason` is the code of the refusal. A message that may be shown with a warning has no such line |
+| `cogno_anima.tools.held_message` | `judge_rejection_read` (`reading`) | INFO | a message the judge rejected was read for a proposal with a warning; `reading` is one of `REJECTION_READINGS` |
+| `cogno_anima.tools.held_message` | `judge_rejection_unreadable` (`error`) | WARNING | one of the caller's answers about a message the judge rejected raised, or was no boolean; the message is refused |
 | `cogno_anima.tools.held_message` | `message_check_failed` (`tool`, `error`) | WARNING | a check of one message's text or time raised; the message is refused with `check_failed` |
 | `cogno_anima.tools.held_message` | `message_door_failed` (`tool`, `error`) | WARNING | the check at the execution broke before the send; the call was refused and nothing left |
 | `cogno_anima.tools.held_message` | `message_refused_at_execute` (`reason`) | INFO | a message to another person was refused before it ran; `not_the_confirmed_message` is another call than the one confirmed on this turn, or a second one |
@@ -149,6 +151,7 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.tools.held_message` | `presend_rejected` (`reason`) | INFO | a held message did not pass the checks and was sent back to the executor without calling the judge; one line per message |
 | `cogno_anima.tools.held_message` | `presend_turn_unreadable` (`error`) | WARNING | the caller's `said` raised or did not answer with a `TurnSaid`, or its `recipients` could not be read; the held messages are rejected |
 | `cogno_anima.tools.held_message` | `recipient_check_failed` (`error`) | WARNING | the caller's `recipient` raised at the execution; the message is refused |
+| `cogno_anima.tools.held_message` | `requester_names_unreadable` (`error`) | WARNING | one of the caller's functions that say whom the person named raised; nobody counts as named |
 | `cogno_anima.tools.held_recipient` | `call_facts_unreadable` (`error`) | WARNING | the host's catalogue raised about a tool, or did not answer with a boolean and names; the tool counts as one that writes to another person, and no call of it passes |
 | `cogno_anima.tools.held_recipient` | `held_recipient_unresolved` (`outcome`) | INFO | the recipient of a held call is not exactly one person; `outcome` is one of `RECIPIENT_OUTCOMES` |
 | `cogno_anima.tools.held_recipient` | `recipient_join_failed` (`error`) | WARNING | one of the caller's functions that read a name for the names it joins raised; the recipient is unreadable |
@@ -321,6 +324,7 @@ There is no class for text, and no digest is logged today.
 | `pii_risk` | closed | the PII risk level |
 | `probed` | count | how many tools the turn offered |
 | `read` | closed | how a verdict or a boolean was read (`VALID_VERDICT_READS`) |
+| `reading` | closed | what was established about a message the judge rejected (`REJECTION_READINGS`) |
 | `reason` | closed | why the loop was cut (`max_steps`, `duplicate_calls`, `token_ceiling`), or why the asked clock let a call run or asked about it (the values are on its rows); otherwise a literal. In `cogno_anima.tools.repeat_guard`, why a call could not be named or looked up, or which write of the bookkeeping failed (the values are on its rows) |
 | `reason` in `cogno_anima.tools.held_message` | name | the code of the refusal: one of the module's, or the one a check of the HOST answered with, which is a word of at most 48 lower-case letters, digits and `_`. Anything else a check answers is `check_failed` and is not written |
 | `reason` in `cogno_anima.tools.scoped` | closed | why a call was out of the caller's scope: `role`, `not_offered`, `no_id`, `undeclared_id` or `person` |
