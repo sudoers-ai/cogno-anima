@@ -216,6 +216,17 @@ a time the scheduler does not take, or for a judge that did not approve the atte
 that broke refuses too. A text comes back to be shown only after it was read: one that is too long and
 carries a phone is refused for the phone.
 
+One recipient that joins two names is not one person: it goes back to the executor, to call once for each, or
+it is a question. And the name the call will carry is put to the resolver of the SEND before the yes: held for a
+name the send refuses, the yes is spent and nothing leaves.
+
+**A yes over the judge.** A host may turn on a second way for a message whose only refusal is the judge's
+(`WarnedProposal`): shown whole, with a warning, for the person who asked for it to decide. It opens over closed
+facts of the turn and never over the judge's reason, and it is off unless the host brings it. The row of that hold
+carries `judge_rejected` beside the digest of the text, so the turn of the yes can say that a person went over the
+judge, and is not judged again over a message that already left. It does not wait behind another text: when the
+turn tried another message and proposed none, the row is dropped (`stops_waiting`).
+
 **A yes is to one thing, for the checks as well.** The executor may hold a new message on the turn of a yes to
 something else. Nobody was shown that one, so `PresendJudge` checks it as on any other turn: what is left out
 is the tool the yes was given to, by its name in `mk.EGO_CONFIRMED`, or in the confirmed calls when the gate is
@@ -227,6 +238,10 @@ model proposed again, is a new row. `RepeatGuard` (`tools/repeat_guard.py`) answ
 be read, and a call that crashed between the run and the mark is said to be unknown, never not sent. No rule
 runs a call all the same. The model seldom writes a call twice in the same way, so a blank argument counts as
 one that is left out, and a whole date and hour in one spelling.
+
+A scheduled message that was cancelled is no repeat. Its cancellation forgets the calls that schedule, and only
+them: what went out at once is remembered until its window passes, because nothing undoes it. The answer to a
+repeat says which of the two the earlier one was, and for a scheduled one, when it goes out.
 
 ## Decisions taken (the original open points)
 
