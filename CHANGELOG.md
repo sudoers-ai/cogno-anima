@@ -383,6 +383,10 @@
   answered `claim` with a state other than `CLAIMED`, `DONE` or `PENDING`, or with no claim at all, let
   the call execute under either direction. It now takes the path of a store that raised: refused under
   `fail_closed`, with the same result, event and hook, and executed otherwise.
+- **`PiiDetector.find` reads a text once for the e-mail rule**, and its time grows in line with the text. What is
+  found is the same, to the character, and no part of an address has a longest length. The reading is
+  `PiiPattern.spans(text)`, and a host that masks by shape should read through it too: `PiiPattern.pattern` is the
+  pattern of before.
 
 ### Tests
 
