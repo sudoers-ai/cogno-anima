@@ -330,6 +330,13 @@ def test_a_number_in_the_name_it_is_for_is_theirs(monkeypatch):
         assert _gate(_note(text, who), warned=_warned(named=(who,))).with_a_warning is shown
 
 
+def test_a_number_ends_where_the_name_it_is_for_begins(monkeypatch):
+    """What they wrote ends in 15 and the name opens with a 7: nobody wrote a 157, and the 15 is theirs."""
+    who, said = _somebody_called("7 Bells", monkeypatch), TurnSaid(words="tell the 7 Bells that it costs 15")
+    for text, shown in (("Oh, it costs 15.", True), ("Oh, it costs 157.", False), ("Oh, 7 Bells! It costs 15.", True)):
+        assert _gate(_note(text, who), warned=_warned(named=(who,)), said=said).with_a_warning is shown, text
+
+
 def test_personal_data_in_the_name_it_is_for_is_never_shown(monkeypatch):
     for phone in (PHONE, PHONE.replace("98765", "98\u200b765")):
         who = _somebody_called(f"Wren {phone}", monkeypatch)
@@ -429,8 +436,11 @@ def test_only_the_mark_says_it(rows):
     (_note("Oh, Wren! See you there."), True), (_note(to="Isko Brandt"), True), (_note(f" {TEXT} "), False),
     (_note(None), True), (_note(tool=PLAIN_TOOL), False), (_on_the_board(), True),
     (SimpleNamespace(tool=TEXT_TOOL, arguments="odd", ok=False), True),
-    (SimpleNamespace(tool=TEXT_TOOL, arguments={"to": "Isko Brandt", "text": "Oh, Isko!"}, ok=True), False)],
-    ids=["another_text", "another_person", "the_same", "a_blank_one", "no_message", "a_room", "odd", "went_out"])
+    (SimpleNamespace(tool=TEXT_TOOL, arguments={"to": "Isko Brandt", "text": "Oh, Isko!"}, ok=True), False),
+    (SimpleNamespace(tool=TEXT_TOOL, arguments={"to": "Isko Brandt", "text": "Oh, Isko!"}, ok=None), True),
+    (SimpleNamespace(tool=TEXT_TOOL, arguments={"to": "Isko Brandt", "text": "Oh, Isko!"}), True)],
+    ids=["another_text", "another_person", "the_same", "a_blank_one", "no_message", "a_room", "odd", "went_out",
+         "nobody_knows_if_it_went", "no_word_of_it"])
 def test_another_message_that_was_tried(call, counts):
     rows = [{"tool": TEXT_TOOL, "arguments": _note().arguments}]
     assert another_was_tried([call], rows, facts=Facts()) is counts

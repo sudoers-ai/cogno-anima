@@ -186,6 +186,21 @@ async def test_a_store_that_fails_never_undoes_the_cancellation(caplog):
     assert not [line for line in lines if SECRET in line or COMPANY in line]
 
 
+async def test_one_family_that_was_not_forgotten_is_said_and_the_other_is():
+    class _Half(InMemoryRepeatStore):
+        async def forget_family(self, family: str) -> None:
+            if family == family_key(COMPANY, scheduled(POST)):
+                raise ConnectionError(SECRET)
+            await super().forget_family(family)
+
+    for order in ((SEND, POST), (POST, SEND)):
+        turns = _Turns(_Half())
+        for tool, call in ((SEND, LATER), (POST, NOTE)):
+            await turns.does(tool, call)
+        assert await forget_scheduled(turns.store, company=COMPANY, tools=order) is False
+        assert [(await turns.asks(tool, call)).state for tool, call in ((SEND, LATER), (POST, NOTE))] == [NEW, DELIVERED]
+
+
 async def test_a_cancelled_task_stays_cancelled():
     class _Gone(InMemoryRepeatStore):
         async def forget_family(self, family: str) -> None:
