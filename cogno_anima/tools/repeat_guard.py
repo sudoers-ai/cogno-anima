@@ -42,6 +42,14 @@ forgotten for the whole company, not only for the actor: a colleague may cancel 
 booked. Forgetting too much costs one repeat; forgetting too little says "already done" about
 something that was cancelled. Only an undo that runs through this dispatcher is seen.
 
+**A message that was scheduled can be cancelled, and one that went out cannot.** A rule that names its
+``when`` keeps the two apart. A call that carries a time is of another family (:func:`scheduled`), and
+that is the one an undo names: the guard is not built with an undo of what the tool sends at once. The
+cancellation forgets it here, or from outside a conversation with :func:`forget_scheduled`, and the
+same message can then be scheduled again. A repeat is told as what it was, :data:`SENT` or
+:data:`SCHEDULED`, with the instant it goes out at. No row holds any of this: a twin has the same
+arguments, so the time of the earlier call is the one in the call at hand.
+
 Instants come from the caller's ``clock``. The store is a port (:class:`RepeatStore`), and
 :class:`InMemoryRepeatStore` is its double for one process: bounded, and full it raises instead of
 dropping a live row.
@@ -88,6 +96,8 @@ __all__ = [
     "NO_ERRAND",
     "PARTLY",
     "REPEAT_REFUSALS",
+    "SCHEDULED",
+    "SENT",
     "UNDECLARED_ARGUMENT",
     "UNGUARDED",
     "UNKNOWN",
@@ -105,8 +115,11 @@ __all__ = [
     "RepeatStoreFull",
     "WritesRefusedDispatcher",
     "actor_scope",
+    "default_scheduled_notice",
     "expiry_sweeper",
     "family_key",
+    "forget_scheduled",
+    "scheduled",
 ]
 
 #: ``errand=EVERY_ARGUMENT``: every argument makes the key. It takes no list, and it is the weaker
@@ -162,6 +175,15 @@ UNREADABLE = "unreadable"
 #: The tool has no rule, so it was not looked up. Only a call has this state, never the whole check.
 UNGUARDED = "unguarded"
 
+#: How a :data:`DELIVERED` call went through: it left at once, or it was scheduled for a time.
+SENT = "sent"
+SCHEDULED = "scheduled"
+
+#: ``(tool, at, when) -> sentence``, about a message that was scheduled: when it was asked for, and the
+#: instant it goes out at, both in the guard's zone. The second is ``None`` when nobody can read it, and
+#: may be in the past.
+ScheduledNotice = Callable[[str, datetime, Optional[datetime]], str]
+
 
 class RepeatGuardNotBuilt(CognoError, ValueError):
     """The guard cannot be built from what it was given. ``reason`` is a closed word:
@@ -209,11 +231,17 @@ class RepeatRule:
 
     ``errand`` are the arguments that make two calls the same or different; ``aside`` are the ones
     that do not. An argument in neither refuses the call. :data:`EVERY_ARGUMENT` puts them all in the
-    key and refuses none."""
+    key and refuses none.
+
+    ``when`` is the argument with the time a message goes out at, for a tool that sends at once
+    without it. It is one of the errand: the same message at another time is another one. Without a
+    ``when`` here, a tool that schedules is told as one that sent, and an undo of it forgets what it
+    sent as well."""
 
     window_s: float
     errand: "Union[str, tuple[str, ...]]"
     aside: "tuple[str, ...]" = ()
+    when: str = ""
 
     def __post_init__(self) -> None:
         window = self.window_s
@@ -231,6 +259,8 @@ class RepeatRule:
             if not named or aside is None or set(named) & set(aside):
                 raise RepeatGuardNotBuilt("bad_errand")
             errand = named
+        if self.when != "" and not (_name(self.when) and (errand == EVERY_ARGUMENT or self.when in errand)):
+            raise RepeatGuardNotBuilt("bad_errand")
         object.__setattr__(self, "errand", errand)
         object.__setattr__(self, "aside", aside)
 
@@ -339,6 +369,11 @@ def family_key(company: str, tool: str) -> str:
     return hashlib.sha256(f"{company}\x1f{tool}".encode("utf-8")).hexdigest()
 
 
+def scheduled(tool: str) -> str:
+    """The calls of ``tool`` that carry a time, as ``undoes`` and :func:`family_key` name them."""
+    return f"{tool}:schedule"
+
+
 # ── one spelling for what says the same ──────────────────────────────────────────────────────
 #: A text that is a whole date and hour and nothing else.
 _WHOLE_TIME = re.compile(
@@ -346,13 +381,13 @@ _WHOLE_TIME = re.compile(
     r"\s*(?:([Zz])|([+-])(\d{2}):?(\d{2}))?")
 
 
-def _time_in_one_spelling(text: str, tz: tzinfo) -> str:
-    """``YYYY-MM-DD HH:MM`` on the clock of ``tz`` for a text that is a whole date and hour, with the
-    seconds only when there are any. A time with no zone is on that clock already. Any other text,
-    and a date that is not in the calendar, comes back as it is."""
+def _on_the_clock(text: str, tz: tzinfo) -> Optional[datetime]:
+    """The date and hour that ``text`` is, on the clock of ``tz`` and without the zone. A time with no
+    zone is on that clock already. ``None`` for any other text, and for a date that is not in the
+    calendar."""
     found = _WHOLE_TIME.fullmatch(text.strip())
     if found is None:
-        return text
+        return None
     *numbers, second, fraction, utc, sign, hours, minutes = found.groups()
     try:
         year, month, day, hour, minute = map(int, numbers)
@@ -362,6 +397,15 @@ def _time_in_one_spelling(text: str, tz: tzinfo) -> str:
             zone = timezone(-ahead if sign == "-" else ahead)
             moment = moment.replace(tzinfo=zone).astimezone(tz).replace(tzinfo=None)
     except (ValueError, OverflowError):
+        return None
+    return moment
+
+
+def _time_in_one_spelling(text: str, tz: tzinfo) -> str:
+    """``YYYY-MM-DD HH:MM`` on the clock of ``tz`` for a text that is a whole date and hour, with the
+    seconds only when there are any. Any other text comes back as it is."""
+    moment = _on_the_clock(text, tz)
+    if moment is None:
         return text
     whole = not (moment.second or moment.microsecond)
     return moment.isoformat(sep=" ", timespec="minutes" if whole else "auto")
@@ -384,11 +428,18 @@ def _as_it_says(value: Any, tz: tzinfo) -> Any:
 @dataclass(frozen=True)
 class CallCheck:
     """One held call: :data:`NEW`, :data:`DELIVERED`, :data:`UNKNOWN`, :data:`UNREADABLE` or
-    :data:`UNGUARDED`, and when the earlier one was recorded, in the guard's zone."""
+    :data:`UNGUARDED`, and when the earlier one was recorded, in the guard's zone.
+
+    ``how`` is :data:`SENT` or :data:`SCHEDULED` for a :data:`DELIVERED` call of a tool whose rule names
+    its ``when``, and ``""`` for any other. ``when`` is the instant a scheduled one goes out at, ``None``
+    when nobody can read it. An :data:`UNKNOWN` call has neither: whether it went through is the
+    question."""
 
     tool: str
     state: str
     at: Optional[datetime] = None
+    how: str = ""
+    when: Optional[datetime] = None
 
 
 @dataclass(frozen=True)
@@ -447,6 +498,14 @@ class _ReadStore:
         return getattr(self._store, name)
 
 
+def default_scheduled_notice(tool: str, at_local: datetime, when_local: Optional[datetime]) -> str:
+    """The English, tool-agnostic fallback of :data:`ScheduledNotice`. It says when the message was asked
+    for and for when, and never that it was sent."""
+    out = f"on {when_local:%Y-%m-%d} at {when_local:%H:%M}" if when_local else "later"
+    return (f"You had already asked me for exactly this at {at_local:%H:%M}, to go out {out} — I did not "
+            f"repeat it. If you want another one, tell me what changes.")
+
+
 class _ThisCall:
     """The one call behind a claim. The guard names it by its errand and it runs with the arguments
     it was made with, whatever they are."""
@@ -463,14 +522,17 @@ class RepeatGuard:
     """What both doors of one turn read: the store, who is asking, the rules and the clock.
 
     ``rules`` is ``{tool: RepeatRule}``. A tool that is not in it is never looked up, and which tools
-    those are is the caller's catalog. ``undoes`` is ``{tool: the tools whose writes it reverses}``.
+    those are is the caller's catalog. ``undoes`` is ``{tool: the tools whose writes it reverses}``. A
+    tool whose rule names its ``when`` is named there as :func:`scheduled`, and no other way.
     ``clock`` returns the current instant; a naive one is read as UTC. ``tz`` is the person's zone: the
     one of the hour the sentences say, and of a time in the arguments that carries none.
 
     ``notice`` and ``closed_notice`` are :class:`~cogno_anima.tools.idempotency.IdempotentDispatcher`'s:
-    the sentence about a repeat, and the one about a store that did not answer. One that raises, or
-    returns no text, is replaced by the library's. ``on_unavailable`` is called with the step at which
-    the store failed. Build one per turn."""
+    the sentence about a repeat, and the one about a store that did not answer. ``scheduled_notice`` is
+    :data:`ScheduledNotice`, for a repeat of a message that was scheduled. ``notice`` would say that it
+    was sent, so a caller that brings one and has a rule with a ``when`` brings the other too. One that
+    raises, or returns no text, is replaced by the library's. ``on_unavailable`` is called with the step
+    at which the store failed. Build one per turn."""
 
     def __init__(
         self,
@@ -483,6 +545,7 @@ class RepeatGuard:
         undoes: "Optional[Mapping[str, Iterable[str]]]" = None,
         tz: tzinfo = timezone.utc,
         notice: Optional[Notice] = None,
+        scheduled_notice: Optional[ScheduledNotice] = None,
         closed_notice: "Optional[Callable[[str], str]]" = None,
         on_unavailable: "Optional[Callable[[str], None]]" = None,
         refusals: "Optional[Mapping[str, str]]" = None,
@@ -497,7 +560,7 @@ class RepeatGuard:
             if not _name(tool) or not isinstance(rule, RepeatRule):
                 raise RepeatGuardNotBuilt("bad_rule", tool if _name(tool) else "")
         self._rules = dict(rules)
-        self._undoes = self._undo_table(undoes)
+        self._undoes = self._undo_table(undoes, self._rules)
         wanted = ["claim", "complete", "release", "peek"]
         wanted += ["set_family", "forget_family"] if self._undoes else []
         if not all(callable(getattr(store, method, None)) for method in wanted):
@@ -506,29 +569,36 @@ class RepeatGuard:
             raise RepeatGuardNotBuilt("bad_clock")
         if not isinstance(tz, tzinfo):
             raise RepeatGuardNotBuilt("bad_zone")
-        for sentence in (notice, closed_notice, on_unavailable):
+        for sentence in (notice, scheduled_notice, closed_notice, on_unavailable):
             if sentence is not None and not callable(sentence):
                 raise RepeatGuardNotBuilt("bad_notice")
+        if notice is not None and scheduled_notice is None:
+            for tool, rule in self._rules.items():
+                if rule.when:
+                    raise RepeatGuardNotBuilt("bad_notice", tool)
         self._raw_store = store
         self._store = _ReadStore(store, tz)
         self._clock = clock
         self._tz = tz
         self._notice = notice
+        self._scheduled_notice = scheduled_notice
         self._closed_notice = closed_notice
         self._on_unavailable = on_unavailable
         self._refusals = {**REPEAT_REFUSALS, **dict(refusals or {})}
 
     @staticmethod
-    def _undo_table(undoes: Any) -> "dict[str, tuple[str, ...]]":
+    def _undo_table(undoes: Any, rules: "Mapping[str, RepeatRule]") -> "dict[str, tuple[str, ...]]":
         if undoes is None:
             return {}
         if not isinstance(undoes, Mapping):
             raise RepeatGuardNotBuilt("bad_undo")
+        # What went out at once cannot be undone, and only a rule with a ``when`` has scheduled calls.
+        never = {tool if rule.when else scheduled(tool) for tool, rule in rules.items()}
         table: "dict[str, tuple[str, ...]]" = {}
         for tool, writes in undoes.items():
             names = _names_of(writes)
             # A tool that reverses ITSELF would erase the row it has just written.
-            if not _name(tool) or not names or tool in names:
+            if not _name(tool) or not names or {tool, scheduled(tool)} & set(names) or never & set(names):
                 raise RepeatGuardNotBuilt("bad_undo", tool if _name(tool) else "")
             table[tool] = names
         return table
@@ -563,8 +633,28 @@ class RepeatGuard:
         """The store's key of a call, from the ``errand`` :meth:`errand` returned."""
         return idempotency_key(self._scope, tool, errand)
 
-    def sentence(self, tool: str, state: str, at: datetime) -> str:
-        """The caller's notice about a repeat, or the library's when that one gives no text."""
+    def how(self, tool: str, errand: "Mapping[str, Any]") -> "tuple[str, Optional[datetime]]":
+        """Does the call of this ``errand`` leave at once (:data:`SENT`), or is it :data:`SCHEDULED`, and
+        for when? ``("", None)`` for a tool whose rule names no ``when``. A time nobody can read is still
+        one: the call schedules, and its instant is ``None``."""
+        name = self._rules[tool].when
+        said = errand.get(name) if name else None
+        if not str(said or "").strip():
+            return (SENT if name else ""), None
+        moment = _on_the_clock(said, self._tz) if isinstance(said, str) else None
+        return SCHEDULED, moment.replace(tzinfo=self._tz) if moment is not None else None
+
+    def family(self, tool: str, errand: "Mapping[str, Any]") -> str:
+        """The label of the row of this call: the tool's, or the one of its scheduled calls."""
+        return family_key(self._company, scheduled(tool) if self.how(tool, errand)[0] == SCHEDULED else tool)
+
+    def sentence(self, tool: str, state: str, at: datetime, errand: "Mapping[str, Any]") -> str:
+        """The caller's notice about a repeat of this ``errand``, or the library's when that one gives no
+        text. A message that was scheduled has its own, and one that left no outcome does not: nobody
+        knows that it was."""
+        how, when = self.how(tool, errand)
+        if how == SCHEDULED and state == DONE:
+            return self._text(self._scheduled_notice, default_scheduled_notice, tool, at, when)
         return self._text(self._notice, default_notice, tool, state, at)
 
     def closed_sentence(self, tool: str) -> str:
@@ -606,10 +696,12 @@ class RepeatGuard:
         except Exception:      # noqa: BLE001 — a carrier that cannot be walked holds no known call
             return self._unreadable("unreadable_call", ())
         checks: "list[CallCheck]" = []
+        errands: "list[Mapping[str, Any]]" = []
         reason = ""
         for tool, arguments in rows:
-            check, why_not = await self._check(tool, arguments)
+            check, why_not, errand = await self._check(tool, arguments)
             checks.append(check)
+            errands.append(errand)
             reason = reason or why_not
         if reason:
             return self._unreadable(reason, checks)
@@ -619,35 +711,38 @@ class RepeatGuard:
         if len(twins) < len(checks):
             return DeliveredCheck(PARTLY, calls=tuple(checks))
         # One that MAY have gone out is said before those that did: it is the one to look into.
-        told = next((c for c in reversed(twins) if c.state == UNKNOWN), twins[-1])
+        place = max((i for i, c in enumerate(checks) if c.state == UNKNOWN), default=len(checks) - 1)
+        told = checks[place]
         state = PENDING if told.state == UNKNOWN else DONE
         assert told.at is not None
         return DeliveredCheck(told.state, calls=tuple(checks),
-                              sentence=self.sentence(told.tool, state, told.at))
+                              sentence=self.sentence(told.tool, state, told.at, errands[place]))
 
-    async def _check(self, tool: str, arguments: Any) -> "tuple[CallCheck, str]":
+    async def _check(self, tool: str, arguments: Any) -> "tuple[CallCheck, str, Mapping[str, Any]]":
+        """What the store says of one call, why it could not be asked, and the errand it was asked about."""
         if not tool:
-            return CallCheck("", UNREADABLE), "unreadable_call"
+            return CallCheck("", UNREADABLE), "unreadable_call", {}
         if tool not in self._rules:
-            return CallCheck(tool, UNGUARDED), ""
+            return CallCheck(tool, UNGUARDED), "", {}
         errand, why = self.errand(tool, arguments)
         if errand is None:
-            return CallCheck(tool, UNREADABLE), why
+            return CallCheck(tool, UNREADABLE), why, {}
         try:
             now = self.now()
         except Exception:      # noqa: BLE001 — without an instant no row can be read
-            return CallCheck(tool, UNREADABLE), "clock"
+            return CallCheck(tool, UNREADABLE), "clock", errand
         try:
             answer = await self._raw_store.peek(self.key(tool, errand), now=now)
             if answer is None:
-                return CallCheck(tool, NEW), ""
+                return CallCheck(tool, NEW), "", errand
             claim = self._store.read(answer, now)
             state = {DONE: DELIVERED, PENDING: UNKNOWN}[claim.state]
         except Exception as exc:      # noqa: BLE001 — a failed read is never "not sent"
             log.warning("event=repeat_lookup_failed tool=%s error=%s — the held call is not proposed",
                         tool, type(exc).__name__)
-            return CallCheck(tool, UNREADABLE), "store"
-        return CallCheck(tool, state, claim.at), ""
+            return CallCheck(tool, UNREADABLE), "store", errand
+        how, when = self.how(tool, errand) if state == DELIVERED else ("", None)
+        return CallCheck(tool, state, claim.at, how, when), "", errand
 
     def _unreadable(self, reason: str, checks: "Iterable[CallCheck]") -> DeliveredCheck:
         calls = tuple(checks)
@@ -655,6 +750,40 @@ class RepeatGuard:
         tool = next((c.tool for c in calls if c.state == UNREADABLE), "")
         return DeliveredCheck(UNREADABLE, reason=reason, calls=calls,
                               sentence=self.closed_sentence(tool))
+
+
+async def _bookkeeping(name: str, reason: str, write: Any, *values: str) -> bool:
+    """Write to the families, and say whether it was written. It never raises for the store: the call has
+    run, and what is written about it undoes nothing."""
+    try:
+        await write(*values)
+        return True
+    except Exception as exc:      # noqa: BLE001 — see above
+        log.warning("event=repeat_family_failed tool=%s reason=%s error=%s", name, reason, type(exc).__name__)
+        return False
+
+
+async def forget_scheduled(store: Any, *, company: str, tools: "Iterable[str]") -> bool:
+    """A scheduled message was cancelled from outside a conversation, where no dispatcher of this module
+    sees it: forget what its cancellation forgets inside one, the scheduled calls of ``tools`` in
+    ``company``. Without it, whoever asks for that message again hears that it is scheduled, and nothing is.
+
+    Call it after the cancellation. ``True`` when every one was forgotten. A store that does not answer is
+    logged, and the answer is ``False``: the message is cancelled all the same. What can never forget
+    anything (no store, one without ``forget_family``, a blank company, a bare name for ``tools``) raises
+    :class:`RepeatGuardNotBuilt`."""
+    if store is None:
+        raise RepeatGuardNotBuilt("no_store")
+    if not callable(getattr(store, "forget_family", None)):
+        raise RepeatGuardNotBuilt("store_incomplete")
+    if not _identifier(company):
+        raise RepeatGuardNotBuilt("bad_company")
+    names = _names_of(tools)
+    if not names:
+        raise RepeatGuardNotBuilt("bad_undo")
+    done = [await _bookkeeping(tool, "forget", store.forget_family, family_key(company, scheduled(tool)))
+            for tool in names]
+    return all(done)
 
 
 class RepeatGuardDispatcher:
@@ -690,41 +819,35 @@ class RepeatGuardDispatcher:
                 self.unnamed_refused += 1
                 log.info("event=repeat_guard_refused tool=%s reason=%s", name, why)
                 return ToolResult(output="", ok=False, side_effect=False, error=guard._refusals[why])
-            key = guard.key(name, errand)
+            this_one: "dict[str, Any]" = errand
+            label = (name, guard.key(name, errand), guard.family(name, errand))
             once = IdempotentDispatcher(
                 _ThisCall(self._inner, arguments), guard._store, scope=guard._scope,
                 rules={name: IdempotencyRule(rule.window_s, fail_closed=True)},
-                clock=guard.now, tz=guard._tz, notice=guard.sentence,
+                clock=guard.now, tz=guard._tz,
+                notice=lambda tool, state, at: guard.sentence(tool, state, at, this_one),
                 closed_notice=guard.closed_sentence, on_unavailable=guard._on_unavailable)
             try:
                 result = await once.execute(name, errand)
             except BaseException:
                 # The outcome is unknown and the claim stays. Labelled, so a later undo finds it.
-                await self._label(name, key)
+                await self._label(*label)
                 raise
             finally:
                 self.repeats_withheld += once.repeats_withheld
                 self.store_unavailable += once.store_unavailable
         if call_committed(result):
             if rule is not None:
-                await self._label(name, key)
+                await self._label(*label)
             for undone in guard._undoes.get(name, ()):
-                await self._family(name, "forget", guard._raw_store.forget_family,
+                await _bookkeeping(name, "forget", guard._raw_store.forget_family,
                                    family_key(guard._company, undone))
         return result
 
-    async def _label(self, name: str, key: str) -> None:
-        label = getattr(self._guard._raw_store, "set_family", None)
-        if callable(label):      # a store without families is only accepted when nothing undoes
-            await self._family(name, "label", label, key, family_key(self._guard._company, name))
-
-    @staticmethod
-    async def _family(name: str, reason: str, write: Any, *values: str) -> None:
-        try:
-            await write(*values)
-        except Exception as exc:      # noqa: BLE001 — the call has run; its bookkeeping undoes nothing
-            log.warning("event=repeat_family_failed tool=%s reason=%s error=%s", name, reason,
-                        type(exc).__name__)
+    async def _label(self, name: str, key: str, family: str) -> None:
+        write = getattr(self._guard._raw_store, "set_family", None)
+        if callable(write):      # a store without families is only accepted when nothing undoes
+            await _bookkeeping(name, "label", write, key, family)
 
     def __getattr__(self, name: str) -> Any:
         """Everything else IS the inner's, as in the other wrappers of this package."""

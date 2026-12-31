@@ -234,6 +234,15 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   `DELIVERED`, `UNKNOWN` (a crash between the run and the mark: it MAY have gone out), `PARTLY`, or
   `UNREADABLE`. **A read that failed is never "not sent".** The window has to be longer than the slowest
   run. `undoes` maps a tool to the writes it reverses, and its success forgets them for the whole company.
+  **A message that was scheduled and then cancelled can be scheduled again.** A rule names its `when`, the
+  argument with the time the message goes out at. A call that carries a time is of a family of its own, and that
+  is what the cancellation undoes: `undoes={"cancel_postcard": [scheduled("send_postcard")]}`. A message that
+  left at once keeps the family of its tool, and a guard with an undo of that one is not built: nothing undoes
+  what a person has read. A cancellation from outside a conversation, where no dispatcher sees it, calls
+  `await forget_scheduled(store, company=…, tools=[…])`. A repeat is told as what it was: `CallCheck.how` is
+  `SENT` or `SCHEDULED`, `.when` is the instant the second goes out at, and its sentence is the caller's
+  `scheduled_notice=`, without which `notice=` is refused for such a rule. The rows have no new field: a twin has
+  the same arguments, so the time is read from the call at hand.
   `InMemoryRepeatStore` is the double: bounded, and full it raises rather than drop a live row. Every
   instant is the caller's `clock`. It goes above the gates that may refuse a call and below the recorders:
   a call that raises above it keeps no claim, and one that raises below it does. Fresh per turn. Import
@@ -260,17 +269,39 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   costs nothing but a warning. It goes around the composed dispatcher, not around one source: inside the router,
   another source with a tool of the same name would take its place. It does not reach text that names the tool:
   the persona's prompt, another tool's description, the history. Fresh per turn; two of them add up.
-- **`resolve_recipient`/`align_held_recipients`/`split_unresolved`** (`tools/held_recipient.py`) — a held
-  message goes to exactly one person. The people come as `(id, label, company)`, and only the sender's
-  company is searched. `ONE` is the only outcome a proposal may go on. The others are `SEVERAL` (with the
-  options), `TOO_MANY` (with none), `NOBODY` (with what the rule would suggest), `SELF`, `OTHER_COMPANY`
-  (which names nobody, and is the caller's fact, not the sender's) and `UNREADABLE`.
+- **`resolve_recipient`/`align_held_recipients`/`split_unresolved`/`one_call_each`**
+  (`tools/held_recipient.py`) — a held message goes to exactly one person. The people come as
+  `(id, label, company)`, and only the sender's company is searched. `ONE` is the only outcome a proposal may
+  go on. The others are `SEVERAL` (one name of several people, with the options), `JOINED` (one text with more
+  than one name in it), `TOO_MANY` (with no option), `NOBODY` (with what the rule would suggest), `SELF`,
+  `OTHER_COMPANY` (which names nobody, and is the caller's fact, not the sender's) and `UNREADABLE`.
+  **The sender in the list is read there.** They receive nothing either way. With them among `people`, a name that
+  fits them and somebody else is `SEVERAL`, with both in the options, and nothing is held for the other one; without
+  them it is the other person's. The caller says which by listing the sender or not.
+  **"Wren and Isko" is never held for one of them.** What joins two names is a sign (`&`, `+`, a comma, a
+  semicolon, a bar, a slash, a new line) or a word of the caller's languages. The words, the ones that stand
+  before a name and how a text is folded are `JoinedNames`, required. Two names are ONE when somebody is
+  registered with that very join ("Reed and Sons", also in "Reed and Sons Ltd" while no Sons Ltd is registered),
+  or when it is "Surname, First" of one person and of nobody else; any other two are a question. The words are
+  compared here: a rule that offers both people of a list as if each had every word of it changes nothing. A
+  question too is one person joined by a word to a name nobody has, or beside one in a list when the person wrote
+  it (`JoinedNames.typed`); a room after a slash and a role in a list are no second name.
+  `one_call_each(held, records)` says when the executor can put it right by itself, calling once for each person:
+  every name carries the first name of its person, also when the sender, who receives nothing, is left out of the
+  directory, and nothing of the batch can be proposed as it is. Otherwise the person is asked. Tell the executor
+  once: which pass this is, the caller knows.
+  **Nothing is held for a name the send refuses.** `sends_to(name)`, required, is the send's own resolver, asked
+  about the name the call is going to carry, before the yes. Any outcome of it but `ONE` takes the place of ours,
+  and a person who is not the one found is `UNREADABLE` (`send_disagrees`). The argument is then left as the
+  executor wrote it.
   **The library has no rule for near names.** `search_name=None` accepts an equal name only. The caller's
   rule is called as `search_name(query, [(id, label), …], said=…)` and read by `.outcome`, `.chosen` and
-  `.options`; one that raises, or answers with an id it was not given, answered nothing. Two people
-  registered under one name are `SEVERAL` whatever the rule says, and a character no screen shows does not
-  make it another name. The registered name is written into the
-  call, so the name in the proposal is the one the send finds; `write_label=False` leaves the executor's.
+  `.options`; one that raises, or answers with an id it was not given, answered nothing. Each of two joined
+  names is asked about twice, with `said=""` and with `said` equal to that name, and the stricter answer stands:
+  told the whole of what the person typed, a rule could find one of them for the other. Two people
+  registered under one name are `SEVERAL` whatever the rule says, and a character no screen shows does not make
+  it another name. The registered name is written into the call, so the name in the proposal is the one the send
+  finds; `write_label=False` leaves the executor's.
   `split_unresolved` parts the calls to ask about (`apart`) from the ones that go on (`kept`), and gives the
   `records` of these with the places they have now: hand both to `held_message_refusal`.
 - **`held_message_refusal`/`message_problem`/`ThirdPartyMessageDispatcher`/`PresendJudge`**
@@ -295,7 +326,25 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   `ConfirmedCallDispatcher` does, and it is the wrapper that `leave_third_party=True` leaves those tools to.
   `PresendJudge` wraps the SUPEREGO stage: a message that does not pass is a rejection made without a model,
   with the reason as the critique. A yes waives those checks for the tool it was given to and for no other: a
-  message held after a yes to something else was shown to nobody, and is checked. `text_findings` reads a text over the caller's words (`TextPatterns`).
+  message held after a yes to something else was shown to nobody, and is checked. `text_findings` reads a text
+  over the caller's words (`TextPatterns`). With `dictated=` it asks the caller whether a text is, whole, one the
+  person handed over to be sent: a list of questions is then the content of the message, and not an empty one.
+  **A message the judge rejected may be shown with a warning, where the host turns that on.** Without
+  `warned=`, the default, it is refused. A `WarnedProposal` says what has to hold for the person to be shown it
+  and to decide, and no part of it has a default. **The judge's reason never opens it**: one that names a danger
+  (the caller's pattern), that has fewer than three words or that copies the answer's shape back closes it, and one
+  that names none proves nothing. What opens it is the rest of the turn: a person wrote it, outside a group; every
+  call is a private note to whom they NAMED (`named_by_the_requester`), with nothing the proposal does not show;
+  the turn did nothing else; the text has no link, number or proper name they never wrote, is not cut and promises
+  no attachment. The refusal keeps its code and says in `reading` the first thing that did not hold, a closed word
+  of `REJECTION_READINGS`. `with_a_warning` is true for the ones in `SHOWN_WITH_A_WARNING`, which has one: a new
+  reading refuses until somebody puts it there.
+  **The record says that a person went over the judge.** `approval_stamps(…, refusal=…)` marks the stamp,
+  `stamp_the_hold` writes `OVERRULED` in the row beside the digest, and `overruled(rows)` reads it on the turn of
+  the yes. Such a message does not wait behind another one: on a turn that proposes nothing, `stops_waiting` is
+  true when a message was refused or another one was tried, because the next yes would send the text the person
+  asked to change. A notice to a room that promises a video has a reading of its own (`VIDEO_TO_A_ROOM`); the
+  sentence about it is the caller's.
   Import each from its own module.
 - **`PreJudgeDispatcher` + `PreJudgeSink`/`Proposal`/`PreJudgment`** (`tools/pre_judge.py`, F2.3a) —
   the judge reads a WRITE before it goes out, **in SHADOW**: it changes nothing. For every call the

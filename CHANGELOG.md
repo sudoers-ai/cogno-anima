@@ -42,7 +42,11 @@
   message written in another way is the same errand. `delivered` says before a held call is proposed whether it
   already went out, and a read that failed (`unreadable`) or a run with no recorded outcome (`unknown`) is never
   "not sent". A store that does not answer refuses the write, and no rule runs it all the same. An undo forgets
-  the writes it reverses. `InMemoryRepeatStore` is the bounded double, and `WritesRefusedDispatcher` is for a
+  the writes it reverses. A rule may name its `when`: the calls that carry a time are then a family of their own
+  (`scheduled`), so a message that was scheduled and cancelled, in a conversation or outside one
+  (`forget_scheduled`), can be scheduled again, and one that went out is never forgotten by a cancellation. The
+  answer to a repeat says whether the earlier one was sent or is scheduled, and for when (`CallCheck.how`, `.when`,
+  `scheduled_notice=`). `InMemoryRepeatStore` is the bounded double, and `WritesRefusedDispatcher` is for a
   host that has to go on without a guard: reads run and no write does, except the ones `allow=` names (none by
   default; it is for the way out to a human being).
 - **`HiddenToolsDispatcher`** (`cogno_anima.tools`): the tools a host names are off the table for one turn.
@@ -62,11 +66,16 @@
   rules about one turn (a held message, a note, a person's name, a write made with another value), the stance
   and the reader of the verdict are the same in both. **No model has been run on it: keep it off, or in
   shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
-- **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients` and `split_unresolved`. The
-  recipient of a held message is exactly one person of the sender's company, or the call is not proposed:
-  several, too many, nobody, the sender, somebody of another company and a directory nobody could read are each
-  an outcome of its own. How near two names have to be is the caller's `search_name`; without it only an equal
-  name counts. Two people whose names are shown the same are several, whatever the rule says.
+- **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients`, `split_unresolved` and
+  `one_call_each`. The recipient of a held message is exactly one person of the sender's company, or the call is
+  not proposed: several, two names joined in one text, too many, nobody, the sender, somebody of another company
+  and a directory nobody could read are each an outcome of its own. How near two names have to be is the caller's
+  `search_name`; without it only an equal name counts. Two people whose names are shown the same are several,
+  whatever the rule says. A text that joins two names (`JoinedNames`, the words of the caller's languages) is never
+  held for one of them: `one_call_each` says when the executor can call once for each, and otherwise the person is
+  asked. Before anything is held, the name the call will carry is put to the send's own resolver (`sends_to`), and
+  what the send refuses is not proposed. A caller that lists the sender among the people is asked between the two
+  when a name fits both of them; one that leaves the sender out gets the other person.
   `split_unresolved` parts the calls to ask about from the rest, which come with their own records.
 - **`cogno_anima.tools.held_message`**: `held_message_refusal`, `ThirdPartyMessageDispatcher` and `PresendJudge`, one
   list of checks for a message to another person, run before the proposal, at the execution and in front of
@@ -74,7 +83,14 @@
   read or that the scheduler does not take, a recipient nobody resolved, an attempt no judge approved and a check
   that broke are each a closed code, and nothing is sent. A time that is wrong is never a message without a time.
   A yes to one tool waives no check of a message held for another. The sentences the executor reads around a
-  reason are `ExecutorWording`, required and with no default.
+  reason are `ExecutorWording`, required and with no default. A list of questions the person dictated word for word
+  is not an empty message (`text_findings(…, dictated=…)`).
+  A host may turn on a second way for a message only the judge refused, shown whole and with a warning, for the
+  person to decide (`WarnedProposal`, off by default, and off is every refusal of before). The judge's reason can
+  close it and never opens it: what opens it is what the host established about the turn, and the first thing that
+  does not hold is a closed word (`REJECTION_READINGS`). `named_by_the_requester` says whether the person named the
+  recipients themselves. The row of such a hold says that a person went over the judge (`OVERRULED`), and it stops
+  waiting when another text was tried (`stops_waiting`).
 
   These three are opt-in too, and imported by their own path. No prompt moved by a byte.
 - **`types.executions_of(ctx)`**: every execution record of the turn, once each, in the order of time

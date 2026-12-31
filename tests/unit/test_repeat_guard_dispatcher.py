@@ -403,7 +403,7 @@ async def test_a_call_whose_state_was_read_never_runs_again(outcome):
     refused = await _guard(store).over(desk).execute(SEND, dict(CARD))
     check = await _guard(store).delivered([_held()])
     assert (len(desk.calls), refused.ok, refused.side_effect, check.state) == (1, False, False, UNREADABLE)
-    assert [field.name for field in fields(RepeatRule)] == ["window_s", "errand", "aside"]
+    assert [field.name for field in fields(RepeatRule)] == ["window_s", "errand", "aside", "when"]
 
 
 @pytest.mark.parametrize("clock", [lambda: None, lambda: 1.5, lambda: 1 / 0],

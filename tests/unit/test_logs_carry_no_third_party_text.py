@@ -121,6 +121,7 @@ _PINNED: "dict[str, set[str]]" = {
     "phase": {"phase"},
     "pii_risk": {"intent.pii_risk"},
     "read": {"changed_read.read", "verdict.read", "VERDICT_BOOLEAN"},
+    "reading": {"reading"},
     "reason": {"interrupt_reason", "passed.reason", "to_ask.reason", "reason", "why"},
     "reason@cogno_anima.tools.scoped": {"why"},
     "repairs": {"','.join(repairs.marks()) or '-'"},
