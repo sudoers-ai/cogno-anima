@@ -559,7 +559,7 @@ HOST_CHECKS_PASSED = "host_checks_passed"
 #: the caller's record and its counters.
 REJECTION_READINGS = frozenset({
     VIDEO_TO_A_ROOM,
-    "reason_not_read",        # no rejection the judge GAVE is on record for the attempt that survived
+    "reason_unread",          # no rejection the judge GAVE is on record for the attempt that survived
     "reason_names_a_danger",  # its own words name one: a veto, and never a pass
     "in_a_room",              # the turn runs in a group
     "nobody_asked",           # no person wrote the turn
@@ -681,7 +681,7 @@ def _rejection_reading(held: "Sequence[Any]", messages: "Sequence[tuple[int, Any
         return VIDEO_TO_A_ROOM
     reasons = _reasons_given(warned)
     if not reasons:
-        return "reason_not_read"
+        return "reason_unread"
     if any(warned.danger.search(warned.fold(_as_seen(reason))) for reason in reasons):
         return "reason_names_a_danger"
     if _yes(warned.in_a_room):

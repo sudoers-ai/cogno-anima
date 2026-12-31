@@ -218,7 +218,7 @@ def test_every_other_reading_is_a_refusal(reading, change, caplog):
 
 
 def test_the_table_has_every_reading_a_turn_can_give():
-    assert set(AWAY) == REJECTION_READINGS - {HOST_CHECKS_PASSED, NOT_READABLE, "reason_not_read",
+    assert set(AWAY) == REJECTION_READINGS - {HOST_CHECKS_PASSED, NOT_READABLE, "reason_unread",
                                               "reason_names_a_danger"}
 
 
@@ -250,14 +250,14 @@ NO_REASON: "list[dict[str, Any]]" = [
 @pytest.mark.parametrize("row", NO_REASON, ids=str)
 def test_a_rejection_with_no_reason_of_the_judge_is_refused(row):
     refusal = _gate(warned=_warned(metadata=_ledger(row)))
-    assert (refusal.reading, refusal.with_a_warning) == ("reason_not_read", False)
+    assert (refusal.reading, refusal.with_a_warning) == ("reason_unread", False)
 
 
 @pytest.mark.parametrize("metadata", [
     {}, None, _ledger(verdict=True), {**_ledger(), mk.JUDGE_VERDICT: {"approved": False, "attempts": 2}}],
     ids=["none", "null", "approved_in_the_verdict", "another_attempt"])
 def test_a_record_that_does_not_say_it_was_rejected_opens_nothing(metadata):
-    assert _gate(warned=_warned(metadata=metadata)).reading == "reason_not_read"
+    assert _gate(warned=_warned(metadata=metadata)).reading == "reason_unread"
 
 
 def test_the_shape_that_is_no_reason_is_the_one_the_judge_is_shown():
@@ -285,7 +285,7 @@ def test_a_danger_named_on_any_attempt_counts():
 
 def test_the_reason_is_the_one_of_the_attempt_that_survived():
     assert _gate(warned=_warned(metadata=_ledger({"critique": "none"}, {}))).with_a_warning
-    assert _gate(warned=_warned(metadata=_ledger({}, {"critique": "none"}))).reading == "reason_not_read"
+    assert _gate(warned=_warned(metadata=_ledger({}, {"critique": "none"}))).reading == "reason_unread"
 
 
 def test_what_the_checks_in_front_of_the_judge_wrote_is_no_reason_of_it():
