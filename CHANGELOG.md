@@ -74,7 +74,8 @@
   whatever the rule says. A text that joins two names (`JoinedNames`, the words of the caller's languages) is never
   held for one of them: `one_call_each` says when the executor can call once for each, and otherwise the person is
   asked. Before anything is held, the name the call will carry is put to the send's own resolver (`sends_to`), and
-  what the send refuses is not proposed.
+  what the send refuses is not proposed. A caller that lists the sender among the people is asked between the two
+  when a name fits both of them; one that leaves the sender out gets the other person.
   `split_unresolved` parts the calls to ask about from the rest, which come with their own records.
 - **`cogno_anima.tools.held_message`**: `held_message_refusal`, `ThirdPartyMessageDispatcher` and `PresendJudge`, one
   list of checks for a message to another person, run before the proposal, at the execution and in front of

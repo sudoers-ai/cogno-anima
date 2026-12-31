@@ -371,6 +371,30 @@ def test_a_registered_name_is_read_as_it_is_shown():
     assert _who("Oduya, Wren", people=[ME, split, ISKO], rule=shown).person == split
 
 
+@pytest.mark.parametrize("text", ["Wren; Isko Brandt", "Wren | Isko Brandt", "Wren, Isko Brandt", "Wren/Isko Brandt",
+                                  "Wren\nIsko Brandt", "Wren & Isko Brandt"])
+@pytest.mark.parametrize("hidden", ["\u200b", "\u200e", "\u2060"], ids=ascii)
+def test_somebody_registered_with_a_character_no_screen_shows_is_one_of_the_two(text, hidden):
+    """The names of the text are read as they are seen. With the directory read otherwise she would be nobody, and
+    the message would be held for the one beside her."""
+    wren = WREN._replace(label=f"Wr{hidden}en Oduya")
+    for people, sender in (([ME, wren, ISKO], ME), ([wren, ISKO], wren), ([ISKO], wren)):       # she may be the sender
+        who = _who(text, people=people, sender=sender, said="tell them that the tide is in")
+        assert who.outcome == JOINED and {person.id for person in who.options} == {WREN.id, ISKO.id}
+    assert _who("Isko Brandt", people=[ME, wren, ISKO], said="").person == ISKO
+
+
+def test_somebody_whose_name_shows_nothing_is_never_a_blank_name_to_the_rule():
+    """A rule that looks for a registered name inside the text would find a blank one in every text."""
+    def inside(query: str, entries: Any, said: str = "") -> Any:
+        hits = [e for e in entries if fold(e[1]) in fold(query)]
+        return SimpleNamespace(outcome="sure" if len(hits) == 1 else "ask" if hits else "none",
+                               chosen=_option(hits[0]) if len(hits) == 1 else None, options=[_option(e) for e in hits])
+
+    people = [ME, WREN, ISKO, Person("p30", "\u200b\u2060", HERE)]
+    assert _who("Wren Oduya; Isko Brandt", people=people, rule=inside).options == (WREN, ISKO)
+
+
 @pytest.mark.parametrize("people, options", [
     ([Person("k1", "Marit Holm", HERE), Person("k2", "Jonas Varde", HERE)], 2),
     ([Person("k3", "Marit Varde", HERE)], 0)],
@@ -434,7 +458,7 @@ def test_the_rule_never_reads_one_of_two_names_in_the_whole_of_what_was_typed():
                          *((*one, everybody - 1) for one in each)], "the second time without the sender"
     asked.clear()
     _who("Wren", rule=rule, said=SECRET)
-    assert {said for _q, said, _n in asked} == {SECRET} and len(asked) == 2, "one name is read as it always was"
+    assert asked == [("Wren", SECRET, n) for n in (1, everybody - 1, everybody)], "one name is asked about whole"
 
 
 def test_without_a_rule_the_equal_names_count():

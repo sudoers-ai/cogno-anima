@@ -13,7 +13,9 @@ and its counters. No name of theirs is in the answer, and what the sender is tol
 be told about a name that does not exist.
 
 **The sender is not a recipient.** They are taken out of the search by id, and a name that is theirs
-and nobody else's is :data:`SELF`.
+and nobody else's is :data:`SELF`. A caller that lists the sender among the people has a name read with them
+there too: one that fits the sender as well as somebody else is a question between the two, and nothing is held
+for the other one. Whoever leaves the sender out says that the name can only be the other person's.
 
 **How near two names have to be is not decided here.** ``search_name`` is the caller's rule, called as
 ``search_name(query, [(id, label), …], said=...)`` where ``said`` is what the person typed. (Each of the
@@ -349,6 +351,11 @@ def _each_alone(names: _Names, people: "Sequence[Person]",
             for told in (False, True)]
 
 
+def _seen(person: Person) -> Person:
+    """``person`` under the name anybody sees: a character that no screen shows is no part of it."""
+    return person._replace(label=visible_text(person.label).strip() or person.label)
+
+
 def _joined(names: _Names, here: "Sequence[Person]", sender: Person, joins: JoinedNames,
             rule: Optional[SearchName], said: str) -> Optional[Recipient]:
     """:data:`JOINED` when ``names`` are the names of more than one person, ``None`` when they are one
@@ -359,6 +366,8 @@ def _joined(names: _Names, here: "Sequence[Person]", sender: Person, joins: Join
     may offer the two people that a list names as if each had all of them."""
     if len(names.parts) > MAX_JOINED:
         return Recipient(JOINED)
+    # The names are read as they are seen, and so are the people and the sender.
+    here, sender = [_seen(person) for person in here], _seen(sender)
     people = [*here, sender] if sender.label.strip() else here
     whole = _search(names.text, people, rule, names.text)
     fits = (whole.one,) if whole.one else whole.several
@@ -448,7 +457,8 @@ def resolve_recipient(
     """Who ``name`` is among ``people``, for a message of ``sender``.
 
     ``people`` are :class:`Person` entries, or triples in that order: whom the sender may write to.
-    ``None`` is a directory that could not be read, and it is not an empty one. ``sender`` is the entry
+    ``None`` is a directory that could not be read, and it is not an empty one. With the sender in it, a name is
+    somebody's only when it still is with both of them there. ``sender`` is the entry
     of the person the turn belongs to, and their company is the only one searched. ``joins`` is how a
     text joins two names, read before anything else about it. None of the three has a default. ``said``
     is what the person typed: it is handed to the rule and to ``joins.typed``, and read nowhere else.
@@ -474,6 +484,7 @@ def resolve_recipient(
             return Recipient(UNREADABLE, reason="bad_directory")
         others = [p for p in entries if p.id != sender.id]
         here = [p for p in others if p.company == sender.company]
+        listed = [p for p in entries if p.company == sender.company]      # and the sender, when the caller has them there
         names = _names_in(wanted, joins)
         more = _joined(names, here, sender, joins, search_name, said) if len(names.parts) > 1 else None
         if more is not None:
@@ -484,6 +495,10 @@ def resolve_recipient(
         # The name is the sender's too. Another person keeps it only when the whole of it is theirs.
         if own and not found.several and not (found.one and found.whole):
             return Recipient(SELF)
+        if found.one and len(listed) > len(here):
+            both = _search(wanted, listed, search_name, said)
+            if both.one is None or both.one.id != found.one.id:
+                return _with_the_sender(both, found.one, sender)
         if found.one:
             namesakes = {p.id: p for p in here if _written(p.label) == _written(found.one.label)}
             if len(namesakes) == 1:
@@ -502,6 +517,17 @@ def resolve_recipient(
         log.warning("event=recipient_join_failed error=%s — nobody is written to on a name that could "
                     "not be read", type(exc).__name__)
         return Recipient(UNREADABLE, reason="rule_failed")
+
+
+def _with_the_sender(both: _Found, other: Person, sender: Person) -> Recipient:
+    """The answer to a name that is ``other``'s alone while the sender is out of the list, and is not when they
+    are in it."""
+    if both.several:
+        return _several(both.several)
+    if both.one is None:
+        near = tuple(p for p in both.near if p.id != sender.id)
+        return Recipient(NOBODY, near=near if len(near) <= MAX_OPTIONS else ())
+    return Recipient(SELF) if both.one.id == sender.id else _several((both.one, other))
 
 
 def _several(people: "tuple[Person, ...]") -> Recipient:

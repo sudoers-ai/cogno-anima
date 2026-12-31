@@ -275,6 +275,9 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   go on. The others are `SEVERAL` (one name of several people, with the options), `JOINED` (one text with more
   than one name in it), `TOO_MANY` (with no option), `NOBODY` (with what the rule would suggest), `SELF`,
   `OTHER_COMPANY` (which names nobody, and is the caller's fact, not the sender's) and `UNREADABLE`.
+  **The sender in the list is read there.** They receive nothing either way. With them among `people`, a name that
+  fits them and somebody else is `SEVERAL`, with both in the options, and nothing is held for the other one; without
+  them it is the other person's. The caller says which by listing the sender or not.
   **"Wren and Isko" is never held for one of them.** What joins two names is a sign (`&`, `+`, a comma, a
   semicolon, a bar, a slash, a new line) or a word of the caller's languages. The words, the ones that stand
   before a name and how a text is folded are `JoinedNames`, required. Two names are ONE when somebody is

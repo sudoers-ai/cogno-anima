@@ -267,7 +267,39 @@ def test_the_sender_is_never_the_recipient(rule, people):
 
 def test_a_name_that_is_the_senders_and_wholly_somebody_elses_is_the_other_person():
     other = Person("p8", "Tove Marsh", "harbour")
-    assert _who("Tove", by_word, people=[ME, other]).person == other
+    assert _who("Tove", by_word, people=[other]).person == other
+
+
+@pytest.mark.parametrize("order", [1, -1], ids=["the_sender_first", "the_sender_last"])
+def test_with_the_sender_among_the_people_such_a_name_is_a_question(order):
+    """The caller lists them, so the name is read with them there. Out of the list it could only be the other one."""
+    other = Person("p8", "Tove Marsh", "harbour")
+    people = [ME, ISKO, other][::order]
+    assert _who("Tove", by_word, people=people) == Recipient(SEVERAL, options=(ME, other))
+    assert _who("Marsh", by_word, people=people).person == other, "the sender's name has no such word"
+    assert _who("Tove Marsh", by_word, people=people).person == other
+    assert _who("Isko", by_word, people=people).person == ISKO
+
+
+@pytest.mark.parametrize("answer, expected", [
+    (lambda ids: SimpleNamespace(outcome="sure", chosen=_option("p0")), Recipient(SELF)),
+    (lambda ids: SimpleNamespace(outcome="sure", chosen=_option("p1")), Recipient(SEVERAL, options=(ISKO, WREN))),
+    (lambda ids: SimpleNamespace(outcome="none", options=[_option("p0"), _option("p3")]),
+     Recipient(NOBODY, near=(WREN_B,))),
+    (lambda ids: SimpleNamespace(outcome="none", options=[_option(i) for i in ids] * 2), Recipient(NOBODY)),
+    (lambda ids: SimpleNamespace(outcome="maybe"), Recipient(UNREADABLE, reason="rule_failed")),
+], ids=["it_is_the_senders", "it_is_a_third_persons", "it_is_nobodys", "nobodys_and_too_many_near", "no_answer"])
+def test_nobody_is_held_when_the_reading_with_the_sender_is_another(answer, expected):
+    crowd = [ME, WREN, ISKO, WREN_B, *(Person(f"p{i}", f"Ebb {i}", "harbour") for i in range(10, 10 + MAX_OPTIONS))]
+
+    def rule(query: str, entries: Any, said: str = "") -> Any:
+        ids = [i for i, _label in entries]
+        if ids == [ME.id]:
+            return SimpleNamespace(outcome="none", options=())
+        return answer(ids) if ME.id in ids else SimpleNamespace(outcome="sure", chosen=_option(ISKO.id))
+
+    assert _who("Isko", rule, people=crowd[1:]).person == ISKO
+    assert _who("Isko", rule, people=crowd) == expected
 
 
 @pytest.mark.parametrize("score, outcome", [(1, ONE), (0.9, SELF)])
@@ -275,12 +307,13 @@ def test_a_near_fit_does_not_take_the_name_from_the_sender(score, outcome):
     def rule(query: str, entries: Any, said: str = "") -> Any:
         return SimpleNamespace(outcome="sure", chosen=_option(entries[0][0], score))
 
-    assert _who("Tove", rule).outcome == outcome
+    assert _who("Tove", rule, people=PEOPLE[1:]).outcome == outcome
 
 
 def test_a_colleague_with_the_senders_own_name_can_be_written_to():
     namesake = Person("p6", ME.label, "harbour")
-    assert _who(ME.label, people=[ME, namesake]).person == namesake
+    assert _who(ME.label, people=[namesake]).person == namesake
+    assert _who(ME.label, people=[ME, namesake]) == Recipient(SEVERAL, options=(ME, namesake))
 
 
 def test_a_name_of_the_sender_that_fits_several_others_is_still_the_question():
