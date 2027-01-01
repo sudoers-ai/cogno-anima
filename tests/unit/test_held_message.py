@@ -46,6 +46,7 @@ from cogno_anima.tools.held_message import (
     TextPatterns,
     ThirdPartyMessageDispatcher,
     TurnSaid,
+    another_was_tried,
     approval_stamps,
     grounded_dates,
     held_message_refusal,
@@ -71,6 +72,7 @@ from cogno_anima.tools.held_recipient import (
     Recipient,
     align_held_recipients,
     split_unresolved,
+    stamp_recipients,
 )
 from cogno_anima.types import StageMetrics, SuperegoResult, ToolResult
 from tests.unit.test_held_recipient import (
@@ -622,6 +624,19 @@ def test_stamps_nobody_can_read_stamp_nothing(stamps):
     row = {"tool": TEXT_TOOL, "arguments": _args()}
     assert stamp_the_hold([row], stamps, facts=Facts(), key="read", digest=_digest) == [row]
     assert stamp_the_hold(None, stamps, facts=Facts(), key="read", digest=_digest) == []
+
+
+@pytest.mark.parametrize("to, text, another", [
+    ("Wren Oduya", TEXT, False), ("oduya", TEXT, False), (" oduya ", TEXT, False),
+    ("oduya", "No.", True), ("Wren Oduya", "No.", True), ("Isko Brandt", TEXT, True), ("Oduya", TEXT, True)],
+    ids=["as_shown", "as_written", "blanks", "another_text", "another_text_as_shown", "another_person", "another_name"])
+def test_a_message_tried_again_under_either_of_its_names_is_no_other_one(to, text, another):
+    rows = [{"tool": TEXT_TOOL, "arguments": _args()}]
+    stamped = stamp_recipients(rows, [(TEXT_TOOL, "Wren Oduya", WREN.id, "oduya")], facts=Facts())
+    assert another_was_tried([_call(to=to, text=text)], stamped, facts=Facts()) is another
+    assert another_was_tried([_call(to=to, text=text)], iter(stamped), facts=Facts()) is another
+    # a row without the key knows one name, as before
+    assert another_was_tried([_call(to=to, text=text)], rows, facts=Facts()) is (another or to.strip() == "oduya")
 
 
 @pytest.mark.parametrize("digest", [_raises, lambda raw: None, lambda raw: 7],

@@ -44,6 +44,13 @@ too. What is nobody's after a slash, or a role in a list, is no second name ("Wr
 name about to be written into the call is put to the send's own resolver first (``sends_to``), and never
 to a second reading of it here. A name the send would refuse, or give to somebody else, is not held.
 
+**A yes is to the person who was shown, or to nobody.** People are registered, renamed and removed between
+a proposal and its yes, and looked for by name once more the name on the proposal can be somebody else's.
+So the hold keeps WHO was shown, as a mark of their id (:func:`stamp_recipients`), and the send of a
+confirmed message asks for that person (:func:`person_shown`) and for no name: the same id, still called
+what the proposal said. A message without a mark goes to nobody, and a hold that was written before there
+were marks is one of those.
+
 :func:`align_held_recipients` does all of it for the calls a turn holds, and writes the REGISTERED name
 into the argument, so that the name in the proposal is the one the send finds.
 :func:`split_unresolved` separates the calls that can be proposed, with their records, from those to
@@ -52,6 +59,7 @@ ask about, and :func:`one_call_each` says when the executor can put a joined nam
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import unicodedata
@@ -78,6 +86,7 @@ __all__ = [
     "RECIPIENT_OUTCOMES",
     "SELF",
     "SEVERAL",
+    "SHOWN_RECIPIENT",
     "TOO_MANY",
     "UNREADABLE",
     "DeclaredMessage",
@@ -88,10 +97,15 @@ __all__ = [
     "SearchName",
     "SplitHeld",
     "align_held_recipients",
+    "as_written",
     "declared_message",
     "one_call_each",
+    "person_shown",
+    "recipient_mark",
     "resolve_recipient",
+    "shown_recipients",
     "split_unresolved",
+    "stamp_recipients",
 ]
 
 #: Exactly one person: the only outcome a proposal may go on.
@@ -427,9 +441,9 @@ def _by_first_names(names: _Names, found: "Sequence[tuple[Person, ...]]", joins:
     return True
 
 
-def _directory(people: Any) -> "Optional[list[Person]]":
+def _directory(people: Any, *, nameless: bool = False) -> "Optional[list[Person]]":
     """The directory's entries, or ``None`` when one of them cannot be read. An entry with a blank
-    label is left out: no name can reach it."""
+    label is left out, unless the ``nameless`` are asked for: no name can reach it."""
     out: "list[Person]" = []
     try:
         for entry in people:
@@ -438,7 +452,7 @@ def _directory(people: Any) -> "Optional[list[Person]]":
                 return None
             if len(out) >= MAX_PEOPLE:
                 return None
-            if person.label.strip():
+            if nameless or person.label.strip():
                 out.append(person)
     except Exception:      # noqa: BLE001 — a directory that breaks half-way is not a shorter one
         return None
@@ -709,3 +723,139 @@ def one_call_each(held: "Sequence[Any]", records: Any) -> bool:
     joined = [who for who in outcomes if who.outcome == JOINED]
     return bool(joined) and all(who.one_call_each is True for who in joined) and not any(
         who.outcome == SEVERAL for who in outcomes)
+
+
+# ── who was shown, and the yes ───────────────────────────────────────────────────────────────
+#: The key of a hold row that says who its proposal showed, beside the arguments:
+#: ``{"id": <the mark>, "written": <the name as it was written>}``.
+SHOWN_RECIPIENT = "shown_recipient"
+
+_MARK = re.compile(r"[0-9a-f]{16}")
+
+
+def recipient_mark(person_id: Any) -> str:
+    """What stands for a person in the state of a hold: the first 16 hex digits of the SHA-256 of their id,
+    or ``""`` for an id that is blank or no text.
+
+    It is NOT a secret. Whoever has a list of ids has their marks, and an id that is a phone number is found
+    again from its mark by trying them all. So it stays in the state, and is written in no log line and in no
+    prompt."""
+    if not isinstance(person_id, str) or not person_id.strip():
+        return ""
+    return hashlib.sha256(person_id.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+def _named(row: Any, facts: CallFacts) -> "tuple[DeclaredMessage, str]":
+    """What the tool of a row declares, and the name in the argument of its recipient, ``""`` for none."""
+    tool, arguments = _row_of(row)
+    declared = declared_message(facts, tool)
+    name = arguments.get(declared.recipient) if declared.recipient and isinstance(arguments, Mapping) else None
+    return declared, name.strip() if isinstance(name, str) else ""
+
+
+def _shown_in(row: Any) -> "Mapping[str, Any]":
+    """What a row says of who was shown, and nothing when it says nothing that can be read."""
+    stamp = row.get(SHOWN_RECIPIENT) if isinstance(row, Mapping) else None
+    return stamp if isinstance(stamp, Mapping) else {}
+
+
+def stamp_recipients(rows: "Optional[Iterable[Any]]", shown: "Optional[Iterable[Any]]", *,
+                     facts: CallFacts) -> "list[Any]":
+    """The rows of a hold, where each message that is one of ``shown`` says who the proposal showed, under
+    :data:`SHOWN_RECIPIENT`. It adds that key and changes nothing else.
+
+    ``shown`` are ``(tool, the name in the argument, the person's id, the name as it was written)``, one for
+    each message that was proposed, in their order. The name that was written is in the row when it is
+    another one than the name in the argument.
+
+    One name of one tool that is two people, or somebody with no id, marks nobody: which row is whose
+    cannot be told. Neither can it when more rows without the key have the name than were shown: one of them
+    is a message of an earlier turn, which may have been to somebody else. A row that has the key keeps it,
+    from the turn that showed it."""
+    people: "dict[tuple[str, str], list[dict[str, str]]]" = {}
+    for tool, name, person_id, written in shown or ():
+        if isinstance(name, str) and name.strip():
+            stamp = {"id": recipient_mark(person_id)}
+            if isinstance(written, str) and written.strip() not in ("", name.strip()):
+                stamp["written"] = written
+            people.setdefault((tool, name.strip()), []).append(stamp)
+    out = list(rows or ())
+    waiting: "dict[tuple[str, str], list[int]]" = {}      # the rows with no key, by tool and name
+    for at, row in enumerate(out if people else ()):
+        if isinstance(row, Mapping) and SHOWN_RECIPIENT not in row:
+            declared, name = _named(row, facts)
+            waiting.setdefault((declared.tool, name), []).append(at)
+    for who, stamps in people.items():
+        places = waiting.get(who, ())
+        if len({stamp["id"] for stamp in stamps}) == 1 and stamps[0]["id"] and len(places) <= len(stamps):
+            for at, stamp in zip(places, stamps):
+                out[at] = {**out[at], SHOWN_RECIPIENT: stamp}
+    return out
+
+
+def shown_recipients(confirmed_calls: "Optional[Iterable[Any]]", *, tool: str, facts: CallFacts) -> "dict[str, str]":
+    """Who the messages of a yes that ``tool`` sends were shown to be for: ``{the name in the argument: the
+    mark}``, for its confirmed rows. The name is without the blanks around it.
+
+    ``""`` is a row with no mark, or with one nobody can read, and its message goes to nobody. So does a name
+    with two marks. The message of ANOTHER tool has no say in who this one writes to: its mark is not read,
+    and a name that only it has is ``""``. A row whose tool cannot be asked about, or that names nobody, is
+    there under the name ``""``: an empty answer always says that no such call was confirmed."""
+    out: "dict[str, str]" = {}
+    others: "set[str]" = set()
+    for row in confirmed_calls or ():
+        declared, name = _named(row, facts)
+        if declared.readable and not declared.recipient:
+            continue
+        if declared.tool != tool:
+            others.add(name)
+        else:
+            mark = _shown_in(row).get("id")
+            mark = mark if name and isinstance(mark, str) and _MARK.fullmatch(mark) else ""
+            out[name] = mark if out.get(name, mark) == mark else ""
+    return {**dict.fromkeys(others, ""), **out}
+
+
+def person_shown(people: "Optional[Iterable[Any]]", mark: Any, *, sender: Person,
+                 still_called: "Callable[[Person], Any]") -> Optional[Person]:
+    """The person that the proposal showed, if they are still there to be written to; or ``None``.
+
+    It is the entry of ``people`` with this ``mark`` (:func:`recipient_mark`), of the sender's company, while
+    ``still_called(entry) is True``. That function is the caller's: is the name on the proposal still one this
+    person is called by? An id that changed hands has the same mark and another name. Somebody with two names is
+    asked about under each. ``people`` and ``sender`` are those of :func:`resolve_recipient`.
+
+    ``None`` is everything else: no mark, nobody with it, the sender, a directory that could not be read, a
+    function that raised or gave something else than ``True``. Nothing is sent then, and the person is told.
+    It takes no name, so it cannot look for one. It writes no log line either: the caller knows which yes
+    found nobody."""
+    if not isinstance(mark, str) or not _MARK.fullmatch(mark):
+        return None
+    try:
+        own = Person(*sender)
+        if not (own.id.strip() and own.company.strip()):
+            return None
+        marked = [p for p in _directory(people, nameless=True) or ()
+                  if p.company == own.company and recipient_mark(p.id) == mark]
+        if len({p.id for p in marked}) != 1 or marked[0].id == own.id:
+            return None
+        return next((p for p in marked if still_called(p) is True), None)
+    except Exception:      # noqa: BLE001 — nobody is written to on an answer that did not come
+        return None
+
+
+def as_written(rows: "Optional[Iterable[Any]]", *, facts: CallFacts) -> "list[Any]":
+    """The same rows, in order, with the name as it was WRITTEN in the argument of those that have one.
+
+    They are for COMPARING: a later call may bring the message again under the name that was typed, and an
+    answer may repeat it. They are NEVER executed: the yes was to the name that was shown. The rows that are
+    given are not changed."""
+    out: "list[Any]" = []
+    for row in rows or ():
+        written = _shown_in(row).get("written")
+        if isinstance(written, str) and written.strip():
+            declared, name = _named(row, facts)
+            if name:
+                row = {**row, "arguments": {**_row_of(row)[1], declared.recipient: written}}
+        out.append(row)
+    return out

@@ -77,6 +77,11 @@
   what the send refuses is not proposed. A caller that lists the sender among the people is asked between the two
   when a name fits both of them; one that leaves the sender out gets the other person.
   `split_unresolved` parts the calls to ask about from the rest, which come with their own records.
+  The row of a hold can say who its proposal showed (`stamp_recipients`, which adds the key `SHOWN_RECIPIENT` with
+  a mark of the person's id). The send of a confirmed message then finds that person, while they are still called
+  what was shown, or nobody (`shown_recipients`, `person_shown`): a name is not looked for again after the yes, when
+  it may be somebody else's. `as_written` gives the rows under the name that was written, for comparing and never
+  for executing.
 - **`cogno_anima.tools.held_message`**: `held_message_refusal`, `ThirdPartyMessageDispatcher` and `PresendJudge`, one
   list of checks for a message to another person, run before the proposal, at the execution and in front of
   the judge. A text that is missing, personal, changed by the caller's guard or too long, a time that cannot be
@@ -90,7 +95,8 @@
   close it and never opens it: what opens it is what the host established about the turn, and the first thing that
   does not hold is a closed word (`REJECTION_READINGS`). `named_by_the_requester` says whether the person named the
   recipients themselves. The row of such a hold says that a person went over the judge (`OVERRULED`), and it stops
-  waiting when another text was tried (`stops_waiting`).
+  waiting when another text was tried (`stops_waiting`). The same message under the name that was shown or under the
+  one that was written is not another (`another_was_tried`).
 
   These three are opt-in too, and imported by their own path. No prompt moved by a byte.
 - **`types.executions_of(ctx)`**: every execution record of the turn, once each, in the order of time

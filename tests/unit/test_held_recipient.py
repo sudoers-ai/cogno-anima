@@ -6,6 +6,9 @@ people, companies and tools are invented.
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
 import logging
 import unicodedata
 from types import SimpleNamespace
@@ -25,6 +28,7 @@ from cogno_anima.tools.held_recipient import (
     RECIPIENT_OUTCOMES,
     SELF,
     SEVERAL,
+    SHOWN_RECIPIENT,
     TOO_MANY,
     UNREADABLE,
     DeclaredMessage,
@@ -33,9 +37,14 @@ from cogno_anima.tools.held_recipient import (
     Person,
     Recipient,
     align_held_recipients,
+    as_written,
     declared_message,
+    person_shown,
+    recipient_mark,
     resolve_recipient,
+    shown_recipients,
     split_unresolved,
+    stamp_recipients,
 )
 
 ME = Person("p0", "Tove Lindqvar", "harbour")
@@ -573,6 +582,228 @@ def test_records_of_other_calls_split_nothing():
         assert split_unresolved(held, wrong) is None
 
 
+# ── who was shown, and the yes ───────────────────────────────────────────────────────────────
+
+def _row(to: Any = "Wren Oduya", tool: str = TEXT_TOOL, **more: Any) -> "dict[str, Any]":
+    return {"tool": tool, "arguments": {"to": to, "text": "The tide is in."}, **more}
+
+
+def _shown(person: Person, written: Any = "", tool: str = TEXT_TOOL) -> "tuple[Any, ...]":
+    return (tool, person.label, person.id, written or person.label)
+
+
+def _stamped(*shown: Any) -> "list[Any]":
+    return stamp_recipients([_row(entry[1], entry[0]) for entry in shown], shown, facts=Facts())
+
+
+def _marks(rows: Any, facts: Any = None, tool: str = TEXT_TOOL) -> "dict[str, str]":
+    return shown_recipients(rows, tool=tool, facts=facts or Facts())
+
+
+def _to(mark: Any, name: str, people: Any = PEOPLE, sender: Any = ME, called: Any = None) -> "Person | None":
+    """Whom the send of a confirmed message finds, when the proposal showed ``name``."""
+    return person_shown(people, mark, sender=sender, still_called=called or (lambda p: p.label == name))
+
+
+def test_the_mark_is_of_the_id_and_an_id_that_is_none_has_no_mark():
+    assert recipient_mark("p1") == hashlib.sha256(b"p1").hexdigest()[:16]
+    assert len({recipient_mark(i) for i in ("p1", " p1", "P1", "p10", "\ud800")}) == 5, "as it is written"
+    for none in (None, "", "  ", 7, b"p1", ["p1"]):
+        assert recipient_mark(none) == ""
+
+
+def test_the_stamp_adds_its_key_and_changes_nothing_else():
+    rows = [_row(tool=PLAIN_TOOL), _row(read="d:15"), _row("Isko Brandt"), _row("Wren Falk"), "somebody else's row"]
+    shown = [_shown(WREN, "oduya"), _shown(ISKO)]
+    given = copy.deepcopy(rows)
+    stamped = stamp_recipients(rows, shown, facts=Facts())
+    assert stamped == [
+        rows[0], {**rows[1], SHOWN_RECIPIENT: {"id": recipient_mark("p1"), "written": "oduya"}},
+        {**rows[2], SHOWN_RECIPIENT: {"id": recipient_mark("p2")}}, *rows[3:]]
+    assert rows == given, "the rows of the caller are not written in"
+    # the state is json, and two messages in one yes keep each its own
+    kept = json.loads(json.dumps(stamped))
+    assert kept == stamped
+    assert _marks(kept) == {"Wren Oduya": recipient_mark("p1"), "Isko Brandt": recipient_mark("p2"), "Wren Falk": ""}
+    assert stamp_recipients(kept, shown, facts=Facts()) == kept
+    assert stamp_recipients(rows, None, facts=Facts()) == rows and stamp_recipients(None, shown, facts=Facts()) == []
+
+
+@pytest.mark.parametrize("written, kept", [
+    ("oduya", {"written": "oduya"}), (" Wren Oduya ", {}), ("  ", {}), (None, {}), (7, {})], ids=str)
+def test_the_name_that_was_written_is_kept_when_it_is_another_one(written, kept):
+    shown = [(TEXT_TOOL, "Wren Oduya", "p1", written)]
+    assert stamp_recipients([_row()], shown, facts=Facts())[0][SHOWN_RECIPIENT] == {"id": recipient_mark("p1"), **kept}
+
+
+def test_blanks_around_a_name_do_not_make_it_another_one():
+    row = _row("  Wren Oduya ")
+    stamped = stamp_recipients([row], [(TEXT_TOOL, "Wren Oduya ", "p1", "Wren Oduya")], facts=Facts())
+    assert stamped == [{**row, SHOWN_RECIPIENT: {"id": recipient_mark("p1")}}]
+    assert _marks(stamped) == {"Wren Oduya": recipient_mark("p1")}
+
+
+def test_two_messages_to_one_person_have_a_stamp_each():
+    first, second, third = _stamped(_shown(WREN, "oduya"), _shown(WREN, "our Wren"), _shown(WREN))
+    assert [row[SHOWN_RECIPIENT].get("written") for row in (first, second, third)] == ["oduya", "our Wren", None]
+    assert _marks([first, second, third]) == {"Wren Oduya": recipient_mark("p1")}
+
+
+def test_when_more_messages_have_a_name_than_were_shown_none_of_them_has_a_stamp():
+    """Somebody gives the rows of two turns. The name was somebody else's in the first one, and a yes to that
+    message alone would go to the person of this turn."""
+    before, now = {"tool": TEXT_TOOL, "arguments": {"to": "Wren Oduya", "text": "Of yesterday."}}, _row()
+    for rows in ([before, now], [now, before]):
+        assert stamp_recipients(rows, [_shown(WREN)], facts=Facts()) == rows
+        assert [_marks([row]) for row in stamp_recipients(rows, [_shown(WREN)], facts=Facts())] == [{"Wren Oduya": ""}] * 2
+    # another name of the same turn has nothing to do with it
+    rows = stamp_recipients([before, now, _row("Isko Brandt")], [_shown(WREN), _shown(ISKO)], facts=Facts())
+    assert [SHOWN_RECIPIENT in row for row in rows] == [False, False, True]
+
+
+@pytest.mark.parametrize("other", ["p3", "", None], ids=["somebody_else", "blank", "no_id"])
+def test_one_name_that_is_two_people_marks_nobody(other):
+    shown = [_shown(WREN), (TEXT_TOOL, "Wren Oduya", other, "wren")]
+    for order in (shown, shown[::-1]):
+        assert stamp_recipients([_row(), _row()], order, facts=Facts()) == [_row(), _row()]
+
+
+@pytest.mark.parametrize("nobody", ["", "  ", None], ids=["empty", "blank", "none"])
+def test_somebody_with_no_id_has_no_stamp(nobody):
+    assert stamp_recipients([_row()], [(TEXT_TOOL, "Wren Oduya", nobody, "wren")], facts=Facts()) == [_row()]
+
+
+def test_a_row_that_was_stamped_on_the_turn_that_showed_it_keeps_its_person():
+    before = _stamped(_shown(WREN))[0]
+    now = stamp_recipients([before, _row()], [(TEXT_TOOL, "Wren Oduya", "p9", "wren")], facts=Facts())
+    assert now[0] == before and now[1][SHOWN_RECIPIENT]["id"] == recipient_mark("p9")
+    assert _marks(now) == {"Wren Oduya": ""}, "one name, two people: nobody"
+
+
+@pytest.mark.parametrize("stamp", [
+    None, recipient_mark("p1"), [recipient_mark("p1")], {}, {"id": None}, {"id": ""}, {"id": recipient_mark("p1")[:15]},
+    {"id": recipient_mark("p1") + "0"}, {"id": "z" * 16}, {"written": 7}, {"written": "  "}],
+    ids=["none", "text", "list", "empty", "no_id", "blank", "short", "long", "no_hex", "an_odd_name", "a_blank_name"])
+def test_a_mark_nobody_can_read_is_no_mark(stamp):
+    row = _row(**{SHOWN_RECIPIENT: stamp})
+    assert _marks([row]) == _marks([_row()]) == {"Wren Oduya": ""}
+    assert as_written([row], facts=Facts()) == [row]
+    assert stamp_recipients([row], [_shown(WREN)], facts=Facts()) == [row], "it is of an earlier turn all the same"
+
+
+def test_what_was_confirmed_is_told_from_nothing_that_was():
+    assert _marks(None) == _marks([]) == _marks([_row(tool=PLAIN_TOOL), _row(tool=GROUP_TOOL)]) == {}
+    assert _marks([_row(None)]) == _marks([{"tool": TEXT_TOOL, "arguments": "odd"}]) == {"": ""}
+    broken = Facts()
+    broken.recipient_name = _raises      # type: ignore[method-assign]
+    assert _marks(_stamped(_shown(WREN)), broken) == {"": ""}
+
+
+def test_the_row_of_another_tool_has_no_say_in_who_a_message_goes_to():
+    both = Facts()
+    both.recipient_name = lambda tool: "to"      # type: ignore[method-assign]
+
+    def of(person: Person, tool: str) -> Any:
+        return stamp_recipients([_row(tool=tool)], [(tool, WREN.label, person.id, "")], facts=both)[0]
+    note, letter = of(WREN, TEXT_TOOL), of(WREN, GROUP_TOOL)
+    assert stamp_recipients([_row(tool=GROUP_TOOL)], [_shown(WREN)], facts=both) == [_row(tool=GROUP_TOOL)]
+    for rows, mark in (
+            ([note], "p1"), ([note, _row(tool=GROUP_TOOL)], "p1"), ([note, of(WREN_B, GROUP_TOOL)], "p1"),
+            ([note, _row()], ""), ([note, _row(), note], ""), ([note, of(WREN_B, TEXT_TOOL)], ""),
+            # the mark of the other one is lent to nobody: not to a row without one, nor to one name with two
+            ([letter], ""), ([letter, _row()], ""), ([letter, note, of(WREN_B, TEXT_TOOL)], "")):
+        assert _marks(rows, both) == _marks(rows[::-1], both) == {"Wren Oduya": recipient_mark(mark)}, rows
+    assert _marks([note, of(WREN_B, GROUP_TOOL)], both, GROUP_TOOL) == {"Wren Oduya": recipient_mark("p3")}
+
+
+def test_the_yes_finds_the_person_who_was_shown():
+    for person in (WREN, ISKO):
+        mark = _marks(_stamped(_shown(person)))[person.label]
+        assert _to(mark, person.label) == person
+        assert _to(mark, person.label, people=[tuple(p) for p in PEOPLE], sender=tuple(ME)) == person
+
+
+#: What may happen to the people between the proposal and its yes. The proposal showed Wren Oduya, p1.
+@pytest.mark.parametrize("people", [
+    [ME, WREN._replace(label="Wren Falk"), ISKO],
+    [ME, WREN._replace(id="p9"), ISKO],
+    [ME, WREN._replace(label="Ilka Sund"), WREN._replace(id="p9")],
+    [ME, WREN._replace(company="marina"), ISKO], [ME, WREN._replace(company="harbour 2"), ISKO],
+    [ME, ISKO], [], None, [ME, WREN, ("p4", "Ilka Sund")], [ME, WREN, Person("", "Ilka Sund", "harbour")],
+    [ME, WREN] * MAX_PEOPLE],
+    ids=["another_name", "another_id", "the_name_changed_hands", "another_company", "a_company_that_begins_like_it",
+         "gone", "nobody", "no_directory", "an_entry_nobody_can_read", "an_entry_with_no_id", "too_many"])
+def test_when_the_person_shown_is_not_there_the_yes_finds_nobody(people):
+    assert _to(recipient_mark("p1"), "Wren Oduya", people=people) is None
+    assert _to(recipient_mark("p1"), "Wren Oduya") == WREN, "the control"
+
+
+@pytest.mark.parametrize("mark", [None, "", "p1", "Wren Oduya", 7, recipient_mark("p9"), recipient_mark("q1"),
+                                  recipient_mark("p0"), recipient_mark("p1").upper() + "0"],
+                         ids=["none", "blank", "an_id", "a_name", "number", "nobodys", "of_another_company",
+                              "of_the_sender", "odd"])
+def test_without_a_mark_of_somebody_here_the_yes_finds_nobody(mark):
+    asked = []
+    assert _to(mark, "", called=lambda person: asked.append(person) or True) is None
+    assert asked == [], "and nobody is asked about"
+
+
+@pytest.mark.parametrize("called", [lambda p: 1, lambda p: "yes", lambda p: None, lambda p: False, lambda: True, _raises, 7],
+                         ids=["one", "text", "none", "false", "odd", "raises", "no_function"])
+def test_only_true_says_that_it_is_still_their_name(called):
+    assert _to(recipient_mark("p1"), "Wren Oduya", called=called) is None
+
+
+@pytest.mark.parametrize("sender", [ME._replace(id=" "), ME._replace(company=""), None, ("p0",)],
+                         ids=["no_id", "no_company", "none", "odd"])
+def test_a_sender_nobody_can_tell_apart_writes_to_nobody(sender):
+    nowhere = [p._replace(company="") for p in PEOPLE]
+    assert _to(recipient_mark("p1"), "Wren Oduya", sender=sender) is None
+    assert _to(recipient_mark("p1"), "Wren Oduya", people=nowhere, sender=sender) is None
+
+
+def test_somebody_with_two_names_is_asked_about_under_each():
+    people = [ME, WREN._replace(label=""), WREN._replace(label="Wrennie"), WREN]
+    assert _to(recipient_mark("p1"), "Wren Oduya", people=people) == WREN
+    assert _to(recipient_mark("p1"), "Wrennie", people=people).label == "Wrennie"
+    assert _to(recipient_mark("p1"), "", people=people).id == "p1", "a blank name is the caller's to judge"
+
+
+def test_two_people_of_one_mark_are_nobody(monkeypatch):
+    monkeypatch.setattr("cogno_anima.tools.held_recipient.recipient_mark", lambda person_id: "0" * 16)
+    assert _to("0" * 16, "Wren Oduya", people=[WREN, WREN]) == WREN
+    assert _to("0" * 16, "Wren Oduya", people=[WREN, ISKO]) is None
+
+
+def test_the_rows_as_they_were_written_are_for_comparing_and_the_hold_is_not_changed():
+    rows = [*_stamped(_shown(WREN, "oduya"), _shown(ISKO)), _row(tool=PLAIN_TOOL), "somebody else's row"]
+    given = copy.deepcopy(rows)
+    written = as_written(rows, facts=Facts())
+    assert written == [{**rows[0], "arguments": {**rows[0]["arguments"], "to": "oduya"}}, *rows[1:]]
+    assert rows == given and as_written(written, facts=Facts()) == written and as_written(None, facts=Facts()) == []
+    broken = Facts()
+    broken.recipient_name = _raises      # type: ignore[method-assign]
+    assert as_written(rows, facts=broken) == rows
+
+
+@pytest.mark.parametrize("native", [True, False], ids=["native", "text"])
+async def test_no_prompt_has_the_mark_or_the_name_that_was_written(native):
+    from cogno_anima import metakeys as mk
+    from cogno_anima.stages.ego import EgoStage
+    from tests.unit.test_ego import ScriptedToolCallingBackend, StubDispatcher, _ctx
+
+    async def sent(rows: Any) -> str:
+        backend = ScriptedToolCallingBackend([{"content": "done"}], native=native)
+        ctx = _ctx()
+        ctx.metadata.update({mk.EGO_CONFIRMED: {TEXT_TOOL}, mk.EGO_CONFIRMED_CALLS: rows})
+        await EgoStage().process(ctx, backend, StubDispatcher.with_tools(TEXT_TOOL), system_prompt="Keep the harbour.")
+        return json.dumps(backend.calls, default=str)
+
+    rows = _stamped(_shown(WREN, "oduya"))
+    assert await sent(rows) == await sent([_row()])
+    assert "oduya" not in (await sent(rows)).replace("Wren Oduya", "")
+
+
 # ── the log ──────────────────────────────────────────────────────────────────────────────────
 
 def test_no_line_carries_a_name(caplog):
@@ -584,7 +815,11 @@ def test_no_line_carries_a_name(caplog):
     facts = Facts()
     facts.third_party = _raises      # type: ignore[method-assign]
     _align([_call(SECRET, tool=SECRET)], facts=facts)
+    rows = stamp_recipients([_row(SECRET, SECRET)], [(SECRET, SECRET, SECRET, "wren")], facts=facts)
+    _marks(rows, facts)
+    as_written(rows, facts=facts)
+    _to(recipient_mark(SECRET), SECRET, people=[Person(SECRET, SECRET, "harbour")], called=_raises)
     lines = [r.getMessage() for r in caplog.records]
     assert {line.split("event=")[1].split()[0] for line in lines} == {
         "held_recipient_unresolved", "recipient_rule_failed", "call_facts_unreadable"}
-    assert not [line for line in lines if SECRET in line or "Wren" in line]
+    assert not [line for line in lines if SECRET in line or "Wren" in line or recipient_mark(SECRET) in line]

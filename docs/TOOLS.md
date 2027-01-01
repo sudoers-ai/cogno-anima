@@ -270,7 +270,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   costs nothing but a warning. It goes around the composed dispatcher, not around one source: inside the router,
   another source with a tool of the same name would take its place. It does not reach text that names the tool:
   the persona's prompt, another tool's description, the history. Fresh per turn; two of them add up.
-- **`resolve_recipient`/`align_held_recipients`/`split_unresolved`/`one_call_each`**
+- **`resolve_recipient`/`align_held_recipients`/`split_unresolved`/`one_call_each`**, and
+  **`stamp_recipients`/`shown_recipients`/`person_shown`/`as_written`** for the yes
   (`tools/held_recipient.py`) — a held message goes to exactly one person. The people come as
   `(id, label, company)`, and only the sender's company is searched. `ONE` is the only outcome a proposal may
   go on. The others are `SEVERAL` (one name of several people, with the options), `JOINED` (one text with more
@@ -305,6 +306,25 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   finds; `write_label=False` leaves the executor's.
   `split_unresolved` parts the calls to ask about (`apart`) from the ones that go on (`kept`), and gives the
   `records` of these with the places they have now: hand both to `held_message_refusal`.
+  **The yes goes to the person who was shown, or to nobody.** Between a proposal and its yes a name can change
+  hands, so the send of a confirmed message does not look for it again. `stamp_recipients(rows, shown, facts=…)`
+  writes WHO was shown into the row of the hold, under `SHOWN_RECIPIENT` and beside its arguments:
+  `{"id": <recipient_mark of the person's id>, "written": <the name as it was written>}`, the second one only when
+  it is another name. `shown` has `(tool, the name in the argument, the person's id, the name as it was written)`
+  for each message that was proposed. One name that is two people marks nobody, and neither does a name that more
+  rows without the key have than were shown: one of them is of another turn. On the turn of the yes
+  `shown_recipients(confirmed_calls, tool=…, facts=…)` gives the mark of each name that this tool was going to write
+  to (the one in the argument, without the blanks around it), `""` for a message without one and for a name that only
+  another tool has, and nothing at all only when no message to a person was confirmed.
+  `person_shown(people, mark, sender=…, still_called=…)` gives the person: of the sender's company, with that id,
+  while the caller's `still_called(entry)` is literally `True`, which is where the name that was shown is compared
+  with the one of today. It takes no name, and whatever else happens is `None`: nothing is sent, and the caller
+  tells the person. A hold written before there were marks has none, so its yes finds nobody and the message is
+  asked for again.
+  **A mark is not a secret**: an id that is a phone number is found again from it. It stays in the state, and is in no
+  log line and in no prompt.
+  **Such a message has two names**, and whoever COMPARES a hold reads both: `as_written(rows, facts=…)` gives the
+  rows with the name that was written in the argument. Those rows are never executed.
 - **`held_message_refusal`/`message_problem`/`ThirdPartyMessageDispatcher`/`PresendJudge`**
   (`tools/held_message.py`) — one list of checks for a message to another person, in three places: before
   the proposal, in front of the judge (so the executor can write it again inside the loop) and at the
@@ -344,7 +364,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   `stamp_the_hold` writes `OVERRULED` in the row beside the digest, and `overruled(rows)` reads it on the turn of
   the yes. Such a message does not wait behind another one: on a turn that proposes nothing, `stops_waiting` is
   true when a message was refused or another one was tried, because the next yes would send the text the person
-  asked to change. A notice to a room that promises a video has a reading of its own (`VIDEO_TO_A_ROOM`); the
+  asked to change. The same message under the name that was shown, or under the one that was written, is no other
+  one (`another_was_tried`). A notice to a room that promises a video has a reading of its own (`VIDEO_TO_A_ROOM`); the
   sentence about it is the caller's.
   Import each from its own module.
 - **`PreJudgeDispatcher` + `PreJudgeSink`/`Proposal`/`PreJudgment`** (`tools/pre_judge.py`, F2.3a) —

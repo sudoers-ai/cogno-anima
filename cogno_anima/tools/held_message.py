@@ -66,6 +66,7 @@ from cogno_anima.tools.held_recipient import (
     DeclaredMessage,
     HeldRecipient,
     Recipient,
+    as_written,
     declared_message,
     one_call_each,
 )
@@ -1012,8 +1013,11 @@ def another_was_tried(calls: "Optional[Iterable[Any]]", rows: "Optional[Iterable
     text or to another person, and not send it?
 
     ``calls`` are the executions of the turn, of every attempt. The same message tried again is no other
-    one: a question about the warning may bring it."""
-    waiting = [_what(call, declared) for _place, call, declared in held_messages(rows, facts=facts)]
+    one: a question about the warning may bring it, under the name that was shown or under the one that was
+    written (:func:`~cogno_anima.tools.held_recipient.as_written`)."""
+    kept = list(rows or ())
+    waiting = [_what(call, declared) for _place, call, declared in held_messages(
+        [*kept, *as_written(kept, facts=facts)], facts=facts)]
     return any(getattr(call, "ok", None) is not True and (not declared.readable
                                                           or _what(call, declared) not in waiting)
                for _place, call, declared in held_messages(calls, facts=facts))
