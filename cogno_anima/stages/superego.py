@@ -2821,7 +2821,7 @@ class SuperegoStage:
             return _result(True, None)
 
         prompt = self._build_judge_prompt(ctx, limits_prompt)
-        system = self._judge_system(ctx)
+        system = self._judge_system(ctx, limits_prompt)
         # The inventory reads BOTH halves, so the rules block (system) is a row like any other.
         # With no rules the system carries no header and every row is what it always was.
         asked = (prompt if system in (_JUDGE_SYSTEM, _JUDGE_SYSTEM_ANSWER)
@@ -3133,6 +3133,11 @@ class SuperegoStage:
         return defang_structure(" ".join(str(name or "").split()))
 
     def _build_judge_prompt(self, ctx: PipelineContext, limits_prompt: str) -> str:
+        """The judge's USER message: the sections of this turn, the criteria, the form of the answer.
+
+        What belongs to the turn is rendered HERE. Nothing of the turn may enter the first message
+        (`_judge_system`): the minute, a name or a memory in it makes it another message on every
+        turn, and then a model that reuses only whole messages reuses none of it."""
         ego = ctx.ego_result
         assert ego is not None  # evaluate() guarantees this before calling
         # The NER's goal is a MODEL's reading of the contact's message — it can carry a line
@@ -3154,6 +3159,13 @@ class SuperegoStage:
         consulted = self._format_consulted(ctx, consulted_calls, names)
         held_messages = self._format_held_messages(ctx, names)
         draft = self._executor_draft(ctx) or "(none)"
+        # `mk.STABLE_FIRST_MESSAGE`: read off the limits alone, before the environment joins them.
+        limits_go_first = self._limits_go_first(ctx, limits_prompt)
+        # The host's environment, when it is handed apart, closes the limits' own section: the bytes
+        # of a host that appends it to the slot, which are the same with no limits before it.
+        environment = self._judge_environment(ctx)
+        if environment:
+            limits_prompt = f"{limits_prompt or ''}\n\n{environment}"
         # The section's own bytes; the blank line that separates it from its neighbour is the
         # template's, below, and it is the same "\n" wherever the section sits.
         limits = f"# Persona limits\n{limits_prompt}\n" if limits_prompt and limits_prompt.strip() else ""
@@ -3242,8 +3254,8 @@ class SuperegoStage:
         # our format (`_write_value_paragraph`). `""` on every turn without a mismatch.
         write_values = _write_value_paragraph(
             ctx.user_input, [*ego.tools_executed, *(consulted_calls or ())])
-        # THE ORDER IS THE PROVIDER'S PROMPT CACHE (F1.3, 2026-09-24). A provider reuses only an
-        # IDENTICAL PREFIX (OpenAI: at least 1024 tokens), and the system message above carries
+        # THE ORDER IS THE PROVIDER'S PROMPT CACHE (F1.3, 2026-09-24). What is reused is an IDENTICAL
+        # PREFIX (how much of it is a rule of each model: `docs/PROMPTS.md`), and the system message carries
         # nothing of the turn — `_judge_system` is the fixed instruction plus, when declared, the
         # business rules — so whatever opens THIS half decides how far two turns of the same
         # (persona, role) keep sharing bytes. It used to open with the contact's own sentence,
@@ -3266,9 +3278,13 @@ class SuperegoStage:
         # environment block to the END of `limits_prompt`): a limits slot that opens with the
         # clock caches nothing, wherever the section sits. Still a PROMPT change — where a rule
         # sits can move what a model does with it — so the behavioural half is an A/B.
-        to_the_draft = (
-            f"{limits}\n" if limits else ""
-        ) + (
+        opening = f"{limits}\n" if limits else ""
+        if limits_go_first:
+            # Another model reuses only WHOLE messages, and for it no order inside this one is
+            # enough. The limits are in the system message, the environment stays with the turn. What
+            # asks about `limits` above and below is whether the request has them, and it does.
+            opening = f"{environment}\n\n" if environment else ""
+        to_the_draft = opening + (
             f'# User request\n"{self._contact_request(ctx)}"\n\n'
             f"{context}"
             f"{memo_block}"
@@ -3648,12 +3664,34 @@ class SuperegoStage:
         return isinstance(people, list) and any(isinstance(p, str) and p.strip()
                                                 for p in people)
 
+    @staticmethod
+    def _judge_environment(ctx: PipelineContext) -> str:
+        """The host's ``mk.JUDGE_ENVIRONMENT``, guarded as ``mk.EGO_CONTEXT`` is. ``""`` when it is
+        absent, blank or not a string.
+
+        It is about the TURN, so only `_build_judge_prompt` may read it."""
+        raw = (getattr(ctx, "metadata", None) or {}).get(mk.JUDGE_ENVIRONMENT)
+        return defang_structure(raw.strip()) if isinstance(raw, str) else ""
+
+    @staticmethod
+    def _limits_go_first(ctx: PipelineContext, limits_prompt: "Optional[str]") -> bool:
+        """Do the persona's limits close the system message instead of opening the user's?
+
+        ONE reading for both halves of the request, so the limits are in exactly one of them.
+        Strictly ``True`` (`mk.STABLE_FIRST_MESSAGE`), and only with limits to move."""
+        return ((getattr(ctx, "metadata", None) or {}).get(mk.STABLE_FIRST_MESSAGE) is True
+                and bool(limits_prompt and limits_prompt.strip()))
+
     @classmethod
-    def _judge_system(cls, ctx: PipelineContext) -> str:
-        """The judge's SYSTEM message: the fixed instruction, then — when the host declared
-        them — the business rules, fenced. Nothing of the turn is in here, so on two turns of
-        the same (persona, role) the whole system message is the same bytes: the prefix a
-        provider's prompt cache can serve. No rules → exactly ``_JUDGE_SYSTEM``."""
+    def _judge_system(cls, ctx: PipelineContext, limits_prompt: str = "") -> str:
+        """The judge's SYSTEM message, the first of the two: the fixed instruction, then — when the
+        host declared them — the business rules, fenced, then the persona's limits when the host
+        asked for them here (`_limits_go_first`). No rules and no limits → exactly
+        ``_JUDGE_SYSTEM``.
+
+        Nothing of the turn may enter this message: not the clock, the channel, a person's name, a
+        memory or the request. Two turns of the same (persona, role) send the same bytes here, and
+        that is what a provider's prompt cache can serve."""
         # The stance follows the branch. A carrier the branch cannot be read off (a partial
         # stand-in with metadata and nothing else) gets the EXECUTION stance: the bytes this
         # function always returned, and the strict side. It must never raise — it builds half
@@ -3668,13 +3706,15 @@ class SuperegoStage:
                       and cls._judge_branch(ctx) != JUDGE_EXECUTION)
         except Exception:      # noqa: BLE001 — an unreadable carrier is not a licence
             answer = False
-        stance = _JUDGE_SYSTEM_ANSWER if answer else _JUDGE_SYSTEM
+        system = _JUDGE_SYSTEM_ANSWER if answer else _JUDGE_SYSTEM
         rules = cls._persona_rules(ctx)
-        if not rules:
-            return stance
-        are_data = _COMPACT_RULES_ARE_DATA if cls._reads_compact(ctx) else _RULES_ARE_DATA
-        return (f"{stance}\n\n{_RULES_HEADER} {are_data}\n"
-                f"<{_RULES_FENCE}>\n{rules}\n</{_RULES_FENCE}>")
+        if rules:
+            are_data = _COMPACT_RULES_ARE_DATA if cls._reads_compact(ctx) else _RULES_ARE_DATA
+            system += (f"\n\n{_RULES_HEADER} {are_data}\n"
+                       f"<{_RULES_FENCE}>\n{rules}\n</{_RULES_FENCE}>")
+        if cls._limits_go_first(ctx, limits_prompt):
+            system += f"\n\n# Persona limits\n{limits_prompt}"
+        return system
 
     @staticmethod
     def _reads_compact(ctx: PipelineContext) -> bool:

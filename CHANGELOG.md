@@ -109,6 +109,14 @@
   rules about one turn (a held message, a note, a person's name, a write made with another value), the stance
   and the reader of the verdict are the same in both. **No model has been run on it: keep it off, or in
   shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
+- **The judge's limits in its first message, and the host's environment apart**
+  (`mk.STABLE_FIRST_MESSAGE`, `mk.JUDGE_ENVIRONMENT`). Some models reuse what they already read only when a
+  whole message repeats. With the first key strictly `True`, `# Persona limits` closes the judge's system
+  message instead of opening the user message. No word changes: the two messages in a row are the same bytes.
+  The second key takes the host's text about one turn (the clock, the channel, who is speaking), so that it does
+  not have to be in the limits. A host that moves it there from `limits_prompt` sends the same bytes, and
+  nothing of it ever enters the first message. Without the keys every byte is the one of before. **No model
+  has been run on this order: keep it off, or in shadow.** → `docs/HOST_INTEGRATION.md`, section 5
 - **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients`, `split_unresolved` and
   `one_call_each`. The recipient of a held message is exactly one person of the sender's company, or the call is
   not proposed: several, two names joined in one text, too many, nobody, the sender, somebody of another company

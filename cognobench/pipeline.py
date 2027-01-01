@@ -68,6 +68,7 @@ _EXTRA_PASS = "belongs to an extra pass of an orchestrator, which this pipeline 
 _LIMIT_OR_LABEL = "a limit or a label of the host; the default is what is measured"
 _CATALOGUE = "comes from a host's catalogue of personas, tools or contacts; the bench has none"
 _OUTPUT_PII = "decides what personal data a reply may carry; the bench's data is invented"
+_NO_OPTION_YET = "another shape of the judge's request; no option of the bench asks for it yet"
 
 #: Carried by no turn of the bench. Each one has unit tests of its own in the library.
 NOT_WIRED = {
@@ -93,6 +94,8 @@ NOT_WIRED = {
     mk.PII_READER_ROLE: _OUTPUT_PII,
     mk.PII_OUTPUT_MODE: _OUTPUT_PII,
     mk.PII_SESSION_HINT: _OUTPUT_PII,
+    mk.JUDGE_ENVIRONMENT: _NO_OPTION_YET,
+    mk.STABLE_FIRST_MESSAGE: _NO_OPTION_YET,
 }
 
 

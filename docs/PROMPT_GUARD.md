@@ -23,7 +23,8 @@ for the next prompt*, below). **`sanitize_untrusted` makes it inert in four ways
 The last three are compared as the text READS and not as it is spelled (below).
 
 `defang_structure` is the structural half alone (tags, markers and headers), applied where the tool-call
-pass would rewrite legitimate text: `mk.EGO_CONTEXT` in all three prompts, the one-line JSON of
+pass would rewrite legitimate text: `mk.EGO_CONTEXT` in all three prompts, `mk.JUDGE_ENVIRONMENT` in the
+judge's, the one-line JSON of
 each call's arguments in the judge's prompt, and — since 0.1.6 — both values the executor's retry
 block interpolates: the arguments of the committed calls (`# ACTIONS ALREADY EXECUTED`) and the
 judge's reason (`# Correction requested`).
