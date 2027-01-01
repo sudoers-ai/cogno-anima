@@ -117,6 +117,14 @@ async def test_it_is_kept_for_every_tool_and_stops_nothing_that_was_confirmed():
         assert desk.calls == ([] if last else [(letter, _args(to="Vale"))])
 
 
+def test_the_reason_asks_for_one_question_and_for_no_other_call():
+    """Word for word. An executor told to get the name of each person can take it for one call to each."""
+    assert EXECUTOR_REASONS[f"recipient_{JOINED}"] == (
+        "only the user knows whether that recipient is one person or more than one, so nobody gets this message now. "
+        "Do not call the tool again in this reply, not with one of the names either. Answer the user with ONE "
+        "question: who exactly should receive it, with the full name of each person")
+
+
 # ── everything else goes as it went ──────────────────────────────────────────────────────────
 
 async def test_whoever_is_no_part_of_it_is_asked_about_as_always():

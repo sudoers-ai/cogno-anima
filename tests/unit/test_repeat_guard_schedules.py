@@ -344,8 +344,8 @@ def _raises(*_: Any) -> str:
 async def test_the_librarys_sentence_never_says_that_it_was_sent(over, caplog):
     turns = _Turns(**over)
     await turns.does(SEND, LATER)
-    said = ("You had already asked me for exactly this at 09:15, to go out on 2031-05-04 at 16:30 — I did not "
-            "repeat it. If you want another one, tell me what changes.")
+    said = ("NOT SENT YET, and nothing was added now: this same message is already scheduled and leaves by itself on "
+            "2031-05-04 at 16:30. To change it, or to send one more, tell me what changes.")
     assert (await turns.asks(SEND, LATER)).sentence == said
     assert (await turns.does(SEND, LATER)).output.endswith(f"«{said}»")
     assert SECRET not in caplog.text
@@ -353,8 +353,16 @@ async def test_the_librarys_sentence_never_says_that_it_was_sent(over, caplog):
 
 def test_with_no_instant_it_says_only_that_it_was_asked_for():
     assert default_scheduled_notice(SEND, START, None) == (
-        "You had already asked me for exactly this at 09:15, to go out later — I did not repeat it. If you want "
-        "another one, tell me what changes.")
+        "NOT SENT YET, and nothing was added now: this same message is already scheduled and leaves by itself later. "
+        "To change it, or to send one more, tell me what changes.")
+
+
+@pytest.mark.parametrize("leaves", [datetime(2031, 5, 4, 16, 30, tzinfo=timezone.utc), None],
+                         ids=["an_instant", "nobody_could_read_it"])
+def test_the_hour_it_was_asked_for_is_not_in_it(leaves):
+    """Of two hours the person may be told the wrong one. At any minute of the day it is the same sentence."""
+    day = [START.replace(hour=minute // 60, minute=minute % 60) for minute in range(24 * 60)]
+    assert len({default_scheduled_notice(SEND, asked, leaves) for asked in day}) == 1
 
 
 # ── built whole, or not at all ───────────────────────────────────────────────────────────────

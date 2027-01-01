@@ -184,7 +184,10 @@ EXECUTOR_REASONS: "Mapping[str, str]" = {
         "that it was not sent and that they can ask again"),
     f"recipient_{SEVERAL}": "the recipient's name fits more than one person; ask the user which one",
     f"recipient_{JOINED}": (
-        "the recipient reads as more than one person; ask the user for the name of each one"),
+        "only the user knows whether that recipient is one person or more than one, so nobody gets "
+        "this message now. Do not call the tool again in this reply, not with one of the names either. "
+        "Answer the user with ONE question: who exactly should receive it, with the full name of each "
+        "person"),
     ONE_CALL_EACH: (
         "the recipient names more than one person; call the tool once per person, each call with ONE "
         "name as the user wrote it"),

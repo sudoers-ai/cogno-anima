@@ -499,11 +499,12 @@ class _ReadStore:
 
 
 def default_scheduled_notice(tool: str, at_local: datetime, when_local: Optional[datetime]) -> str:
-    """The English, tool-agnostic fallback of :data:`ScheduledNotice`. It says when the message was asked
-    for and for when, and never that it was sent."""
+    """The English, tool-agnostic fallback of :data:`ScheduledNotice`. It says when the message leaves, and
+    never that it was sent. ``at_local``, when it was asked for, is not in it: of two hours, the person may
+    be told the wrong one."""
     out = f"on {when_local:%Y-%m-%d} at {when_local:%H:%M}" if when_local else "later"
-    return (f"You had already asked me for exactly this at {at_local:%H:%M}, to go out {out} — I did not "
-            f"repeat it. If you want another one, tell me what changes.")
+    return (f"NOT SENT YET, and nothing was added now: this same message is already scheduled and leaves by "
+            f"itself {out}. To change it, or to send one more, tell me what changes.")
 
 
 class _ThisCall:
