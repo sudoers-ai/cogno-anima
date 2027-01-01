@@ -16,6 +16,9 @@
   and the price and calls nothing. → `cognobench/NER_BENCH_RESULTS.md`
 - **`cogno_anima.repairs.asked_ner_fields(system)`**: which of the fields the NER reads a system prompt asks for,
   by the keys of its examples and by its rules. Pure. → `docs/REPAIRS.md`
+- **`cogno_anima.schemas.ner_schema(asked=None)`**: the schema of the NER's reply under a system prompt that asks
+  for those fields. Only what it requires changes: a field nobody asked for keeps its type. With no argument it is
+  `STAGE_SCHEMAS["ner"]`, which did not move. Still inert: nothing sends a schema. → `docs/SCHEMAS.md`
 
 ### Changed
 

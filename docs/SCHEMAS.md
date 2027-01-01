@@ -15,6 +15,12 @@ mentions it.
 - **The bridge to the repair marks.** A reply the schema accepts needs no form mark (`default`,
   `null_field`, `string_bool`, `coerced`) and never ends the turn. Declared exceptions: the
   right type with the wrong content (a range, a blank string, a duplicate).
+- **The NER has one schema per system prompt.** `ner_schema(asked_ner_fields(text))` requires the
+  fields that text asks for, because an absent key nobody asked for is no repair
+  (`docs/REPAIRS.md`). Every field keeps its type, asked for or not: a model may still write it, and
+  the stage marks it by the same rules. `STAGE_SCHEMAS["ner"]`, and `ner_schema()` with no argument,
+  is the one of a prompt that asks for everything, as the default does. A host that chooses another
+  text has to build the schema of that text.
 - **Not the request a strict provider takes.** The objects are as open as the stages are.
   Closing them and requiring every key is a provider's rule, and it changes what the model is
   asked to emit.
