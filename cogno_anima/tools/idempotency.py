@@ -414,11 +414,12 @@ class IdempotentDispatcher:
         worse than a refusal, so the call did NOT run. ``ok=False`` (a recoverable refusal, like
         the other write gates), ``side_effect=False`` (nothing was written)."""
         sentence = self._closed_notice(name)
-        return ToolResult(
-            output=f"NOT EXECUTED. The idempotency store was unreachable and `{name}` is a write "
-                   f"that must not risk running twice, so it was refused WITHOUT running — nothing "
-                   f"was written now. Tell the contact exactly this: «{sentence}»",
-            ok=False, side_effect=False)
+        said = (f"NOT EXECUTED. The idempotency store was unreachable and `{name}` is a write "
+                f"that must not risk running twice, so it was refused WITHOUT running — nothing "
+                f"was written now. Tell the contact exactly this: «{sentence}»")
+        # In ``error`` too: the executor is shown a CONFIRMED call that failed by its error alone, and
+        # the voice leaves out a failed call that has none.
+        return ToolResult(output=said, ok=False, side_effect=False, error=said)
 
     def __getattr__(self, item: str) -> Any:
         """Everything else IS the inner's — a counter on a guard beneath, a finer policy

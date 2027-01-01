@@ -198,7 +198,8 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   side table must not switch off every write — **unless the tool's rule sets `fail_closed=True`**
   (2026-11-12): then a store it cannot reach makes the call REFUSE instead
   (`ok=False, side_effect=False`, `event=idempotency_refused_unavailable`, the contact told to
-  retry via `closed_notice`/`default_closed_notice`), because a silently repeated financial entry
+  retry via `closed_notice`/`default_closed_notice`, in `output` and in `error`: a confirmed call
+  that failed is shown to the executor by its error), because a silently repeated financial entry
   or appointment is worse than a retryable refusal. **An answer outside `CLAIMED`/`DONE`/`PENDING`
   is a store that did not answer** and takes the same path in the same direction: executed by
   default, refused under `fail_closed`. `rules` (which tools, which window, optionally

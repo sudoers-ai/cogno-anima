@@ -341,6 +341,10 @@
 
 ### Fixed
 
+- **What the repeat check refuses is read by whoever has to say it.** Under `fail_closed=True`, with a store that
+  does not answer, `IdempotentDispatcher` gave its sentence (`closed_notice`) in `output` alone. The executor is shown
+  a confirmed call that failed by its `error`, so it read "tool error", and the voice leaves out a failed call that has
+  none. The sentence is in both now. `RepeatGuard` refuses this way for every tool it guards.
 - **A tool that asks by itself runs after a tentative person's yes, through the router as well.**
   `CompositeDispatcher` forwards `confirms_itself` to the source that owns the tool, so
   `HesitantWriteDispatcher` above it leaves the tool to make its own proposal, and the yes replays the
