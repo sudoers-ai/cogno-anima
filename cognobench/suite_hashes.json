@@ -6,8 +6,8 @@
   },
   "ner": {
     "suite_id": "ner-v4",
-    "suite_hash": "8530956b2ac1351c",
-    "cases": 80
+    "suite_hash": "4f4a11b456dc5373",
+    "cases": 89
   },
   "id": {
     "suite_id": "id-v1",

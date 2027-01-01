@@ -33,11 +33,11 @@
   It used to build all the same, and sent an empty system prompt on every turn without saying so. The message
   carries the stage and the file name, never a folder and never a text. The default name is unchanged: over a
   `prompts_dir` with no NER template the stage still builds. → `docs/stages/NER.md`
-- **CognoBench's `ner` suite is `ner-v4`**: 25 cases more, 80 cases and 187 checks against 55 and 125. Ten are
+- **CognoBench's `ner` suite is `ner-v4`**: 34 cases more, 89 cases and 211 checks against 55 and 125. Ten are
   short everyday messages (a bare yes or no, a thank-you that brings a request, two restrictions, somebody else's
   phone number), twelve ask whether the person is upset, by the family the stages read and not by one label
-  (`NERCase.expect_upset`), and three ask who a request is about and whether a secret in it is seen. A score on it
-  does not compare with one on an earlier version.
+  (`NERCase.expect_upset`), three ask who a request is about and whether a secret in it is seen, and nine are on the
+  order of two requests, a limit or a refusal. A score on it does not compare with one on an earlier version.
 - **`cognobench/health_prompt_ab.py` is gone.** `cognobench/ner_prompt_ab.py` takes its place and carries its
   thirteen phrases.
 

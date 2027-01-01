@@ -142,6 +142,15 @@ REWRITES = {
     "ppl_tell_her": "Let Renata know that I am running ten minutes late.",
     "ppl_how_much": "How much does Dona Cida still owe me?",
     "pii_password": "My password is girassol2024; I cannot log in.",
+    "seq_ask_then": "Get the address from Lia and only then schedule the delivery.",
+    "seq_only_after": "Only after cancelling Tuesday's class do you book Thursday's.",
+    "par_two_things": "Send the invoice and give me your address.",
+    "con_newest": "Show me only the newest model.",
+    "con_one_word": "Answer with one word: does the plan include Sundays?",
+    "con_price": "I want to spend up to 200 reais.",
+    "con_part_of_day": "Any day works, as long as it is in the afternoon.",
+    "neg_except": "It can be any teacher except Ícaro.",
+    "neg_audio": "No need to send audio, just text.",
     "health_fp_course_admission":
         "Student report: course admission and exit dates for the 2025/2026 Management MBA",
     "health_fp_enrollment_certificate":

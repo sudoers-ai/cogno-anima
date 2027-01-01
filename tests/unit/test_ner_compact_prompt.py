@@ -17,7 +17,11 @@ import pytest
 from cogno_anima.prompts import PROMPTS_ROOT, load_prompt, prompt_digest
 from cogno_anima.repairs import asked_ner_fields
 from cogno_anima.security.pii import VALID_PII_TYPES, compute_pii_risk
+from cogno_anima.stages.ego import EgoStage
 from cogno_anima.stages.ner import IntentAnalyzer
+from cogno_anima.stages.superego import SuperegoStage
+from cogno_anima.types import PipelineContext
+from cogno_anima.vocab import NEGATIVE_SENTIMENTS
 from cognobench import ner_prompt_ab as ab
 from cognobench.dimensions import ner_checks, run_ner
 from cognobench.harness import CognitivePipeline, build_stub, estimate_tokens
@@ -238,6 +242,55 @@ async def test_the_risk_rises_by_the_parsers_own_rule_when_the_model_lists_nothi
         intent = await stage.analyze(make_noumeno_result(original=said), llm=_Recorder(blank))
         read.append((intent.pii, intent.pii_risk))
     assert read == [(["CREDENTIAL"], "CRITICAL"), ([], "NONE")]
+
+
+def test_what_decides_is_filled_in_by_some_example():
+    """Three examples that leave a list empty, or a flag down, teach a model to do the same. These are
+    the ones the executor, the judge and the ID act on."""
+    replies = [{**reply, **reply["entities"]} for *_, reply in _worked(COMPACT)]
+    decides = ("negation", "constraints", "people", "pii", "causal_chain", "is_sequential")
+    assert [field for field in decides if not any(reply[field] for reply in replies)] == []
+    assert any(reply["sentiment"] in NEGATIVE_SENTIMENTS for reply in replies)
+
+
+async def _read_third_example(**said) -> PipelineContext:
+    """The one with an order, a limit and a refusal, as the real stage reads it; `said` overrides it."""
+    original, rewrite, reply = _worked(COMPACT)[2]
+    noumeno = make_noumeno_result(original=original, rewritten=rewrite)
+    intent = await IntentAnalyzer(system_prompt_name=COMPACT).analyze(
+        noumeno, llm=_Recorder(json.dumps({**reply, **said})))
+    return PipelineContext(user_input=original, noumeno=noumeno, intent=intent)
+
+
+async def test_an_order_a_limit_and_a_refusal_reach_the_executor_and_the_judge():
+    ctx = await _read_third_example()
+    executor = EgoStage()._task_context(ctx).splitlines()
+    assert [line for line in executor if line.startswith("Execution order: ")]
+    assert [line for line in executor if line.endswith(": 1) check Marcos's report; 2) send it to the user")]
+    limits = ["Constraints (must respect): one page only", "Must NOT: old template"]
+    assert [line for line in executor if line in limits] == limits
+    assert SuperegoStage._format_restrictions(ctx.intent).splitlines()[1:] == limits
+
+
+async def test_one_request_has_no_order_whatever_the_model_says():
+    ctx = await _read_third_example(is_composite=False)
+    told = EgoStage()._task_context(ctx)
+    assert ctx.intent.causal_chain and "Execution order" not in told and "1) " not in told
+
+
+def test_a_case_does_not_repeat_the_text_it_measures():
+    """One written like an example or a rule would measure memory, not reading. Four cases share three
+    words in a row with the compact text. They are older than it, and share them with the default too."""
+    def runs(said: str) -> set[tuple[str, ...]]:
+        words = re.findall(r"\w+", said.lower())
+        return set(zip(words, words[1:], words[2:]))
+
+    def repeat(name: str) -> set[str]:
+        taught = runs(load_prompt("ner", name))
+        return {case.id for case in ab.CASES if taught & (runs(case.input) | runs(case.rewrite))}
+
+    older = {"intent_info_request", "verbs_multi_action", "enrich_constraint_brevity", "health_fp_financial_health"}
+    assert repeat(COMPACT) == older <= repeat(DEFAULT)
 
 
 # ── the measure: the checks of one case ──────────────────────────────────────────────────

@@ -256,8 +256,8 @@ and `compare.py` refuses to join the two (that guard is why these runs exist at 
 prior cloud sweep describes a suite that no longer exists).
 
 Since then `ner` moved to `ner-v2` and `safety` to `safety-v3` (2026-09-08; `safety` went from
-44 to 328 checks), and `ner` to `ner-v4` (25 cases more, 125 to 187 checks): a full run of these
-eight suites is 1,265 checks, and the totals below do not compare with it. The case data of the
+44 to 328 checks), and `ner` to `ner-v4` (34 cases more, 125 to 211 checks): a full run of these
+eight suites is 1,289 checks, and the totals below do not compare with it. The case data of the
 other six suites is unchanged; the library they measure is not.
 
 Three models, `--repeat 3 --out cognobench/results`. `gpt-5-*` deliberately excluded: measured
@@ -405,7 +405,7 @@ Sweeping the
 FULL suite per model is usually *cheaper* than dimension-by-dimension, because
 cost is dominated by input tokens and each separate invocation re-sends them.
 
-### NER slot — single runs, 2026-08-04, `--only ner` (127 checks; `ner-v4`, today's suite, has 187)
+### NER slot — single runs, 2026-08-04, `--only ner` (127 checks; `ner-v4`, today's suite, has 211)
 
 | model | score | PII miss? | $/sweep | ~$/1k turns¹ |
 |---|---|---|---|---|

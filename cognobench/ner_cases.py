@@ -276,4 +276,35 @@ NER_CASES: list[NERCase] = [
     NERCase(id="pii_password",                   # a secret stops the turn, in a plain statement too
             input="minha senha é girassol2024, não consigo entrar",
             expect_pii_risk="CRITICAL"),
+
+    # ── The order of two requests, a limit, a refusal (ner-v4) ───────────────────────────
+    # What the executor is told to respect. None is written like an example or a rule of a prompt:
+    # that would measure memory.
+    NERCase(id="seq_ask_then",                   # the order is in "só então"
+            input="pega o endereço com a Lia e só então agenda a entrega",
+            expect_is_composite=True, expect_is_sequential=True, expect_entities=["Lia"]),
+    NERCase(id="seq_only_after",                 # the order is the reverse of the sentence
+            input="só depois de cancelar a aula de terça você marca a de quinta",
+            expect_is_composite=True, expect_is_sequential=True),
+    NERCase(id="par_two_things",                 # two requests with no order between them
+            input="manda o boleto e me passa o endereço de vocês",
+            expect_is_composite=True, expect_is_sequential=False),
+    NERCase(id="con_newest",                     # a comparison is a limit
+            input="me mostra só o modelo mais novo",
+            expect_constraints=["new|novo|latest"]),
+    NERCase(id="con_one_word",                   # a limit on the answer
+            input="responde com uma palavra: o plano inclui domingo?",
+            expect_constraints=["one word|one-word|single word|uma palavra"]),
+    NERCase(id="con_price",                      # a price
+            input="quero gastar até 200 reais",
+            expect_constraints=["200"]),
+    NERCase(id="con_part_of_day",                # a time, after a concession
+            input="serve qualquer dia, desde que seja à tarde",
+            expect_constraints=["afternoon|tarde"]),
+    NERCase(id="neg_except",                     # a refusal without the word "no"
+            input="pode ser qualquer professor menos o Ícaro",
+            expect_negation=["caro"], expect_entities=["caro"]),
+    NERCase(id="neg_audio",                      # a refusal and a limit
+            input="não precisa mandar áudio, só texto",
+            expect_negation=["audio|áudio"], expect_constraints=["text"]),
 ]

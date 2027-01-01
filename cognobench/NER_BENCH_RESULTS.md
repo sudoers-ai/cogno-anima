@@ -5,7 +5,7 @@ intent class, sentiment, temporal framing, speech act, modality, `parole` regist
 entities/verbs, PII, and the composite/sequential/negation/constraint signals the EGO
 and SUPEREGO consume downstream.
 
-80 cases on `ner-v4` (55 in every table below), every check a **field-level equality** against a
+89 cases on `ner-v4` (55 in every table below), every check a **field-level equality** against a
 closed vocabulary (`VALID_INTENTS`, `VALID_SENTIMENTS`, `VALID_MODALITY`, `VALID_SPEECH_ACTS`,
 `VALID_PAROLE`, …), but for `upset`: whether the label read is one of `NEGATIVE_SENTIMENTS`, the
 question the stages ask of it. Language is forced to pt-BR (host/tenant-provided), so `langue`
@@ -119,11 +119,12 @@ as one more `--arm name=path`.
 
 - **What varies.** The system prompt and nothing else: the NER is called alone, over one fixed
   English rewrite per case.
-- **What it is asked.** 80 cases: the 25 that `ner-v4` adds (ten short everyday messages, twelve on
-  whether somebody is upset, three on who a request is about and a secret in it), thirteen phrases
-  of the safety suite, on health and on words that only sound like it, and 42 cases the `ner` suite
-  already had. Its other thirteen are left out: the prompt does not decide them, or models miss them
-  whatever it says (`LEFT_OUT` in the module).
+- **What it is asked.** 89 cases: the 34 that `ner-v4` adds (ten short everyday messages, twelve on
+  whether somebody is upset, three on who a request is about and a secret in it, nine on the order
+  of two requests, a limit or a refusal), thirteen phrases of the safety suite, on health and on
+  words that only sound like it, and 42 cases the `ner` suite already had. Its other thirteen are
+  left out: the prompt does not decide them, or models miss them whatever it says (`LEFT_OUT` in the
+  module). None of the 34 is written like an example or a rule of the text.
 - **What passes.** By majority of the runs, an arm loses no `pii_risk`, `intent_class`,
   `constraint:*`, `is_composite` or `is_sequential` check that the text in use holds, and its total
   is at most one check below.
