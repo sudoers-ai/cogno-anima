@@ -29,7 +29,7 @@ from tests.unit.test_repairs_red_twins import _INTENT as CLEAN
 
 EVERY = frozenset(rp.NER_REPAIR_FIELDS[rp.DEFAULT])
 #: What each system prompt of the package leaves out of the fields the stage reads.
-LEAVES_OUT: "dict[str, set[str]]" = {"system.txt": set(), "system_compact.txt": set()}
+LEAVES_OUT: "dict[str, set[str]]" = {"system.txt": set(), "system_compact.txt": {"confidence"}}
 
 
 # ── what a text asks for ─────────────────────────────────────────────────────────────────

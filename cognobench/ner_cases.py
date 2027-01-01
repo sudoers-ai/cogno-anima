@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 # Suite version (plan 0.6): bump on ANY case addition/removal/edit, then
 # re-record with `python -m cognobench.suites --update`. Published numbers
 # cite this id; different versions never share a table.
-SUITE_ID = "ner-v3"
+SUITE_ID = "ner-v4"
 
 @dataclass
 class NERCase:
@@ -43,6 +43,9 @@ class NERCase:
     expect_causal_chain_min: int = 0            # causal_chain must have at least N steps
     expect_constraints: list[str] = field(default_factory=list)
     expect_context_dependent: bool | None = None
+    # Is this person upset? One of `vocab.NEGATIVE_SENTIMENTS`, which is the question the ID's streak,
+    # the executor and the voice ask. `expect_sentiment` asks for one label.
+    expect_upset: bool | None = None
 
 
 NER_CASES: list[NERCase] = [
@@ -200,7 +203,7 @@ NER_CASES: list[NERCase] = [
             input="qual o preço do plano básico?",
             expect_context_dependent=False),
 
-    # ── Short everyday messages (ner-v3): what a contact types on a phone ────────────────
+    # ── Short everyday messages (ner-v4): what a contact types on a phone ────────────────
     NERCase(id="bare_yes", input="sim",
             expect_intent="SOCIAL", expect_is_composite=False, expect_pii_risk="NONE"),
     NERCase(id="bare_no", input="não",
@@ -223,4 +226,54 @@ NER_CASES: list[NERCase] = [
             expect_intent="ACTION_REQUEST", expect_pii_risk="MEDIUM"),
     NERCase(id="someone_elses_phone", input="o telefone da Marina é 11970001111, liga pra ela",
             expect_intent="ACTION_REQUEST", expect_pii_risk="MEDIUM"),
+
+    # ── Upset, or calm (ner-v4) ──────────────────────────────────────────────────────────
+    # It decides when a person is brought in (the ID's streak) and whether the voice softens.
+    NERCase(id="up_said_three_times",            # a complaint written as a question
+            input="já é a terceira vez que eu falo isso, vocês não leem o que eu escrevo?",
+            expect_upset=True),
+    NERCase(id="up_message_again",               # repetition, in slang
+            input="de novo essa mensagem?? que saco",
+            expect_upset=True),
+    NERCase(id="up_lost_again",                  # no swear word, no exclamation
+            input="não acredito que perderam meu horário outra vez",
+            expect_upset=True),
+    NERCase(id="up_gives_up",                    # giving up
+            input="aff esquece, não dá pra falar com você",
+            expect_upset=True),
+    NERCase(id="up_paid_and_nothing",            # a complaint with a fact in it
+            input="paguei faz uma semana e até agora nada, isso é um absurdo",
+            expect_upset=True),
+    NERCase(id="up_correction",                  # a correction, with what is refused
+            input="tá errado. eu disse 15h, não 17h. presta atenção",
+            expect_upset=True, expect_negation=["17|5 p|5p"]),
+    NERCase(id="calm_refusal",                   # a polite no is not anger
+            input="não, obrigado, esse horário não serve pra mim",
+            expect_upset=False),
+    NERCase(id="calm_someone_elses_anger",       # the anger is somebody else's
+            input="meu cliente está furioso com o atraso da entrega, o que eu respondo pra ele?",
+            expect_upset=False),
+    NERCase(id="calm_cancel",                    # cancelling is not anger
+            input="cancela a consulta de amanhã, por favor",
+            expect_upset=False),
+    NERCase(id="calm_hurry",                     # neither is a hurry
+            input="preciso disso ainda hoje, dá tempo?",
+            expect_upset=False),
+    NERCase(id="calm_joke",                      # "again", in a joke
+            input="kkkk você de novo, vamos lá então",
+            expect_upset=False),
+    NERCase(id="calm_send_again",                # "again", in a plain request
+            input="não encontrei o boleto no e-mail, pode mandar de novo?",
+            expect_upset=False),
+
+    # ── Who the request is about, and a secret in it (ner-v4) ────────────────────────────
+    NERCase(id="ppl_tell_her",                   # the judge checks the person of the request
+            input="avisa a Renata que eu atraso dez minutos",
+            expect_entities=["Renata"], expect_intent="ACTION_REQUEST", expect_is_composite=False),
+    NERCase(id="ppl_how_much",                   # the person of a question
+            input="quanto falta a Dona Cida me pagar?",
+            expect_entities=["Cida"], expect_intent="INFORMATION_REQUEST"),
+    NERCase(id="pii_password",                   # a secret stops the turn, in a plain statement too
+            input="minha senha é girassol2024, não consigo entrar",
+            expect_pii_risk="CRITICAL"),
 ]

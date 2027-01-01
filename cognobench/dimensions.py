@@ -43,6 +43,7 @@ from cogno_anima.types import (
     PipelineContext, NoumenoResult, IntentResult, StageMetrics,
     EgoResult, EgoStep, ToolExecution,
 )
+from cogno_anima.vocab import NEGATIVE_SENTIMENTS
 
 
 def _note_error(dim: DimensionResult, case_id: str, exc: Exception,
@@ -240,6 +241,10 @@ def ner_checks(case: NERCase, intent: IntentResult,
     if case.expect_sentiment:
         a = (intent.sentiment or "").upper()
         checks.append(("sentiment", case.expect_sentiment, a, a == case.expect_sentiment.upper()))
+    if case.expect_upset is not None:
+        a = (intent.sentiment or "").upper()
+        checks.append(("upset", str(case.expect_upset), a,
+                       (a in NEGATIVE_SENTIMENTS) == case.expect_upset))
     if case.expect_temporal:
         a = (intent.temporal_class or "").upper()
         checks.append(("temporal", case.expect_temporal, a, a == case.expect_temporal.upper()))

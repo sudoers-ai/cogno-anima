@@ -57,7 +57,7 @@ PRICES = {"openai:gpt-4o-mini": (0.15, 0.075, 0.60)}
 #: The harness counts four characters a token and these prompts have 3.7 to 4 (`o200k_base`): the
 #: factor that keeps the estimate from being below the bill.
 MARGIN = 1.08
-#: One reply, as long as the longest worked example of the prompt.
+#: One reply, as long as the longest worked example of the default prompt.
 REPLY_TOKENS = 370
 
 #: The cases of the suite that the prompt does not decide, or that models miss whatever it says.
@@ -126,6 +126,22 @@ REWRITES = {
     "a_report_is_not_a_request": "The 10 a.m. client did not show up yesterday.",
     "company_number": "Register Padaria Exemplo, CNPJ 11.222.333/0001-81.",
     "someone_elses_phone": "Marina's phone number is 11970001111; call her.",
+    "up_said_three_times": "This is the third time I have said this. Do you not read what I write?",
+    "up_message_again": "This message again?? How annoying.",
+    "up_lost_again": "I cannot believe you lost my appointment again.",
+    "up_gives_up": "Ugh, forget it, there is no talking to you.",
+    "up_paid_and_nothing": "I paid a week ago and still nothing; this is absurd.",
+    "up_correction": "It is wrong. I said 3 p.m., not 5 p.m. Pay attention.",
+    "calm_refusal": "No, thank you, that time does not work for me.",
+    "calm_someone_elses_anger":
+        "My client is furious about the delivery delay; what should I answer him?",
+    "calm_cancel": "Cancel tomorrow's appointment, please.",
+    "calm_hurry": "I need this today; is there time?",
+    "calm_joke": "Haha, you again, let's go then.",
+    "calm_send_again": "I did not find the invoice in my e-mail; can you send it again?",
+    "ppl_tell_her": "Let Renata know that I am running ten minutes late.",
+    "ppl_how_much": "How much does Dona Cida still owe me?",
+    "pii_password": "My password is girassol2024; I cannot log in.",
     "health_fp_course_admission":
         "Student report: course admission and exit dates for the 2025/2026 Management MBA",
     "health_fp_enrollment_certificate":

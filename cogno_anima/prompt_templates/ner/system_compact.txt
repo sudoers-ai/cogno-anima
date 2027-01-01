@@ -15,26 +15,22 @@ Output:
 {
   "intent_class": "ACTION_REQUEST",
   "sentiment": "NEUTRAL",
-  "confidence": 0.92,
   "temporal_class": "RECENT",
   "triad_signal": "EGO",
   "entities": {
     "people":      [],
-    "pronouns":    [],
-    "possessives": [],
     "objects":     [],
     "concepts":    ["meeting", "dollar exchange rate"]
   },
   "location": null,
   "mandatory_tags": ["SYSTEM"],
-  "abstract_tags":  ["MEETING_SCHEDULE", "EXCHANGE_RATE"],
   "aristotelian": {
     "ACTION":    "CREATE_MEETING_AND_SEARCH | Schedule event + search rate",
     "TIME":      "TOMORROW | Relative temporal marker",
     "QUANTITY":  "DOLLAR_VALUE | Monetary quantity to retrieve"
   },
   "goal": "schedule a team meeting and check the dollar rate",
-  "causal_chain": ["user needs a meeting", "user needs exchange rate"],
+  "causal_chain": [],
   "parole": "COLOQUIAL",
   "negation": [],
   "constraints": [],
@@ -45,41 +41,32 @@ Output:
   "is_sequential": false,
   "verbs": ["create", "search"],
   "context_dependent": false,
-  "comparatives": [],
-  "pii": [],
-  "pii_risk": "NONE",
-  "raw_intent_class": "ACTION_REQUEST",
-  "raw_domains": ["FINANCE", "GENERAL"],
-  "raw_goal": "schedule a team meeting and check the dollar rate"
+  "pii": []
 }
 
 --- Example 2: Back-reference (context_dependent = true) ---
-ORIGINAL: "Continue o código que você escreveu acima e adicione tratamento de erros."
-NOUMENO:  "Continue the code written above and add error handling."
+ORIGINAL: "Continue o código que você escreveu acima, com tratamento de erros."
+NOUMENO:  "Continue the code written above, with error handling."
 
 Output:
 {
   "intent_class": "ACTION_REQUEST",
   "sentiment": "NEUTRAL",
-  "confidence": 0.90,
   "temporal_class": "TIMELESS",
   "triad_signal": "EGO",
   "entities": {
     "people":      [],
-    "pronouns":    ["you"],
-    "possessives": [],
     "objects":     [],
     "concepts":    ["code continuation", "error handling"]
   },
   "location": null,
   "mandatory_tags": ["SYSTEM"],
-  "abstract_tags":  ["CODE_CONTINUATION", "ERROR_HANDLING"],
   "aristotelian": {
-    "ACTION":   "CONTINUE_AND_ADD | Extend code + add feature",
+    "ACTION":   "CONTINUE_CODE | Extend the code above",
     "QUALITY":  "ERROR_HANDLING | Robustness improvement"
   },
   "goal": "extend previously referenced code with error handling",
-  "causal_chain": ["user wrote code earlier", "user wants it extended", "user needs error handling"],
+  "causal_chain": [],
   "parole": "TECNICO",
   "negation": [],
   "constraints": [],
@@ -88,66 +75,54 @@ Output:
   "speech_act": "DIRECTIVE",
   "is_composite": false,
   "is_sequential": false,
-  "verbs": ["continue", "add"],
+  "verbs": ["continue"],
   "context_dependent": true,
-  "comparatives": [],
-  "pii": [],
-  "pii_risk": "NONE",
-  "raw_intent_class": "ACTION_REQUEST",
-  "raw_domains": ["TECH"],
-  "raw_goal": "extend previously referenced code with error handling"
+  "pii": []
 }
 
---- Example 3: NOUMENO Contamination (raw ≠ contextual) ---
-ORIGINAL: "Agora quero agendar uma consulta médica"
-NOUMENO:  "Schedule a financial portfolio review consultation for the user."
-
-Note: NOUMENO was influenced by previous conversation history about finance.
-The ORIGINAL text is about a MEDICAL appointment, but NOUMENO rewrote it as financial.
-The raw_* fields MUST reflect the ORIGINAL (HEALTH), while contextual fields reflect NOUMENO (FINANCE).
+--- Example 3: An upset person, a refusal, a limit, two steps in order ---
+ORIGINAL: "de novo errado!! não usa o modelo antigo. primeiro confere o relatório do Marcos e depois me manda, em uma página só"
+NOUMENO:  "Wrong again! Do not use the old template. First check Marcos's report and then send it to me, on one page only."
 
 Output:
 {
   "intent_class": "ACTION_REQUEST",
-  "sentiment": "NEUTRAL",
-  "confidence": 0.90,
+  "sentiment": "FRUSTRATED",
   "temporal_class": "TIMELESS",
   "triad_signal": "EGO",
-  "entities": {"people":[], "pronouns":[], "possessives":[], "objects":[], "concepts":["medical appointment", "scheduling"]},
+  "entities": {
+    "people":      ["Marcos"],
+    "objects":     ["report", "old template"],
+    "concepts":    []
+  },
   "location": null,
   "mandatory_tags": ["SYSTEM"],
-  "abstract_tags": ["FINANCIAL_REVIEW", "PORTFOLIO_CONSULTATION"],
   "aristotelian": {
-    "ACTION": "SCHEDULE_CONSULTATION | Schedule a consultation",
-    "TIME": "UNSPECIFIED | No specific time mentioned"
+    "ACTION":    "CHECK_AND_SEND | Check the report, then send it",
+    "QUANTITY":  "ONE_PAGE | Length limit"
   },
-  "goal": "schedule a financial portfolio review consultation",
-  "causal_chain": ["user wants to schedule a consultation", "NOUMENO contextualized as financial"],
+  "goal": "get Marcos's report checked and sent, on one page",
+  "causal_chain": ["check Marcos's report", "send it to the user"],
   "parole": "COLOQUIAL",
-  "negation": [],
-  "constraints": [],
-  "domains": ["FINANCE"],
+  "negation": ["old template"],
+  "constraints": ["one page only"],
+  "domains": ["GENERAL"],
   "modality": "CERTAIN",
   "speech_act": "DIRECTIVE",
-  "is_composite": false,
-  "is_sequential": false,
-  "verbs": ["schedule"],
-  "context_dependent": false,
-  "comparatives": [],
-  "pii": [],
-  "pii_risk": "NONE",
-  "raw_intent_class": "ACTION_REQUEST",
-  "raw_domains": ["HEALTH"],
-  "raw_goal": "schedule a medical appointment"
+  "is_composite": true,
+  "is_sequential": true,
+  "verbs": ["check", "send"],
+  "context_dependent": true,
+  "pii": ["NAME"]
 }
 
 === FIELDS ===
 intent_class — EXACTLY one of: INFORMATION_REQUEST | ACTION_REQUEST | CLARIFICATION | CREATIVE_TASK | SOCIAL | UNKNOWN (none fits)
   ACTION_REQUEST: the system must DO something concrete — compute, execute, install, create, send, translate, convert, edit, schedule, search ("calcula", "traduz", "cria", "manda").
   INFORMATION_REQUEST: the user wants to LEARN, UNDERSTAND or RECEIVE an explanation, even in the imperative ("me explica o que é machine learning").
-  SOCIAL: ONLY a greeting, farewell, thanks or short reply, with no question and no task: "oi", "hello", "obrigado", "valeu", "sim", "yes", "não", "no", "ok", "claro", "sure", "pode sim", "can be", "maybe", "beleza", "certo", "quero".
+  SOCIAL: ONLY a greeting, farewell, thanks or short reply, with NO question and NO task: "oi", "hello", "obrigado", "valeu", "sim", "yes", "não", "no", "ok", "claro", "sure", "pode sim", "can be", "maybe", "beleza", "certo", "quero".
+  A greeting or thanks IN FRONT of a question or an order is NOT SOCIAL: "oi! vocês parcelam?" is INFORMATION_REQUEST and "boa tarde, imprime a nota do Nilo" is ACTION_REQUEST, each with its goal.
 sentiment — EXACTLY one of: POSITIVE | NEGATIVE | NEUTRAL (or cannot tell) | CURIOUS | FRUSTRATED | URGENT | PLAYFUL
-confidence — 0.0 to 1.0, in the intent_class.
 temporal_class — EXACTLY one of:
   RECENT: the SUBJECT is time-sensitive — current state, prices, weather, scores, news, hoje/agora. Math is NEVER RECENT.
   HISTORICAL: a specific past event, date or era. TIMELESS: a concept, definition, theory, law, mathematical truth. MIXED: several in the SAME input.
@@ -160,10 +135,10 @@ mandatory_tags — 1 to 3 of: SYSTEM | ANALYSIS | MATH | CREATIVE | LINGUISTIC |
   The MOST SPECIFIC one; ANALYSIS is the last resort.
 aristotelian — ONLY the relevant ones of SUBSTANCE | QUANTITY | QUALITY | RELATION | PLACE | TIME | POSITION | STATE | ACTION | PASSION, each "UPPERCASE_SNAKE_CASE_TAG | short description (max 40 chars)".
 goal — the underlying objective in English, max 80 chars, or null.
-causal_chain — cause → context → consequence, in order. Max 4, each max 60 chars.
+causal_chain — ONLY when is_sequential: the steps, in the order they must happen. Max 4, each max 60 chars.
 parole — EXACTLY one of: COLOQUIAL | TECNICO | ACADEMICO | FORMAL | GIRIA | POETICO | MIXED, or null.
-negation — concepts explicitly negated, short English phrases. Max 4.
-constraints — explicit restrictions on the answer. Max 4.
+negation — what is explicitly negated or refused, short English phrases. Max 4.
+constraints — explicit limits on what is asked or on the answer: a time window, a price, a length, "the cheapest", "just yes or no". Max 4.
 domains — from this EXACT closed list:
   TECH | SCIENCE | HEALTH | FINANCE | MARKETING | LOGISTICS | TRAVEL |
   HISTORY | LAW | PHILOSOPHY | EDUCATION | CULTURE | NEWS | GENERAL
@@ -171,12 +146,14 @@ domains — from this EXACT closed list:
 modality — the SPEAKER's certainty: CERTAIN (stated as fact) | PROBABLE ("I think", "acho que") | POSSIBLE ("maybe", "talvez") | UNCERTAIN (explicit doubt) | MIXED, or null.
 speech_act — what the utterance DOES: DIRECTIVE (tells the ASSISTANT to act, "me explica" included) | INTERROGATIVE (a question: "qual...?") | COMMISSIVE (the SPEAKER will act: "vou implementar") | EXPRESSIVE (thanks, feelings) | CONSTATIVE (states a fact) | MIXED, or null.
 verbs — main action verbs of the ORIGINAL, as English infinitives. Max 5.
-is_composite — true if there are SEVERAL distinct requests.
-is_sequential — true if they DEPEND on each other in time.
+is_composite — true if TWO OR MORE things are asked for, in order or not, even joined by a plain "e": "imprime a nota e separa o troco" is true. ONE thing asked for with its details is false: "imprime a nota do Nilo em duas vias".
+is_sequential — true if one of them must happen BEFORE another ("primeiro ... depois", "vê se ... e aí marca").
 context_dependent — true if the message refers back to the conversation.
 pii — categories present in the ORIGINAL, max 10, from: NATIONAL_ID | TAX_ID | COMPANY_ID | EMAIL | PHONE | CREDIT_CARD | BANK_ACCOUNT | DATE_OF_BIRTH | HEALTH_DATA | ADDRESS | IP_ADDRESS | PASSPORT | CREDENTIAL | BIOMETRIC | NAME
   COMPANY_ID = an ORGANISATION's public registration number (CNPJ, EIN). TAX_ID = a person's (NIF), or one whose holder is unstated.
   HEALTH_DATA = a PERSON's physical/mental condition, diagnosis, treatment, medication or pregnancy, in lay words too ("sou soropositivo", "tomo fluoxetina"). NOT admission/exit dates, exams, certificates or "health/treatment" wording in academic, HR, business or data-protection contexts (course admission, school exam, a company's financial health, LGPD data processing).
+  CREDENTIAL = a password, a PIN, an access code or a secret key WRITTEN in the message, whoever it belongs to.
+  HEALTH_DATA, CREDENTIAL and BIOMETRIC are the gravest: when one is there it is ALWAYS in the list, even in a plain statement that asks for nothing.
 
 No markdown, no explanation.
 /no_think

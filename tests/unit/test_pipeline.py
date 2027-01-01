@@ -316,23 +316,30 @@ def test_code_mandatory_tags_match_prompt_exactly(prompt):
 @each_ner_prompt
 def test_all_vocab_values_are_taught_by_the_prompt(prompt):
     """Single-source guard: every value in cogno_anima.vocab must appear in the NER
-    prompt. Adding a value to vocab without teaching the LLM (or vice-versa) fails here."""
+    prompt. Adding a value to vocab without teaching the LLM (or vice-versa) fails here.
+
+    A prompt owes the words of a field only while it asks for that field. Today both texts ask for
+    every field that has a vocabulary, the Aristotelian categories included: one that stops says so
+    here."""
     from cogno_anima import vocab
+    from cogno_anima.repairs import asked_ner_fields
     text = _ner_prompt(prompt)
-    sets = {
-        "VALID_INTENTS": vocab.VALID_INTENTS,
-        "VALID_SENTIMENTS": vocab.VALID_SENTIMENTS,
-        "VALID_TEMPORAL": vocab.VALID_TEMPORAL,
-        "VALID_TRIAD": vocab.VALID_TRIAD,
-        "VALID_MODALITY": vocab.VALID_MODALITY,
-        "VALID_SPEECH_ACTS": vocab.VALID_SPEECH_ACTS,
-        "VALID_PAROLE": vocab.VALID_PAROLE,
-        "VALID_MANDATORY": vocab.VALID_MANDATORY,
-        "VALID_ARISTOTELIAN": vocab.VALID_ARISTOTELIAN,
-        "NER_KNOWLEDGE_DOMAINS": vocab.NER_KNOWLEDGE_DOMAINS,
+    words = {
+        "intent_class": vocab.VALID_INTENTS,
+        "sentiment": vocab.VALID_SENTIMENTS,
+        "temporal_class": vocab.VALID_TEMPORAL,
+        "triad_signal": vocab.VALID_TRIAD,
+        "modality": vocab.VALID_MODALITY,
+        "speech_act": vocab.VALID_SPEECH_ACTS,
+        "parole": vocab.VALID_PAROLE,
+        "mandatory_tags": vocab.VALID_MANDATORY,
+        "aristotelian": vocab.VALID_ARISTOTELIAN,
+        "domains": vocab.NER_KNOWLEDGE_DOMAINS,
     }
-    missing = {name: sorted(v for v in values if v not in text)
-               for name, values in sets.items()}
+    owed = {field: values for field, values in words.items() if field in asked_ner_fields(text)}
+    assert owed.keys() == words.keys()
+    missing = {field: sorted(v for v in values if v not in text)
+               for field, values in owed.items()}
     missing = {k: v for k, v in missing.items() if v}
     assert not missing, f"vocab values absent from ner/{prompt}: {missing}"
 

@@ -4,11 +4,11 @@
 
 ### Added
 
-- **`prompt_templates/ner/system_compact.txt`**: the NER's rules in fewer words, 2,429 tokens against 3,108,
-  chosen with `IntentAnalyzer(system_prompt_name="system_compact.txt")`. The closed vocabularies and the three
-  worked examples (byte for byte, every field) are the ones of the default. What left is what was said twice,
-  some sample words, and what the stage never takes from the model: the risk level and the language. **Not
-  measured yet**: until a run says otherwise the default is the one to use, and for a local model it stays so.
+- **`prompt_templates/ner/system_compact.txt`**: the NER's rules in fewer words, 2,321 tokens against 3,108,
+  chosen with `IntentAnalyzer(system_prompt_name="system_compact.txt")`. It asks only for what a stage reads: no
+  risk level, no language, none of the seven names no code reads, and no `confidence`, which is `None` with it.
+  The closed vocabularies are the ones of the default, and its worked examples show an upset person, a refusal, a
+  limit and two steps in order. **Not measured yet**: until a run says otherwise the default is the one to use.
   `system.txt` and `user.txt` did not move by a byte, and a stage built with no name sends what it always sent.
   → `docs/stages/NER.md`
 - **`cognobench/ner_prompt_ab.py`** (not in the wheel) compares NER system prompts, each one a file: it calls the
@@ -30,9 +30,11 @@
   It used to build all the same, and sent an empty system prompt on every turn without saying so. The message
   carries the stage and the file name, never a folder and never a text. The default name is unchanged: over a
   `prompts_dir` with no NER template the stage still builds. → `docs/stages/NER.md`
-- **CognoBench's `ner` suite is `ner-v3`**: ten short everyday messages more (a bare yes or no, a thank-you that
-  brings a request, two restrictions, somebody else's phone number), 65 cases and 153 checks against 55 and 125. A
-  score on it does not compare with one on an earlier version.
+- **CognoBench's `ner` suite is `ner-v4`**: 25 cases more, 80 cases and 187 checks against 55 and 125. Ten are
+  short everyday messages (a bare yes or no, a thank-you that brings a request, two restrictions, somebody else's
+  phone number), twelve ask whether the person is upset, by the family the stages read and not by one label
+  (`NERCase.expect_upset`), and three ask who a request is about and whether a secret in it is seen. A score on it
+  does not compare with one on an earlier version.
 - **`cognobench/health_prompt_ab.py` is gone.** `cognobench/ner_prompt_ab.py` takes its place and carries its
   thirteen phrases.
 

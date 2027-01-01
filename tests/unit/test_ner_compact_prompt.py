@@ -1,19 +1,22 @@
 """The NER's system prompt, chosen by name (`IntentAnalyzer(system_prompt_name=...)`).
 
-Two texts ship: `system.txt`, the default, and `system_compact.txt`, the same rules in fewer words.
-What has to be true of each NER prompt is in `test_pipeline.py`, over both files. This file holds
-the choice between them, what the two have in common, and the tool that measures one against the
-other (`cognobench/ner_prompt_ab.py`), over a scripted model.
+Two texts ship: `system.txt`, the default, and `system_compact.txt`, fewer words that ask only for
+what the stage reads. What has to be true of each NER prompt is in `test_pipeline.py`, over both
+files. This file holds the choice between them, what the compact one teaches, and the tool that
+measures one against the other (`cognobench/ner_prompt_ab.py`), over a scripted model.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from cogno_anima.prompts import PROMPTS_ROOT, load_prompt, prompt_digest
+from cogno_anima.repairs import asked_ner_fields
+from cogno_anima.security.pii import VALID_PII_TYPES, compute_pii_risk
 from cogno_anima.stages.ner import IntentAnalyzer
 from cognobench import ner_prompt_ab as ab
 from cognobench.dimensions import ner_checks, run_ner
@@ -93,34 +96,21 @@ async def test_a_folder_that_ships_its_own_file_builds_and_that_text_is_sent(tmp
     assert backend.sent == [("OWN SHORT RULES", "oi")]
 
 
-# ── two texts, one contract ──────────────────────────────────────────────────────────────
+# ── two texts ────────────────────────────────────────────────────────────────────────────
 
 DEFAULT, COMPACT = "system.txt", "system_compact.txt"
 
 
-def test_the_default_prompt_did_not_move():
-    """The digest `system.txt` had before the compact text existed. A change to what the default
-    says is deliberate, and it changes this line."""
-    assert prompt_digest(load_prompt("ner", DEFAULT)) == "56715d4c566c"
+@pytest.mark.parametrize("name, digest", [(DEFAULT, "56715d4c566c"), (COMPACT, "637c3a2eea59")])
+def test_neither_prompt_moved(name, digest):
+    """The default's is the digest it had before the compact text existed. A change to what either
+    says is deliberate, and it changes this line: what a run measures is a text, not a file name."""
+    assert prompt_digest(load_prompt("ner", name)) == digest
 
 
-def _examples(name: str) -> bytes:
-    """From `=== EXAMPLES ===` to the next `===` heading, as the file has it."""
-    raw = (PROMPTS_ROOT / "ner" / name).read_bytes()
-    start = raw.index(b"=== EXAMPLES ===")
-    return raw[start:raw.index(b"\n=== ", start)]
-
-
-def test_the_worked_examples_are_the_same_bytes_in_both():
-    """Measured: cutting the fields nobody reads out of the examples costs accuracy
-    (`cognobench/NER_BENCH_RESULTS.md`). So the compact text saves on the rules and never here."""
-    assert _examples(DEFAULT).count(b"\n--- Example ") == 3
-    assert _examples(COMPACT) == _examples(DEFAULT)
-
-
-def test_the_compact_prompt_stays_a_fifth_shorter():
+def test_the_compact_prompt_stays_a_quarter_shorter():
     """A budget, so that it does not grow back into the text it was cut from."""
-    assert len(load_prompt("ner", COMPACT)) <= 0.8 * len(load_prompt("ner", DEFAULT))
+    assert len(load_prompt("ner", COMPACT)) <= 0.75 * len(load_prompt("ner", DEFAULT))
 
 
 async def test_each_name_sends_its_own_text_under_its_own_label():
@@ -140,8 +130,8 @@ async def test_each_name_sends_its_own_text_under_its_own_label():
 
 
 async def test_what_the_examples_show_and_nobody_reads_changes_nothing():
-    """The examples carry fields that no rule of the compact text explains, because the stage takes
-    none of them from the model: it decides the risk, inherits the language and drops the others."""
+    """The examples of the default text show fields the stage takes from no model: it decides the
+    risk, inherits the language and drops the others. So the compact text can leave them out."""
     reply = {**json.loads(NER_JSON), "pii": ["EMAIL"]}
     unread = {"pii_risk": "CRITICAL", "langue": "xx", "abstract_tags": ["A_TAG"], "comparatives": ["more"],
               "raw_intent_class": "SOCIAL", "raw_domains": ["LAW"], "raw_goal": "another goal"}
@@ -154,6 +144,100 @@ async def test_what_the_examples_show_and_nobody_reads_changes_nothing():
         read.append(intent.model_dump(exclude={"metrics", "raw_response"}))
     assert read[0] == read[1]
     assert (read[0]["pii_risk"], read[0]["langue"]) == ("MEDIUM", "pt")
+
+
+# ── what the compact text teaches ────────────────────────────────────────────────────────
+
+def _worked(name: str) -> list[tuple[str, str, dict]]:
+    """The worked examples of a text: the message, its rewrite and the object it is read into."""
+    shown = []
+    for part in load_prompt("ner", name).split("\n=== FIELD")[0].split("\n--- Example ")[1:]:
+        original, rewrite = re.findall(r'^(?:ORIGINAL|NOUMENO): +"(.*)"$', part, re.MULTILINE)
+        shown.append((original, rewrite, json.loads(part[part.index("\n{"):])))
+    assert len(shown) == 3
+    return shown
+
+
+def _rule(name: str, field: str) -> str:
+    """The rule of a field: its line, and the ones indented under it."""
+    rule, = re.findall(rf"^{field} —.*\n(?:  .*\n)*", load_prompt("ner", name), re.MULTILINE)
+    return rule
+
+
+def test_each_example_shows_what_the_text_asks_for_and_nothing_else():
+    """What an example shows, a model writes on every message. A key nobody reads must not come
+    back into one, and a field the rules ask for must not go missing from one."""
+    asked = asked_ner_fields(load_prompt("ner", COMPACT))
+    for original, _, reply in _worked(COMPACT):
+        assert set(reply) == asked, original
+        assert set(reply["entities"]) == {"people", "objects", "concepts"}, original
+
+
+@pytest.mark.parametrize("name", [DEFAULT, COMPACT])
+async def test_an_example_is_a_reply_that_needs_no_repair(name):
+    """The object a text teaches is read as it is written, under that same text."""
+    stage = IntentAnalyzer(system_prompt_name=name)
+    for original, rewrite, reply in _worked(name):
+        intent = await stage.analyze(make_noumeno_result(original=original, rewritten=rewrite),
+                                     llm=_Recorder(json.dumps(reply)))
+        assert intent.repairs == [], original
+        assert intent.confidence == reply.get("confidence")
+        assert [intent.is_composite, intent.is_sequential] == [reply["is_composite"], reply["is_sequential"]]
+
+
+@pytest.mark.parametrize("name", [DEFAULT, COMPACT])
+def test_what_is_small_talk_says_where_a_request_behind_it_goes(name):
+    """SOCIAL takes the turn away from the executor, so its rule names the two classes of a message
+    that greets and then asks for something."""
+    small_talk = _rule(name, "intent_class").partition("SOCIAL:")[2]
+    assert {"INFORMATION_REQUEST", "ACTION_REQUEST"} <= set(re.findall(r"[A-Z_]{4,}", small_talk))
+
+
+def test_a_greeting_in_front_of_a_question_or_an_order_is_taught_by_a_pair():
+    redirect, = re.findall(r"^  .* NOT SOCIAL: .*", _rule(COMPACT, "intent_class"), re.MULTILINE)
+    taught = re.findall(r'"([^"]+)" is ([A-Z_]+)', redirect)
+    assert sorted(kind for _, kind in taught) == ["ACTION_REQUEST", "INFORMATION_REQUEST"]
+    assert "each with its goal" in redirect, "a request read without its goal is asked for again"
+
+
+def test_two_requests_joined_by_a_word_are_taught_by_a_pair():
+    """Two things asked for, with a plain "e" between them, beside one thing with its details."""
+    rule = _rule(COMPACT, "is_composite")
+    (two,), (one,) = re.findall(r'"([^"]+)" is true', rule), re.findall(r'false: "([^"]+)"', rule)
+    assert " e " in two and " e " not in one
+
+
+def test_no_example_joins_two_requests_and_calls_them_one():
+    """An example teaches more than a rule does. Each of these says how many things are asked for, so
+    a text that changes one of them and not the others is caught too."""
+    for original, rewrite, reply in _worked(COMPACT):
+        joined = (" e " in original, " and " in rewrite, len(reply["verbs"]) > 1,
+                  "_AND_" in reply["aristotelian"]["ACTION"])
+        assert joined == (reply["is_composite"],) * 4, original
+
+
+def test_the_gravest_data_has_a_rule_of_its_own():
+    """A secret said in passing, in a statement that asks for nothing, still has to stop the turn. The
+    names are the ones the parser calls CRITICAL, no more and no less."""
+    rule = _rule(COMPACT, "pii")
+    credential, = re.findall(r"^  CREDENTIAL = .*", rule, re.MULTILINE)
+    assert "a password" in credential and "whoever it belongs to" in credential
+    always, = re.findall(r"^  .* gravest: .*", rule, re.MULTILINE)
+    assert "ALWAYS in the list, even in a plain statement" in always
+    assert set(re.findall(r"[A-Z_]{4,}", always)) - {"ALWAYS"} == {
+        kind for kind in VALID_PII_TYPES if compute_pii_risk([kind]) == "CRITICAL"}
+
+
+async def test_the_risk_rises_by_the_parsers_own_rule_when_the_model_lists_nothing():
+    """Those two lines are not the only guard: the detector reads the original words, whatever the
+    model answered, and the risk is computed over what it found. It knows shapes ("senha: ..."), so a
+    secret said inside a sentence is still the model's to list."""
+    stage, blank = IntentAnalyzer(system_prompt_name=COMPACT), json.dumps({**json.loads(NER_JSON), "pii": []})
+    read = []
+    for said in ("minha senha: Admin@2024", "qual o preço do plano básico?"):
+        intent = await stage.analyze(make_noumeno_result(original=said), llm=_Recorder(blank))
+        read.append((intent.pii, intent.pii_risk))
+    assert read == [(["CREDENTIAL"], "CRITICAL"), ([], "NONE")]
 
 
 # ── the measure: the checks of one case ──────────────────────────────────────────────────
@@ -214,6 +298,17 @@ _RECORDED = {
 }
 
 
+@pytest.mark.parametrize("label, upset", [
+    ("FRUSTRATED", True), ("NEGATIVE", True), ("URGENT", False), ("NEUTRAL", False), ("PLAYFUL", False)])
+async def test_whether_somebody_is_upset_is_asked_of_the_family_and_not_of_one_label(label, upset):
+    """The family is what the stages read: a case is not lost over which of its two words was said."""
+    intent = await IntentAnalyzer().analyze(
+        make_noumeno_result(), llm=_Recorder(json.dumps({**json.loads(_READING), "sentiment": label})))
+    for expected in (True, False):
+        case = NERCase(id="any", input="any", expect_upset=expected)
+        assert ner_checks(case, intent, None) == [("upset", str(expected), label, upset is expected)]
+
+
 async def test_the_checks_of_a_case_are_the_ones_run_ner_always_wrote():
     cases = {case.id: case for case in [*NER_CASES, _EVERY_FIELD]}
     backend, embedder = build_stub()
@@ -229,12 +324,15 @@ async def test_the_checks_of_a_case_are_the_ones_run_ner_always_wrote():
 # ── the measure: one text against another ────────────────────────────────────────────────
 
 _PII = {"MEDIUM": ["PHONE"], "HIGH": ["DATE_OF_BIRTH"], "CRITICAL": ["HEALTH_DATA"]}
+#: How many calls one pass of an arm is.
+_PASS = len(ab.CASES)
 
 
 def _right(case: NERCase) -> str:
     """The reply that holds every check of a case."""
     return json.dumps({
-        "intent_class": case.expect_intent or "SOCIAL", "sentiment": case.expect_sentiment,
+        "intent_class": case.expect_intent or "SOCIAL",
+        "sentiment": "FRUSTRATED" if case.expect_upset else case.expect_sentiment,
         "temporal_class": case.expect_temporal, "speech_act": case.expect_speech_act,
         "modality": case.expect_modality, "parole": case.expect_parole, "verbs": case.expect_verbs,
         "entities": {"concepts": case.expect_entities}, "pii": _PII.get(case.expect_pii_risk, []),
@@ -290,7 +388,7 @@ def _kept(tmp_path) -> list[dict]:
 def test_the_measure_covers_the_cases_it_says():
     ids, suite = [case.id for case in ab.CASES], {case.id for case in NER_CASES}
     health = [case.expect_pii_risk for case in ab.CASES if case.id not in suite]
-    assert len(ids) == len(set(ids)) == 65
+    assert len(ids) == len(set(ids)) == len(suite) - len(ab.LEFT_OUT) + len(health)
     assert len(ab.LEFT_OUT) == 13 and suite - set(ids) == ab.LEFT_OUT
     assert (health.count("CRITICAL"), health.count("NONE")) == (6, 7) and len(health) == 13
     assert set(ab.REWRITES) == set(ids), "a rewrite of no case"
@@ -301,7 +399,7 @@ def test_a_run_changes_the_system_prompt_and_nothing_else(measure, capsys, tmp_p
     """And a right reading holds every check of the set, so none of them is out of reach."""
     model = _Model()
     assert measure(model, "--runs=2") == 0
-    passes = [model.sent[start:start + 65] for start in range(0, len(model.sent), 65)]
+    passes = [model.sent[start:start + _PASS] for start in range(0, len(model.sent), _PASS)]
     texts = [{system for system, _ in calls} for calls in passes]
     assert texts == [{_TEXT["current"]}, {_TEXT["compact"]}] * 2, "the arms take turns"
     assert all([user for _, user in calls] == [user for _, user in passes[0]] for calls in passes)
@@ -310,7 +408,7 @@ def test_a_run_changes_the_system_prompt_and_nothing_else(measure, capsys, tmp_p
     assert said.count(f"2 pass(es)  {total} of {total} checks") == 2 and "    PASS" in said
     assert [k["prompt_sha"] for k in kept] == [
         prompt_digest(_TEXT[arm], load_prompt("ner", "user.txt")) for arm in ("current", "compact")] * 2
-    assert (kept[0]["tokens_in"], kept[0]["meta"]["cached_tokens"]) == (6500, 2600)
+    assert (kept[0]["tokens_in"], kept[0]["meta"]["cached_tokens"]) == (100 * _PASS, 40 * _PASS)
     assert kept[0]["meta"]["served_models"] == ["scripted-1"]
     assert str(PROMPTS_ROOT) not in json.dumps(kept), "a kept pass is published: no local folder"
 
@@ -350,18 +448,18 @@ def test_where_the_current_text_did_not_run_the_expected_value_stands_for_it(mea
     said = capsys.readouterr().out
     assert "    PASS" in said and "--cases" not in said
     assert "both miss bare_yes intent_class: expected SOCIAL; compact 0/1 (ACTION_REQUEST); current 0/1" in said
-    assert len(model.sent) == 65 + 1
+    assert len(model.sent) == _PASS + 1
 
 
 def test_a_pass_that_broke_does_not_count_and_the_same_command_makes_it_again(measure, capsys, tmp_path):
-    broken, again, none = _Model(breaks_at=70), _Model(), _Model()
+    broken, again, none = _Model(breaks_at=_PASS + 5), _Model(), _Model()
     assert measure(broken, "--runs=3", arms=("compact",)) == 1
     said = capsys.readouterr().out
     assert "  1 pass(es)  " in said and "broke and does not count (transport: " in said
     assert [k["valid"] for k in _kept(tmp_path)] == [True, False], "nothing is asked after it"
     for model in (again, none):
         assert measure(model, "--runs=3", arms=("compact",)) == 0
-    assert (len(broken.sent), len(again.sent), len(none.sent)) == (70, 130, 0)
+    assert (len(broken.sent), len(again.sent), len(none.sent)) == (_PASS + 5, 2 * _PASS, 0)
 
 
 def test_a_reply_nobody_can_read_fails_every_check_of_its_case(measure, tmp_path):
@@ -377,12 +475,12 @@ def test_the_stub_and_the_budget_send_nothing(monkeypatch, capsys, tmp_path):
     command = [*_arms("current", "compact"), "--model=openai:gpt-4o-mini", f"--out={tmp_path}"]
     assert ab.main([*command, "--stub"]) == 0
     said = capsys.readouterr().out
-    assert " 390 calls, about " in said and said.count("US$ ") == 2
+    assert f" {2 * 3 * _PASS} calls, about " in said and said.count("US$ ") == 2
     assert ab.main([*command, "--budget-tokens-in=1000000"]) == 3
     assert not any(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("name, tokens", [(DEFAULT, 3108), (COMPACT, 2429)])
+@pytest.mark.parametrize("name, tokens", [(DEFAULT, 3108), (COMPACT, 2321)])
 def test_the_estimate_is_not_below_what_the_text_measures(name, tokens):
     """The tokens are `o200k_base`'s, counted apart: the tokenizer is not a dependency."""
     assert estimate_tokens(len(load_prompt("ner", name))) * ab.MARGIN >= tokens

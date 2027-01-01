@@ -119,7 +119,7 @@ def test_a_scope_guard_allowing_in_a_string_does_not_block_anybody():
 
 def test_garbage_surfaces_as_scored_model_fault_never_silent():
     """M3 criterion: garbage output FAILS or the run goes INVALID — it never
-    silently passes. All 55 NER cases garbling trips the SYSTEMIC breaker
+    silently passes. Every NER case garbling trips the SYSTEMIC breaker
     (≥5 errored and ≥30% of planned — parse failure at that scale is the
     provider/instrument, not model quality; the 2026-08-07 dying-machine runs
     published 448/476 as valid before this guard)."""
