@@ -915,6 +915,42 @@ async def test_confirmed_call_failure_feeds_the_error_not_already_executed():
     assert "taken" in ctx.ego_result.draft
 
 
+@pytest.mark.asyncio
+async def test_a_confirmed_call_that_the_repeat_record_did_not_answer_for_says_so_to_both_readers():
+    """The refusal had its sentence in ``output`` alone. The executor is shown a confirmed call that
+    failed by its ``error``, so it read "tool error"; the voice leaves out a failed call that has none,
+    so it read nothing at all about the action the person had just said yes to."""
+    from cogno_anima.stages.superego import SuperegoStage
+    from cogno_anima.tools import IdempotencyRule, IdempotentDispatcher, InMemoryIdempotencyStore
+
+    class _Silent(InMemoryIdempotencyStore):
+        async def claim(self, key, *, now, window_s):
+            raise ConnectionError("no answer")
+
+    class _Recording:
+        model = "plain"
+
+        def __init__(self):
+            self.prompts = []
+
+        async def generate(self, system, prompt):
+            self.prompts.append(prompt)
+            return "It was not sent.", 1, 1
+
+    ran = []
+    desk = StubDispatcher.with_tools("notify_user", handlers={"notify_user": ran.append})
+    guard = IdempotentDispatcher(
+        desk, _Silent(), scope="t:u", rules={"notify_user": IdempotencyRule(window_s=1800, fail_closed=True)},
+        closed_notice=lambda tool: "I did not send it now. Ask me again in a moment.")
+    backend = _Recording()
+    ctx = _ctx(ego_confirmed=True, ego_confirmed_calls=[
+        {"tool": "notify_user", "arguments": {"target": "Wren", "message": "The class moved."}}])
+    ctx = await EgoStage().process(ctx, backend, guard, system_prompt=SYS)
+    assert ran == [] and "[EXECUTION FAILED]" in backend.prompts[0]
+    for read in (backend.prompts[0], SuperegoStage._tool_payload(ctx)):
+        assert "«I did not send it now. Ask me again in a moment.»" in read
+
+
 # ── 2R-B: composite budget + sequential ordering ─────────────────────
 
 @pytest.mark.asyncio
