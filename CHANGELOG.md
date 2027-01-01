@@ -14,9 +14,18 @@
 - **`cognobench/ner_prompt_ab.py`** (not in the wheel) compares NER system prompts, each one a file: it calls the
   NER alone, over one fixed English rewrite per case, so nothing else varies. `--stub` prints the calls, the tokens
   and the price and calls nothing. → `cognobench/NER_BENCH_RESULTS.md`
+- **`cogno_anima.repairs.asked_ner_fields(system)`**: which of the fields the NER reads a system prompt asks for,
+  by the keys of its examples and by its rules. Pure. → `docs/REPAIRS.md`
 
 ### Changed
 
+- **`IntentResult.confidence` is `Optional[float]`, and a field the NER's system prompt does not ask for is no longer
+  counted as missing.** An absent key used to be marked `default:<field>` whatever the prompt said, and an absent
+  `confidence` became 0.5, a number nobody measured that disagreed with every rewrite that was sure of itself.
+  Both now hold only for a field the text asks for; for another there is no mark, and the confidence is `None`.
+  `IdResult.confidence_divergence` is false when either side is `None`. **The default prompt asks for every field, so
+  with it nothing changes.** A host that gives the stage a text of its own is read by the same rule: a field that text
+  does not name stops being marked when it is missing. → `docs/REPAIRS.md`, `docs/stages/ID.md`
 - **`IntentAnalyzer(system_prompt_name=...)` raises `ValueError` when that file is missing or has no text.**
   It used to build all the same, and sent an empty system prompt on every turn without saying so. The message
   carries the stage and the file name, never a folder and never a text. The default name is unchanged: over a

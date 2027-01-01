@@ -21,7 +21,8 @@ of them can reach a mark, so a list of marks is safe to persist as it is.
 The families:
 
 ``default:<field>``      the key was absent (or, for the text a stage must have, empty) and the
-                         stage used its default;
+                         stage used its default. In the NER, only for a field its prompt asks
+                         for (:func:`asked_ner_fields`): what nobody asked for is not missing;
 ``null_field:<field>``   the value was JSON ``null`` where the contract asks for a value;
 ``string_bool:<field>``  a boolean spelled as a string (``"true"``, ``"false"``, ``"yes"``…);
 ``coerced:<field>``      the value was not what the contract names — another type, a word
@@ -64,6 +65,7 @@ DERIVED from a table of ``family -> fields``: a mark the table does not name can
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Iterable, Mapping
 
 from cogno_anima.verdict import VERDICT_UNPARSEABLE, parse_object
@@ -96,6 +98,7 @@ __all__ = [
     "REPAIRS_BY_STAGE",
     "VALID_REPAIRS",
     "RepairLog",
+    "asked_ner_fields",
     "repair_mark",
     "closed_repairs",
     "reply_form_repairs",
@@ -194,6 +197,20 @@ NER_REPAIR_FIELDS: "dict[str, tuple[str, ...]]" = {
 }
 VALID_NER_REPAIRS: "frozenset[str]" = _alphabet(
     (SALVAGED_OBJECT, FENCE_OR_THINK_STRIPPED, TRUNCATED_RETRY), NER_REPAIR_FIELDS)
+
+
+def asked_ner_fields(system: str) -> "frozenset[str]":
+    """The fields of the ``default`` row above that the NER's system prompt ``system`` asks for.
+
+    A prompt asks for a field by NAMING it, in one of the two forms it is written in: the key of
+    a worked example (``"goal":``) or a rule (``goal —`` at the start of a line; a rule of one of
+    its parts, ``entities.people —``, names the field). A name in running prose asks for nothing,
+    and neither does one that is a piece of another (``raw_goal``). Pure.
+    """
+    return frozenset(
+        name for name in NER_REPAIR_FIELDS[DEFAULT]
+        if re.search(rf'"{name}"\s*:|^{name}(?:\.\w+)?\s+—', system, re.MULTILINE))
+
 
 # ── scope guard / judge ──────────────────────────────────────────────────────────────────
 # The VERDICT key (``blocked`` / ``approved``) is deliberately absent from both tables: how it

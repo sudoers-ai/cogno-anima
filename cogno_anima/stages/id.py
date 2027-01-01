@@ -150,8 +150,10 @@ class IDStage:
         # Cross-stage doubt signals (2R-C / 2R-D) — both SIGNAL ONLY, host decides.
         # C: NOUMENO/NER confidence DISAGREEMENT (robust where the absolute value
         # is not). D: the rewriter flagged ambiguity/loss → maybe clarify.
+        # A side that was not measured (`None`: the NER's prompt may not ask) disagrees with nobody.
         confidence_divergence = (
-            abs((noumeno.confidence or 0.0) - (intent.confidence or 0.0))
+            noumeno.confidence is not None and intent.confidence is not None
+            and abs(noumeno.confidence - intent.confidence)
             >= self._confidence_divergence_threshold
         )
         clarification_suggested = bool(noumeno.rewrite_warnings)
