@@ -213,27 +213,30 @@ def clock_time_spans(text: object) -> "list[tuple[int, int, ClockTime]]":
     low = _ISO_OFFSET_RE.sub(lambda m: m.group(1) + " " * (len(m.group(0)) - len(m.group(1))), low)
     low = _ISO_T_RE.sub(lambda m: m.group(1) + " " + m.group(2), low)
     found: "list[tuple[int, int, ClockTime]]" = []
-    taken: "list[tuple[int, int]]" = []
+    taken = bytearray(len(low))         # one byte a character: 1 where a number already read stands
+
+    def _take(a: int, b: int) -> None:
+        taken[a:b] = b"\1" * (b - a)
 
     def _free(a: int, b: int) -> bool:
-        return all(b <= s or a >= e for s, e in taken)
+        return not any(taken[a:b])
 
     for m in _COLON_RE.finditer(low):
         t = _make(m.group(1), m.group(2), m.group(3), low[m.end():], colon=True)
-        taken.append(m.span())
+        _take(*m.span())
         if t is not None:
             found.append((m.start(), m.end(), t))
     for m in _AMPM_RE.finditer(low):
         if not _free(*m.span()):
             continue
-        taken.append(m.span())
+        _take(*m.span())
         t = _make(m.group(1), None, m.group(2), "")
         if t is not None:
             found.append((m.start(), m.end(), t))
     for m in _H_RE.finditer(low):
         if not _free(*m.span()):
             continue
-        taken.append(m.span())
+        _take(*m.span())
         if _is_duration(low, m.start(), m.end()):
             continue
         t = _make(m.group(1), m.group(2), None, low[m.end():])
@@ -247,7 +250,7 @@ def clock_time_spans(text: object) -> "list[tuple[int, int, ClockTime]]":
         nxt = _NEXT_WORD_RE.match(rest)
         if nxt and nxt.group(1) not in _AFTER_A_BARE_HOUR:
             continue
-        taken.append(span)
+        _take(*span)
         t = _make(m.group(1), None, None, rest)
         if t is not None:
             found.append((span[0], span[1], t))
