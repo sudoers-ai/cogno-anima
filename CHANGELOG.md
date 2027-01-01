@@ -90,6 +90,10 @@
   A yes to one tool waives no check of a message held for another. The sentences the executor reads around a
   reason are `ExecutorWording`, required and with no default. A list of questions the person dictated word for word
   is not an empty message (`text_findings(…, dictated=…)`).
+  Two people in one name are asked about once. At the execution, the words of a name that only the person can
+  explain are kept until the turn ends, and a call to a part of it is refused with the same reason, so neither half
+  is written to. No other refusal is kept, and where the executor was told to call once for each person, those calls
+  go on.
   A host may turn on a second way for a message only the judge refused, shown whole and with a warning, for the
   person to decide (`WarnedProposal`, off by default, and off is every refusal of before). The judge's reason can
   close it and never opens it: what opens it is what the host established about the turn, and the first thing that

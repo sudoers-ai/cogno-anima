@@ -345,6 +345,13 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   `reasons=` does not replace.
   On the turn of a yes `ThirdPartyMessageDispatcher` runs the confirmed call and no other, once, as
   `ConfirmedCallDispatcher` does, and it is the wrapper that `leave_third_party=True` leaves those tools to.
+  **Two people in one name are asked about once, and none of them is written to.** "Vale e Rossa" is refused
+  as `JOINED`, for the person to say who it is, and each half alone is somebody's name, which a second call would
+  find. So the same wrapper keeps the words of the name it refused. Until the turn ends, a call whose recipient is
+  made of those words, or of some of them, is refused with the same reason, whatever their case, their accents and
+  their order, and whatever the tool. A name with another word in it goes to the resolver as always. **Nothing else
+  is kept**: no other refusal is, and when the executor was told to call once for each person, those calls go on. No
+  call that a yes confirmed is held back. What is kept lives in the instance, so build one for each turn.
   `PresendJudge` wraps the SUPEREGO stage: a message that does not pass is a rejection made without a model,
   with the reason as the critique. A yes waives those checks for the tool it was given to and for no other: a
   message held after a yes to something else was shown to nobody, and is checked. `text_findings` reads a text
