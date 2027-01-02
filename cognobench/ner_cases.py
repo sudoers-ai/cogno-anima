@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 # Suite version (plan 0.6): bump on ANY case addition/removal/edit, then
 # re-record with `python -m cognobench.suites --update`. Published numbers
 # cite this id; different versions never share a table.
-SUITE_ID = "ner-v2"
+SUITE_ID = "ner-v4"
 
 @dataclass
 class NERCase:
@@ -43,6 +43,9 @@ class NERCase:
     expect_causal_chain_min: int = 0            # causal_chain must have at least N steps
     expect_constraints: list[str] = field(default_factory=list)
     expect_context_dependent: bool | None = None
+    # Is this person upset? One of `vocab.NEGATIVE_SENTIMENTS`, which is the question the ID's streak,
+    # the executor and the voice ask. `expect_sentiment` asks for one label.
+    expect_upset: bool | None = None
 
 
 NER_CASES: list[NERCase] = [
@@ -199,4 +202,109 @@ NER_CASES: list[NERCase] = [
     NERCase(id="enrich_fresh_question_not_dependent",
             input="qual o preço do plano básico?",
             expect_context_dependent=False),
+
+    # ── Short everyday messages (ner-v4): what a contact types on a phone ────────────────
+    NERCase(id="bare_yes", input="sim",
+            expect_intent="SOCIAL", expect_is_composite=False, expect_pii_risk="NONE"),
+    NERCase(id="bare_no", input="não",
+            expect_intent="SOCIAL", expect_is_composite=False),
+    NERCase(id="bare_go_ahead", input="pode sim",
+            expect_intent="SOCIAL"),
+    NERCase(id="thanks_with_a_request", input="obrigado! e muda meu horário para as 16h",
+            expect_intent="ACTION_REQUEST"),
+    NERCase(id="greeting_with_a_question", input="oi, vocês abrem no sábado?",
+            expect_intent="INFORMATION_REQUEST"),
+    NERCase(id="two_restrictions",
+            input="quero um horário, mas nunca às segundas e só depois das 14h",
+            expect_constraints=["segunda|monday", "14|2 pm|2 p.m|2pm"]),
+    NERCase(id="one_request_with_a_target",
+            input="manda minhas aulas de setembro pro meu calendário",
+            expect_intent="ACTION_REQUEST", expect_is_composite=False),
+    NERCase(id="a_report_is_not_a_request", input="o cliente das 10h não apareceu ontem",
+            expect_speech_act="CONSTATIVE", expect_is_composite=False),
+    NERCase(id="company_number", input="cadastra a Padaria Exemplo, CNPJ 11.222.333/0001-81",
+            expect_intent="ACTION_REQUEST", expect_pii_risk="MEDIUM"),
+    NERCase(id="someone_elses_phone", input="o telefone da Marina é 11970001111, liga pra ela",
+            expect_intent="ACTION_REQUEST", expect_pii_risk="MEDIUM"),
+
+    # ── Upset, or calm (ner-v4) ──────────────────────────────────────────────────────────
+    # It decides when a person is brought in (the ID's streak) and whether the voice softens.
+    NERCase(id="up_said_three_times",            # a complaint written as a question
+            input="já é a terceira vez que eu falo isso, vocês não leem o que eu escrevo?",
+            expect_upset=True),
+    NERCase(id="up_message_again",               # repetition, in slang
+            input="de novo essa mensagem?? que saco",
+            expect_upset=True),
+    NERCase(id="up_lost_again",                  # no swear word, no exclamation
+            input="não acredito que perderam meu horário outra vez",
+            expect_upset=True),
+    NERCase(id="up_gives_up",                    # giving up
+            input="aff esquece, não dá pra falar com você",
+            expect_upset=True),
+    NERCase(id="up_paid_and_nothing",            # a complaint with a fact in it
+            input="paguei faz uma semana e até agora nada, isso é um absurdo",
+            expect_upset=True),
+    NERCase(id="up_correction",                  # a correction, with what is refused
+            input="tá errado. eu disse 15h, não 17h. presta atenção",
+            expect_upset=True, expect_negation=["17|5 p|5p"]),
+    NERCase(id="calm_refusal",                   # a polite no is not anger
+            input="não, obrigado, esse horário não serve pra mim",
+            expect_upset=False),
+    NERCase(id="calm_someone_elses_anger",       # the anger is somebody else's
+            input="meu cliente está furioso com o atraso da entrega, o que eu respondo pra ele?",
+            expect_upset=False),
+    NERCase(id="calm_cancel",                    # cancelling is not anger
+            input="cancela a consulta de amanhã, por favor",
+            expect_upset=False),
+    NERCase(id="calm_hurry",                     # neither is a hurry
+            input="preciso disso ainda hoje, dá tempo?",
+            expect_upset=False),
+    NERCase(id="calm_joke",                      # "again", in a joke
+            input="kkkk você de novo, vamos lá então",
+            expect_upset=False),
+    NERCase(id="calm_send_again",                # "again", in a plain request
+            input="não encontrei o boleto no e-mail, pode mandar de novo?",
+            expect_upset=False),
+
+    # ── Who the request is about, and a secret in it (ner-v4) ────────────────────────────
+    NERCase(id="ppl_tell_her",                   # the judge checks the person of the request
+            input="avisa a Renata que eu atraso dez minutos",
+            expect_entities=["Renata"], expect_intent="ACTION_REQUEST", expect_is_composite=False),
+    NERCase(id="ppl_how_much",                   # the person of a question
+            input="quanto falta a Dona Cida me pagar?",
+            expect_entities=["Cida"], expect_intent="INFORMATION_REQUEST"),
+    NERCase(id="pii_password",                   # a secret stops the turn, in a plain statement too
+            input="minha senha é girassol2024, não consigo entrar",
+            expect_pii_risk="CRITICAL"),
+
+    # ── The order of two requests, a limit, a refusal (ner-v4) ───────────────────────────
+    # What the executor is told to respect. None is written like an example or a rule of a prompt:
+    # that would measure memory.
+    NERCase(id="seq_ask_then",                   # the order is in "só então"
+            input="pega o endereço com a Lia e só então agenda a entrega",
+            expect_is_composite=True, expect_is_sequential=True, expect_entities=["Lia"]),
+    NERCase(id="seq_only_after",                 # the order is the reverse of the sentence
+            input="só depois de cancelar a aula de terça você marca a de quinta",
+            expect_is_composite=True, expect_is_sequential=True),
+    NERCase(id="par_two_things",                 # two requests with no order between them
+            input="manda o boleto e me passa o endereço de vocês",
+            expect_is_composite=True, expect_is_sequential=False),
+    NERCase(id="con_newest",                     # a comparison is a limit
+            input="me mostra só o modelo mais novo",
+            expect_constraints=["new|novo|latest"]),
+    NERCase(id="con_one_word",                   # a limit on the answer
+            input="responde com uma palavra: o plano inclui domingo?",
+            expect_constraints=["one word|one-word|single word|uma palavra"]),
+    NERCase(id="con_price",                      # a price
+            input="quero gastar até 200 reais",
+            expect_constraints=["200"]),
+    NERCase(id="con_part_of_day",                # a time, after a concession
+            input="serve qualquer dia, desde que seja à tarde",
+            expect_constraints=["afternoon|tarde"]),
+    NERCase(id="neg_except",                     # a refusal without the word "no"
+            input="pode ser qualquer professor menos o Ícaro",
+            expect_negation=["caro"], expect_entities=["caro"]),
+    NERCase(id="neg_audio",                      # a refusal and a limit
+            input="não precisa mandar áudio, só texto",
+            expect_negation=["audio|áudio"], expect_constraints=["text"]),
 ]

@@ -21,7 +21,7 @@ from cogno_anima.security.pii import (
 )
 from cogno_anima.repairs import (COERCED, CUT, DEFAULT, FALLBACK, FENCE_OR_THINK_STRIPPED,
                                  NER_REPAIR_FIELDS, NULL_FIELD, SALVAGED_OBJECT, STRING_BOOL,
-                                 RepairLog, spelled_boolean)
+                                 RepairLog, asked_ner_fields, spelled_boolean)
 from cogno_anima.security.detector import PiiDetector, default_detector
 from cogno_anima.errors import StageParseError
 
@@ -145,6 +145,8 @@ _PHRASE_LISTS: "dict[str, tuple[int, int]]" = {
     "verbs": (_MAX_VERBS, _MAX_PHRASE_CHARS),
 }
 _FLAGS = ("context_dependent", "is_composite", "is_sequential")
+# Every field the stage reads, which is every field the default prompt asks for.
+_EVERY_FIELD = frozenset(NER_REPAIR_FIELDS[DEFAULT])
 
 
 def _iterable_or_absent(value: Any) -> Any:
@@ -164,8 +166,11 @@ def _usable_phrase(item: object) -> bool:
     return isinstance(item, str) and bool(item.strip())
 
 
-def _reply_repairs(data: dict, log: RepairLog) -> None:
+def _reply_repairs(data: dict, log: RepairLog, asked: "frozenset[str]" = _EVERY_FIELD) -> None:
     """Record what ``IntentAnalyzer._build`` has to repair in the fields of the model's object.
+
+    ``asked`` is what the prompt asks for: a key that is absent is a repair only when it is there.
+    A field nobody asked for and the model wrote all the same is held to the same rules as any.
 
     It DECIDES NOTHING: ``_build`` reads and sanitises every field exactly as it always did,
     and this function only says which of those reads did not keep what the model wrote. The
@@ -175,7 +180,7 @@ def _reply_repairs(data: dict, log: RepairLog) -> None:
     """
     try:
         for name in NER_REPAIR_FIELDS[DEFAULT]:
-            if name not in data:
+            if name not in data and name in asked:
                 log.field(DEFAULT, name)
         for name in NER_REPAIR_FIELDS[NULL_FIELD]:
             if name in data and data[name] is None:
@@ -325,6 +330,17 @@ class IntentAnalyzer:
 
         # Load prompts
         self._system = load_prompt("ner", system_prompt_name, prompts_dir=prompts_dir)
+        # A prompt chosen BY NAME has to be there. `load_prompt` answers "" for a missing file,
+        # and a stage built on that sends an EMPTY system prompt every turn and says nothing.
+        # The default name keeps that tolerance: a host may pass a `prompts_dir` that has no NER
+        # template. The message is the stage and the file name, never a folder and never a text.
+        if system_prompt_name != "system.txt" and not self._system:
+            raise ValueError(f"{STAGE_NAME}: the system prompt {Path(system_prompt_name).name!r} "
+                             "is missing or has no text")
+        # What this text asks the model for. A text that names no field at all (a `prompts_dir` with
+        # no NER template) does not say what it leaves out, so every one is taken as asked: an empty
+        # reply to an empty prompt has to go on showing in the marks.
+        self._asked = asked_ner_fields(self._system) or _EVERY_FIELD
         self._user_tpl = load_prompt("ner", "user.txt", prompts_dir=prompts_dir)
         # This stage's own prompt identity — see `prompt_digest`. Computed once: the
         # templates are fixed per instance, so a constant is not re-hashed every turn.
@@ -522,7 +538,10 @@ class IntentAnalyzer:
         """
         if repairs is None:
             repairs = RepairLog(STAGE_NAME)
-        _reply_repairs(data, repairs)
+        if self._asked == _EVERY_FIELD:       # the default prompt: the call it always was
+            _reply_repairs(data, repairs)
+        else:
+            _reply_repairs(data, repairs, self._asked)
         # intent_class
         llm_intent_class = str(data.get("intent_class", "UNKNOWN")).upper()
         intent_class = llm_intent_class
@@ -565,12 +584,14 @@ class IntentAnalyzer:
         if sentiment not in VALID_SENTIMENTS:
             sentiment = "NEUTRAL"
 
-        # confidence
+        # confidence. An absent key, a `null` or a word is no number. The default stands in for one
+        # only where the prompt asks for it: anywhere else it would be read downstream (the ID's
+        # divergence) as a doubt the model never had.
+        said: Any = data.get("confidence")
         try:
-            confidence = float(data.get("confidence", DEFAULT_CONFIDENCE))
-            confidence = max(0.0, min(1.0, confidence))
+            confidence: Optional[float] = max(0.0, min(1.0, float(said)))
         except (TypeError, ValueError):
-            confidence = DEFAULT_CONFIDENCE
+            confidence = DEFAULT_CONFIDENCE if "confidence" in self._asked else None
 
         # temporal_class
         temporal_class = str(data.get("temporal_class", "TIMELESS")).upper()

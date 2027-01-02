@@ -20,6 +20,10 @@ left out is a repair there, and a required property here). A vocabulary that gai
 stage that starts reading a field, moves the schema with it; a field this module has no type for
 raises at import.
 
+**The NER's has one schema per system prompt.** A key its prompt does not ask for is no repair when
+it is absent, so it is not required either: :func:`ner_schema` takes what the prompt asks for.
+:data:`STAGE_SCHEMAS` holds the one of a prompt that asks for everything, as the default does.
+
 **It is the reply a stage reads WITHOUT A FORM REPAIR — and that is the bridge to the marks.**
 A reply this schema accepts needs none of ``default:<field>`` (``required``),
 ``null_field:<field>`` (the type, unless the prompt allows ``null``), ``string_bool:<field>``
@@ -36,7 +40,7 @@ are tested with. What the schema does NOT refuse, by design:
   object), which are not properties of the object at all.
 
 **It is NOT yet the request a strict provider takes.** The objects here are as open as the
-stages are: the NER ignores keys it does not read (the prompt itself asks for three more), its
+stages are: the NER ignores keys it does not read (its default prompt asks for three more), its
 ``entities`` and ``aristotelian`` maps may leave a key out, and a field the prompt lets the model
 answer with ``null`` is a union with ``null``. A provider whose strict mode wants every object
 closed and every key required needs that applied on top — a mechanical step, and one that
@@ -57,7 +61,7 @@ strict; whether the selector gains from one is a measurement that has not been m
 from __future__ import annotations
 
 import copy
-from typing import Any, Iterable, Optional
+from typing import Any, Collection, Iterable, Optional
 
 from cogno_anima.repairs import (DEFAULT, JUDGE_REPAIR_FIELDS, NER_REPAIR_FIELDS,
                                  NOUMENO_REPAIR_FIELDS, SCOPE_REPAIR_FIELDS)
@@ -71,6 +75,7 @@ __all__ = [
     "NER_LIST_VOCABULARIES",
     "STAGE_SCHEMAS",
     "build_stage_schemas",
+    "ner_schema",
     "schema_for",
 ]
 
@@ -136,11 +141,19 @@ def _noumeno() -> "dict[str, Any]":
     })
 
 
-def _ner() -> "dict[str, Any]":
+def ner_schema(asked: "Optional[Collection[str]]" = None) -> "dict[str, Any]":
+    """The NER's reply under a system prompt that asks for the fields ``asked``.
+
+    ``asked`` is :func:`cogno_anima.repairs.asked_ner_fields` of that prompt. ``None``, or an empty
+    set, is every field: that is how the stage takes a prompt that names none.
+
+    Only ``required`` follows it. A field the prompt does not ask for keeps its property, because
+    a model may write it all the same, and the stage then holds it to the same type and marks it.
+    """
     properties: "dict[str, dict[str, Any]]" = {
         "confidence": {"type": "number"},
         # Sub-keys may be left out (the stage reads an absent one as an empty list) and the
-        # prompt asks for two more the stage ignores, so this object is open.
+        # default prompt asks for two more the stage ignores, so this object is open.
         "entities": {"type": "object",
                      "properties": {key: _array(_string()) for key in _ENTITY_KEYS}},
         "location": _nullable(_string()),
@@ -159,7 +172,9 @@ def _ner() -> "dict[str, Any]":
         properties[name] = _array(_string())
     for name in _FLAGS:
         properties[name] = {"type": "boolean"}
-    return _required(NER_REPAIR_FIELDS[DEFAULT], properties)
+    schema = _required(NER_REPAIR_FIELDS[DEFAULT], properties)
+    schema["required"] = [name for name in schema["required"] if not asked or name in asked]
+    return schema
 
 
 def _verdict(key: str, fields: "tuple[str, ...]") -> "dict[str, Any]":
@@ -176,7 +191,7 @@ def build_stage_schemas() -> "dict[str, dict[str, Any]]":
     """
     return {
         "noumeno": _noumeno(),
-        "ner": _ner(),
+        "ner": ner_schema(),
         "superego_scope": _verdict(SCOPE_VERDICT_KEY, SCOPE_REPAIR_FIELDS[DEFAULT]),
         "superego_judge": _verdict(JUDGE_VERDICT_KEY, JUDGE_REPAIR_FIELDS[DEFAULT]),
     }

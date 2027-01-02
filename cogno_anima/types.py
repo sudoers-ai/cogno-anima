@@ -179,7 +179,7 @@ class IntentResult(BaseModel):
     # ── Semantic classification ───────────────────────────
     intent_class: str           # INFORMATION_REQUEST | ACTION_REQUEST | CLARIFICATION | CREATIVE_TASK | SOCIAL | UNKNOWN
     sentiment: str              # POSITIVE | NEGATIVE | NEUTRAL | CURIOUS | FRUSTRATED | URGENT | PLAYFUL
-    confidence: float           # Confidence in the mapping [0.0, 1.0]
+    confidence: Optional[float] # Confidence in the mapping [0.0, 1.0] | None (the prompt does not ask for it)
     temporal_class: str         # RECENT | HISTORICAL | TIMELESS | MIXED
     triad_signal: str           # ID | EGO | SUPEREGO | BALANCED
 

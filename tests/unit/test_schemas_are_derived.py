@@ -13,6 +13,7 @@ This file holds it to three things:
   every field under 38 dirty values, through the real stages. The values it accepts and the
   stage still marks are the declared ones: the right type, the wrong CONTENT. For the NOUMENO
   and the NER the converse holds as well: what the stage reads without a form mark is accepted.
+  The NER has one schema per system prompt, and both hold for each of the two that ship.
 * **inert.** No module of the package imports it, and the package root does not export it.
 
 No model is involved anywhere: the schema is data, and the stages run over scripted replies.
@@ -31,12 +32,14 @@ import cogno_anima
 from cogno_anima import repairs as rp
 from cogno_anima import schemas
 from cogno_anima import vocab
+from cogno_anima.prompts import load_prompt
 from cogno_anima.security import pii
 from cogno_anima.stages import ner as ner_stage
 from cogno_anima.stages.ner import IntentAnalyzer
 from cogno_anima.stages.superego import SuperegoStage
 from cogno_anima.types import StageMetrics
 from cogno_anima.verdict import VERDICT_BOOLEAN
+from tests.unit.test_ner_compact_prompt import COMPACT, DEFAULT, _worked
 from tests.unit.test_repairs_are_counted import (_ALLOW, _APPROVE, _BLOCK, _GUARD_DIRTY,
                                                  _INTENT, _JUDGE_DIRTY, _NOUMENO_DIRTY, _REJECT,
                                                  _REWRITE, _guard, _judge, _ner_dirty, _noumeno,
@@ -122,6 +125,29 @@ def test_the_properties_are_the_fields_the_stage_reads(stage, table, verdict_key
     assert set(schema["properties"]) == expected
     assert schema["required"] == sorted(expected)
     assert schema["type"] == "object"
+
+
+def _ner_schema_of(prompt: str) -> dict:
+    return schemas.ner_schema(rp.asked_ner_fields(load_prompt("ner", prompt)))
+
+
+def test_the_ners_schema_requires_what_its_prompt_asks_for_and_types_every_field():
+    """The one in `STAGE_SCHEMAS` is the default prompt's, which asks for every field. The compact
+    one's leaves out one requirement and no property: a model may still write the field."""
+    every = schemas.STAGE_SCHEMAS["ner"]
+    assert _ner_schema_of(DEFAULT) == every
+    assert _ner_schema_of(COMPACT) == {
+        **every, "required": [name for name in every["required"] if name != "confidence"]}
+    # a text that names no field is one that asks for all of them, to the stage and here
+    assert schemas.ner_schema(rp.asked_ner_fields("OWN SHORT RULES")) == schemas.ner_schema() == every
+
+
+def test_a_worked_example_is_accepted_by_the_schema_of_its_own_prompt():
+    for prompt in (DEFAULT, COMPACT):
+        for original, _, reply in _worked(prompt):
+            assert accepts(_ner_schema_of(prompt), reply), original
+            # the control: under the default prompt, a reply as the compact one teaches it lacks a field
+            assert accepts(schemas.STAGE_SCHEMAS["ner"], reply) is (prompt == DEFAULT), original
 
 
 def test_the_verdict_keys_are_the_ones_the_stages_ask_the_reader_for():
@@ -297,11 +323,11 @@ def _content_shaped(stage: str, mark: str, obj: dict) -> bool:
     return False
 
 
-def _ner_outcome(obj: dict) -> "tuple[bool, list[str]]":
+def _ner_outcome(stage: IntentAnalyzer, obj: dict) -> "tuple[bool, list[str]]":
     """``(raised, marks)`` of the real ``_build`` over a decoded object."""
     metrics = StageMetrics(stage="ner", elapsed_ms=0.0, tokens_in=0, tokens_out=0, model="t")
     try:
-        return False, IntentAnalyzer()._build(copy.deepcopy(obj), "", metrics).repairs
+        return False, stage._build(copy.deepcopy(obj), "", metrics).repairs
     except Exception:  # noqa: BLE001 — "the turn ended" is the outcome under test
         return True, []
 
@@ -313,11 +339,12 @@ async def _noumeno_outcome(obj: dict) -> "tuple[bool, list[str]]":
         return True, []
 
 
-def test_ner_what_the_schema_accepts_needs_no_form_repair_and_ends_no_turn():
-    schema = schemas.STAGE_SCHEMAS["ner"]
+@pytest.mark.parametrize("prompt, count", [(DEFAULT, 91), (COMPACT, 92)])
+def test_ner_what_the_schema_accepts_needs_no_form_repair_and_ends_no_turn(prompt, count):
+    schema, stage = _ner_schema_of(prompt), IntentAnalyzer(system_prompt_name=prompt)
     accepted = declared = refused_and_raised = 0
     for label, obj in _variants(_INTENT):
-        raised, marks = _ner_outcome(obj)
+        raised, marks = _ner_outcome(stage, obj)
         ok = accepts(schema, obj)
         if not ok:
             refused_and_raised += raised
@@ -333,8 +360,9 @@ def test_ner_what_the_schema_accepts_needs_no_form_repair_and_ends_no_turn():
     # numbers are pinned so that a change in either module is SEEN: 91 accepted, 9 of them with
     # a declared content-shaped mark; and of the 768 refused, none ends the turn. Until 0.1.13
     # 16 did: `mandatory_tags` and `pii` under the 8 values JSON cannot iterate (`null`, five
-    # numbers, `true`, `false`), which now read as the absent key, marked.
-    assert (accepted, declared, refused_and_raised) == (91, 9, 0)
+    # numbers, `true`, `false`), which now read as the absent key, marked. Under the compact prompt
+    # one more is accepted: the reply with no `confidence`, which it does not ask for.
+    assert (accepted, declared, refused_and_raised) == (count, 9, 0)
 
 
 async def test_noumeno_what_the_schema_accepts_needs_no_form_repair_and_ends_no_turn():

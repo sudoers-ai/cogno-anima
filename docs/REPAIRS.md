@@ -20,6 +20,14 @@ what each of them had to repair (0.1.9). It decides nothing.**
   `closed_repairs(raw, stage)` does the same for a reader on the far side of a carrier.
 - **`coerced` is the strict question**: would a closed enumeration have refused this value? A
   lower-case or aliased member is a mark even though the stage recovers it.
+- **In the NER, `default:<field>` is "asked for and absent".** What a prompt does not ask for is not
+  missing from the reply. `asked_ner_fields(system)` reads which fields of the table a system prompt
+  names: as the key of a worked example (`"goal":`) or as a rule (`goal —` at the start of a line; a
+  rule of a part, `entities.people —`, names its field). The stage reads it once, when it is built.
+  The default prompt names them all, so its marks are the ones they always were. A caller's own text
+  is read by the same rule, under any name; one that names no field at all (a `prompts_dir` with no
+  NER template) is taken as asking for every one, so that an empty prompt goes on showing. A value
+  the model writes unasked is read and marked like any other.
 - **The guard and the judge do not repeat `verdict_read`.** How the verdict key was read is
   that field's (`unparseable`, `string_bool`…). The list says what came off the reply around it
   and what the text beside the verdict needed. `unparseable` is in ONE alphabet, the
