@@ -454,6 +454,9 @@ def test_the_hours_are_the_rule_the_voice_has():
     assert _loose("Friday at 15:00 for 30.00.", _call("find", result="Nothing.")) == ["30.00", "15:00"]
     assert _loose("Friday at 15:00.", _call("find", result="10:00 is free.")) == []
     assert _loose("Friday at 15:00.") == []
+    # The hours of an operation are an amount (`explicit_values`), and the text itself shows a total this way.
+    for shown in ("3 h x 135.00 = 405.00", "135.00 x 3 h = 405.00"):
+        assert _loose(shown, _call("get_rate", result="135.00 per hour")) == [], shown
     assert _loose("It is 14:37.", _call("find"), sections=("", "", NOW)) == []
     for apart, says in (({ENVIRONMENT: NOW}, False), ({}, True)):
         ctx = _ran(_call("find", result="Nothing."), draft="It is 14:37.", user="What time is it?", **apart)
@@ -465,7 +468,6 @@ def test_what_the_search_reads_wrong_today():
     change that puts one of these right moves its line here."""
     nothing = _call("find", result="Nothing.")
     # It names a value that has a source.
-    assert _loose("3 h x 135.00 = 405.00", _call("get_rate", result="135.00 per hour")) == ["03:00 or 15:00"]
     assert _loose("At 15:00.", nothing, **{mk.CONTACT_MEMO: "Prefers 15:00."}) == ["15:00"]
     assert _loose("It is 1 234,56.", _call("find", result="1.234,56")) == ["234,56"]
     # It lets through a value that has none.

@@ -427,6 +427,10 @@
 
 ### Fixed
 
+- **Hours that are multiplied are an amount, and not a time of day.** `cogno_anima.explicit_values` read the `3 h`
+  of "3 h x R$ 135,00 = R$ 405,00" as three o'clock. On a turn where tools ran and none returned an hour, the voice
+  then took that sentence out of a right reply, and the judge's fixed text was told that the hour had no source. On
+  either side of the sign the hours are an amount now. Two hours with an "x" between them are still two times.
 - **What the repeat check refuses is read by whoever has to say it.** Under `fail_closed=True`, with a store that
   does not answer, `IdempotentDispatcher` gave its sentence (`closed_notice`) in `output` alone. The executor is shown
   a confirmed call that failed by its `error`, so it read "tool error", and the voice leaves out a failed call that has
