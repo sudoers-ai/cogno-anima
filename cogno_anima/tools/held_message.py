@@ -66,6 +66,7 @@ from cogno_anima.tools.held_recipient import (
     UNREADABLE,
     DeclaredMessage,
     HeldRecipient,
+    Person,
     Recipient,
     as_written,
     declared_message,
@@ -1083,9 +1084,10 @@ class ThirdPartyMessageDispatcher:
 
     **Two people in one name are asked about once, and none of them is written to.** Each half of "Vale e
     Rossa" alone is somebody's name, and a call to it would leave. So the words of a recipient refused as
-    :data:`~cogno_anima.tools.held_recipient.JOINED` are kept for the life of this instance, and a later
-    call whose recipient is made of those words, or of some of them, is refused with the same reason,
-    whatever its tool, unless a yes confirmed it. No other refusal is kept. Neither is
+    :data:`~cogno_anima.tools.held_recipient.JOINED` are kept for the life of this instance, and so is
+    whoever one of its names may be (``Recipient.everyone``). A later call whose recipient is made of those
+    words, or of some of them, or is one of those people under any other name, is refused with the same
+    reason, whatever its tool, unless a yes confirmed it. No other refusal is kept. Neither is
     :data:`ONE_CALL_EACH`, because those calls are what it asks for. Build one instance for each turn: the
     person's answer comes on the next one.
 
@@ -1116,8 +1118,10 @@ class ThirdPartyMessageDispatcher:
         self._check_day = check_day
         self._reasons = {**EXECUTOR_REASONS, **dict(reasons or {})}
         self._wording = _whole(wording)
-        #: The words of each recipient refused as :data:`JOINED`. They are in no log line.
+        #: The words of each recipient refused as :data:`JOINED`, and the ids of the people its names may be.
+        #: They are in no log line.
         self._joined: "list[frozenset[str]]" = []
+        self._asked_about: "set[str]" = set()
         #: How many calls this instance refused.
         self.refused = 0
         bind_delegated(self, inner, "is_mutating", "requires_confirmation")
@@ -1168,15 +1172,18 @@ class ThirdPartyMessageDispatcher:
         try:
             who = self._recipient(name)
             outcome, each = who.outcome, who.one_call_each
+            its = {Person(*person).id for person in (who.person, *who.everyone) if person}
         except Exception as exc:      # noqa: BLE001 — nobody could say who it is
             log.warning("event=recipient_check_failed error=%s", type(exc).__name__)
             return (CHECK_FAILED,)
         if outcome == ONE:
-            return ()
+            # The full name of somebody the person is being asked about reaches them as half of it does.
+            return (f"recipient_{JOINED}",) if its & self._asked_about else ()
         if outcome == JOINED and each is True:
             return (ONE_CALL_EACH,)
         if outcome == JOINED:
             self._joined.append(words)
+            self._asked_about |= its
         return (f"recipient_{outcome}" if outcome in _RECIPIENT_ORDER else CHECK_FAILED,)
 
     def __getattr__(self, name: str) -> Any:

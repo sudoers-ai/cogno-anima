@@ -217,9 +217,9 @@ that broke refuses too. A text comes back to be shown only after it was read: on
 carries a phone is refused for the phone.
 
 One recipient that joins two names is not one person: it goes back to the executor, to call once for each, or
-it is a question. At the execution that question stands for the rest of the turn: a call to a part of the name is
-refused with the same reason, whoever that part alone would find, because the person has not said yet who it is
-for. Their answer comes on the next turn, which starts with nothing kept. And the name the call will carry is put
+it is a question. At the execution that question stands for the rest of the turn: a call to a part of the name, or
+to the full name of somebody it may be, is refused with the same reason, because the person has not said yet who it
+is for. Their answer comes on the next turn, which starts with nothing kept. And the name the call will carry is put
 to the resolver of the SEND before the yes: held for a name the send refuses, the yes is spent and nothing leaves.
 
 **A yes over the judge.** A host may turn on a second way for a message whose only refusal is the judge's

@@ -81,6 +81,47 @@ async def test_a_half_is_a_half_however_it_is_written(half):
     assert desk.calls == []
 
 
+@pytest.mark.parametrize("name", ["Sunna Vale", "Maren Rossa", "SUNNA VALE", "Sunna", "the Sunna Vale", "Maren Rossa."])
+async def test_the_full_name_of_somebody_it_may_be_is_a_half_too(name):
+    """An executor can look both halves up and come back with a name nobody said. Somebody else still receives."""
+    assert _who(name).outcome == ONE and _who(name).person in _who(BOTH).everyone
+    desk = _Desk()
+    assert await _tries(_door(desk, recipient=_who), BOTH, name, "Bento Falk", "Noa") == [ASKED, ASKED, "", ""]
+    assert _written_to(desk) == ["Bento Falk", "Noa"]
+
+
+async def test_a_half_that_is_two_people_is_both_of_them():
+    """The list shown to the person names nobody then. The door knows who they are all the same."""
+    ilse = Person("v5", "Ilse Vale", HERE)
+
+    def two_vales(name: Any) -> Recipient:
+        return resolve_recipient(name, people=[*CREW, ilse], sender=ME, joins=JOINS, search_name=by_name)
+
+    both = two_vales(BOTH)
+    assert both == Recipient(JOINED) and set(both.everyone) == {SUNNA, ilse, MAREN}
+    assert "Vale" not in repr(both) and "Rossa" not in repr(both)
+    desk = _Desk()
+    assert await _tries(_door(desk, recipient=two_vales), BOTH, "Ilse Vale", "Sunna Vale") == [ASKED] * 3
+    assert desk.calls == []
+
+
+async def test_the_one_person_found_for_two_names_does_not_get_it_by_their_own():
+    """The rule found one of the two in what was typed, and the other would be lost: nobody can say that it is them."""
+    def typed(query: str, entries: Any, said: str = "") -> Any:
+        found = by_name(query, entries)
+        there = [entry for entry in entries if said and entry[1] in said]
+        return by_name(there[0][1], entries) if found.outcome == "none" and len(there) == 1 else found
+
+    def who(name: Any) -> Recipient:
+        return resolve_recipient(name, people=CREW, sender=ME, joins=JOINS, search_name=typed, said="tell Bento Falk")
+
+    assert who("the baker and the smith") == Recipient(JOINED) and who("the baker and the smith").everyone == (CREW[3],)
+    desk = _Desk()
+    assert await _tries(_door(desk, recipient=who), "the baker and the smith", "Bento Falk", "Noa Hale") == [
+        ASKED, ASKED, ""]
+    assert _written_to(desk) == ["Noa Hale"]
+
+
 @pytest.mark.parametrize("native", [True, False], ids=["native", "text"])
 async def test_an_executor_that_tries_each_half_writes_to_nobody(native):
     """In one step or in several: what it was told is only words, and the door does not depend on them."""
@@ -141,7 +182,8 @@ async def test_whoever_is_no_part_of_it_is_asked_about_as_always():
 
 async def test_what_the_executor_was_told_decides_what_its_next_calls_do():
     """Told to call once for each, it does, and both calls go. Told to ask, neither does."""
-    for both, told, left in (("Bento e Noa", _reason(ONE_CALL_EACH), ["Bento", "Noa"]), (BOTH, ASKED, [])):
+    for both, told, left in (("Bento e Noa", _reason(ONE_CALL_EACH), ["Bento", "Noa"]), (BOTH, ASKED, []),
+                             ("Bento Falk e Noa Hale", _reason(ONE_CALL_EACH), ["Bento Falk", "Noa Hale"])):
         desk, halves = _Desk(), both.split(" e ")
         after = [""] * 2 if left else [ASKED] * 2
         assert await _tries(_door(desk, recipient=_who), both, *halves) == [told, *after]
@@ -179,6 +221,12 @@ async def test_two_questions_are_two():
     assert await _tries(door, *joined, "Rossa Bento", "Noa e Bento", "Noa", "Vale") == [
         ASKED, ASKED, "", ASKED, ASKED, ASKED]
     assert _written_to(desk) == ["Rossa Bento"]
+
+
+async def test_the_people_of_the_first_question_are_kept_when_there_is_a_second():
+    desk = _Desk()
+    assert await _tries(_door(desk, recipient=_who), BOTH, "Falk e Hale", "Sunna Vale", "Noa Hale") == [ASKED] * 4
+    assert desk.calls == []
 
 
 async def test_the_line_has_the_reason_and_no_name(caplog):
