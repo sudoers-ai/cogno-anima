@@ -158,7 +158,9 @@ class Recipient:
     :data:`JOINED`, ``near`` for :data:`NOBODY`, ``reason`` for :data:`UNREADABLE` (``no_directory``,
     ``bad_directory``, ``bad_name``, ``rule_failed``, ``catalog``, ``bad_call``, ``send_failed`` or
     ``send_disagrees``). ``one_call_each`` is for :data:`JOINED`: the executor may be told to call once
-    for each person. When it is false the person is asked.
+    for each person. When it is false the person is asked. ``everyone`` is for :data:`JOINED` too: whoever one
+    of its names may be, also when ``options`` lists nobody. It is for the door, which writes to none of them
+    while the question stands, and two answers that differ in it alone are equal.
 
     Whether the sender may be shown a name of ``options`` or ``near`` is the caller's to decide. The
     names are not in the ``repr``."""
@@ -169,6 +171,7 @@ class Recipient:
     near: "tuple[Person, ...]" = field(default=(), repr=False)
     reason: str = ""
     one_call_each: bool = False
+    everyone: "tuple[Person, ...]" = field(default=(), repr=False, compare=False)
 
 
 class _NoAnswer(Exception):
@@ -400,7 +403,8 @@ def _joined(names: _Names, here: "Sequence[Person]", sender: Person, joins: Join
     each = [who[0] for who in found if len(who) == 1]
     named = tuple(dict.fromkeys(each)) if len(each) == len(found) else ()
     readings += _each_alone(names, here, rule)
-    return Recipient(JOINED, options=named if len(named) > 1 else (),
+    may_be = dict.fromkeys([*fits, *(person for reading in readings for who in reading for person in who)])
+    return Recipient(JOINED, options=named if len(named) > 1 else (), everyone=tuple(may_be),
                      one_call_each=all(_by_first_names(names, reading, joins) for reading in readings))
 
 
@@ -505,7 +509,8 @@ def resolve_recipient(
             return more
         found = _search(wanted, here, search_name, said)
         if found.one and _drops_a_name(names, found.one, joins, said):
-            return Recipient(JOINED)         # not to be split: each half would find the same person
+            # Not to be split: each half would find the same person.
+            return Recipient(JOINED, everyone=(found.one,))
         # The name is the sender's too. Another person keeps it only when the whole of it is theirs.
         if own and not found.several and not (found.one and found.whole):
             return Recipient(SELF)

@@ -242,8 +242,12 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   what a person has read. A cancellation from outside a conversation, where no dispatcher sees it, calls
   `await forget_scheduled(store, company=…, tools=[…])`. A repeat is told as what it was: `CallCheck.how` is
   `SENT` or `SCHEDULED`, `.when` is the instant the second goes out at, and its sentence is the caller's
-  `scheduled_notice=`, without which `notice=` is refused for such a rule. The rows have no new field: a twin has
-  the same arguments, so the time is read from the call at hand.
+  `scheduled_notice=`, without which `notice=` is refused for such a rule. While its
+  hour is still to come, the library's own sentence says that the message was not sent yet and when it leaves by
+  itself. The hour it was asked for is not in it: of two hours, the person may be told the wrong one. Once the hour
+  has passed, or when nobody can read it, the sentence says only what was asked for, and when: the message may have
+  left. The rows have no new field: a twin has the same arguments, so the time is read
+  from the call at hand.
   `InMemoryRepeatStore` is the double: bounded, and full it raises rather than drop a live row. Every
   instant is the caller's `clock`. It goes above the gates that may refuse a call and below the recorders:
   a call that raises above it keeps no claim, and one that raises below it does. Fresh per turn. Import
@@ -345,6 +349,16 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   `reasons=` does not replace.
   On the turn of a yes `ThirdPartyMessageDispatcher` runs the confirmed call and no other, once, as
   `ConfirmedCallDispatcher` does, and it is the wrapper that `leave_third_party=True` leaves those tools to.
+  **Two people in one name are asked about once, and none of them is written to.** "Vale e Rossa" is refused
+  as `JOINED`, for the person to say who it is, and each half alone is somebody's name, which a second call would
+  find. So the same wrapper keeps the words of the name it refused. Until the turn ends, a call whose recipient is
+  made of those words, or of some of them, is refused with the same reason, whatever their case, their accents and
+  their order, and whatever the tool. It keeps whoever one of those names may be as well (`Recipient.everyone`): an
+  executor that looked "Vale" up and came back with "Sunna Vale" is refused too. A name with another word in it goes
+  to the resolver as always, and is refused when it is one of those people. **Nothing else is kept**: no other
+  refusal is, and when the executor was told to call once for each person, those calls go on. No call that a yes
+  confirmed is held back. What is kept lives in the instance, so build one for each turn. The reason tells the
+  executor the same: nobody gets the message now, no other call in this reply, and one question.
   `PresendJudge` wraps the SUPEREGO stage: a message that does not pass is a rejection made without a model,
   with the reason as the critique. A yes waives those checks for the tool it was given to and for no other: a
   message held after a yes to something else was shown to nobody, and is checked. `text_findings` reads a text

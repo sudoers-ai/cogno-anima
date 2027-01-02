@@ -217,8 +217,10 @@ that broke refuses too. A text comes back to be shown only after it was read: on
 carries a phone is refused for the phone.
 
 One recipient that joins two names is not one person: it goes back to the executor, to call once for each, or
-it is a question. And the name the call will carry is put to the resolver of the SEND before the yes: held for a
-name the send refuses, the yes is spent and nothing leaves.
+it is a question. At the execution that question stands for the rest of the turn: a call to a part of the name, or
+to the full name of somebody it may be, is refused with the same reason, because the person has not said yet who it
+is for. Their answer comes on the next turn, which starts with nothing kept. And the name the call will carry is put
+to the resolver of the SEND before the yes: held for a name the send refuses, the yes is spent and nothing leaves.
 
 **A yes over the judge.** A host may turn on a second way for a message whose only refusal is the judge's
 (`WarnedProposal`): shown whole, with a warning, for the person who asked for it to decide. It opens over closed
@@ -241,7 +243,9 @@ one that is left out, and a whole date and hour in one spelling.
 
 A scheduled message that was cancelled is no repeat. Its cancellation forgets the calls that schedule, and only
 them: what went out at once is remembered until its window passes, because nothing undoes it. The answer to a
-repeat says which of the two the earlier one was, and for a scheduled one, when it goes out.
+repeat says which of the two the earlier one was, and for a scheduled one, when it goes out. That is the only hour
+in the library's sentence about one that still waits. Once its hour has passed, the sentence no longer says that it
+was not sent.
 
 ## Decisions taken (the original open points)
 

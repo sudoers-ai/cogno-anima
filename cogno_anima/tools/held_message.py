@@ -47,6 +47,7 @@ from datetime import date, datetime
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 from cogno_anima import metakeys as mk
+from cogno_anima.security.contact_memo import _base_fold, _pieces
 from cogno_anima.security.detector import PiiDetector, default_detector
 from cogno_anima.security.prompt_guard import sanitize_untrusted
 from cogno_anima.security.visible_text import visible_text
@@ -65,6 +66,7 @@ from cogno_anima.tools.held_recipient import (
     UNREADABLE,
     DeclaredMessage,
     HeldRecipient,
+    Person,
     Recipient,
     as_written,
     declared_message,
@@ -183,7 +185,10 @@ EXECUTOR_REASONS: "Mapping[str, str]" = {
         "that it was not sent and that they can ask again"),
     f"recipient_{SEVERAL}": "the recipient's name fits more than one person; ask the user which one",
     f"recipient_{JOINED}": (
-        "the recipient reads as more than one person; ask the user for the name of each one"),
+        "only the user knows whether that recipient is one person or more than one, so nobody gets "
+        "this message now. Do not call the tool again in this reply, not with one of the names either. "
+        "Answer the user with ONE question: who exactly should receive it, with the full name of each "
+        "person"),
     ONE_CALL_EACH: (
         "the recipient names more than one person; call the tool once per person, each call with ONE "
         "name as the user wrote it"),
@@ -1057,6 +1062,12 @@ def _why(codes: "Sequence[str]", declared: DeclaredMessage, reasons: "Mapping[st
                      .replace("{arg}", declared.text) for c in codes)
 
 
+def _name_words(name: Any) -> "frozenset[str]":
+    """The words of a recipient's name as a person reads them, in the library's base fold: their case, their
+    accents and their order make no difference."""
+    return frozenset(_pieces(_base_fold(visible_text(str(name)))))
+
+
 class ThirdPartyMessageDispatcher:
     """A message to another person that reaches the execution goes through the same checks there.
 
@@ -1070,6 +1081,15 @@ class ThirdPartyMessageDispatcher:
     **What broke decides what is said.** A check that raises ran before the send, so nothing left, and
     the call is refused. An exception of the TOOL may come after the send, so it goes up untouched: a
     repeat guard above has to see it to keep the claim.
+
+    **Two people in one name are asked about once, and none of them is written to.** Each half of "Vale e
+    Rossa" alone is somebody's name, and a call to it would leave. So the words of a recipient refused as
+    :data:`~cogno_anima.tools.held_recipient.JOINED` are kept for the life of this instance, and so is
+    whoever one of its names may be (``Recipient.everyone``). A later call whose recipient is made of those
+    words, or of some of them, or is one of those people under any other name, is refused with the same
+    reason, whatever its tool, unless a yes confirmed it. No other refusal is kept. Neither is
+    :data:`ONE_CALL_EACH`, because those calls are what it asks for. Build one instance for each turn: the
+    person's answer comes on the next one.
 
     ``confirmed_calls`` is ``mk.EGO_CONFIRMED_CALLS``. ``recipient(name)`` returns the
     :class:`~cogno_anima.tools.held_recipient.Recipient` of a name, for the calls nobody confirmed.
@@ -1098,6 +1118,10 @@ class ThirdPartyMessageDispatcher:
         self._check_day = check_day
         self._reasons = {**EXECUTOR_REASONS, **dict(reasons or {})}
         self._wording = _whole(wording)
+        #: The words of each recipient refused as :data:`JOINED`, and the ids of the people its names may be.
+        #: They are in no log line.
+        self._joined: "list[frozenset[str]]" = []
+        self._asked_about: "set[str]" = set()
         #: How many calls this instance refused.
         self.refused = 0
         bind_delegated(self, inner, "is_mutating", "requires_confirmation")
@@ -1141,16 +1165,25 @@ class ThirdPartyMessageDispatcher:
             return ()
         if not declared.recipient:
             return (RECIPIENT_NOT_CHECKED,)
+        name = arguments.get(declared.recipient)
+        words = _name_words(name)
+        if words and any(words <= joined for joined in self._joined):
+            return (f"recipient_{JOINED}",)      # the person is being asked about it already
         try:
-            who = self._recipient(arguments.get(declared.recipient))
+            who = self._recipient(name)
             outcome, each = who.outcome, who.one_call_each
+            its = {Person(*person).id for person in (who.person, *who.everyone) if person}
         except Exception as exc:      # noqa: BLE001 — nobody could say who it is
             log.warning("event=recipient_check_failed error=%s", type(exc).__name__)
             return (CHECK_FAILED,)
         if outcome == ONE:
-            return ()
+            # The full name of somebody the person is being asked about reaches them as half of it does.
+            return (f"recipient_{JOINED}",) if its & self._asked_about else ()
         if outcome == JOINED and each is True:
             return (ONE_CALL_EACH,)
+        if outcome == JOINED:
+            self._joined.append(words)
+            self._asked_about |= its
         return (f"recipient_{outcome}" if outcome in _RECIPIENT_ORDER else CHECK_FAILED,)
 
     def __getattr__(self, name: str) -> Any:

@@ -46,9 +46,11 @@
   (`scheduled`), so a message that was scheduled and cancelled, in a conversation or outside one
   (`forget_scheduled`), can be scheduled again, and one that went out is never forgotten by a cancellation. The
   answer to a repeat says whether the earlier one was sent or is scheduled, and for when (`CallCheck.how`, `.when`,
-  `scheduled_notice=`). `InMemoryRepeatStore` is the bounded double, and `WritesRefusedDispatcher` is for a
-  host that has to go on without a guard: reads run and no write does, except the ones `allow=` names (none by
-  default; it is for the way out to a human being).
+  `scheduled_notice=`). The library's sentence for a scheduled one says that it was not sent yet and when it leaves
+  by itself, and has no other hour; once that hour has passed, or when nobody can read it, it says only what was
+  asked for. `InMemoryRepeatStore` is the bounded double, and `WritesRefusedDispatcher` is
+  for a host that has to go on without a guard: reads run and no write does, except the ones `allow=` names (none
+  by default; it is for the way out to a human being).
 - **`HiddenToolsDispatcher`** (`cogno_anima.tools`): the tools a host names are off the table for one turn.
   They leave the schema, and with it the native list, the list in the prompt of the text path, `tools_offered`
   and the scope guard's table, and a call to one of them is refused with the host's sentence (`refusal=`,
@@ -90,6 +92,11 @@
   A yes to one tool waives no check of a message held for another. The sentences the executor reads around a
   reason are `ExecutorWording`, required and with no default. A list of questions the person dictated word for word
   is not an empty message (`text_findings(…, dictated=…)`).
+  Two people in one name are asked about once. At the execution, the words of a name that only the person can
+  explain are kept until the turn ends, with whoever it may be (`Recipient.everyone`), and a call to a part of it, or
+  to the full name of one of them, is refused with the same reason, so neither half is written to. No other refusal is
+  kept, and where the executor was told to call once for each person, those calls go on. The reason the executor reads
+  asks for one question to the person, and for no other call in that reply.
   A host may turn on a second way for a message only the judge refused, shown whole and with a warning, for the
   person to decide (`WarnedProposal`, off by default, and off is every refusal of before). The judge's reason can
   close it and never opens it: what opens it is what the host established about the turn, and the first thing that
