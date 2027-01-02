@@ -9,6 +9,8 @@ ISO zone — each with the reading it must give.
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from cogno_anima.explicit_values import (CalendarDate, ClockTime, calendar_dates,
@@ -142,6 +144,25 @@ def test_an_unreadable_call_is_no_mismatch():
         def side_effect(self):
             raise RuntimeError("boom")
     assert write_value_mismatches("às 15", [Broken()]) == []
+
+
+@pytest.mark.parametrize("shape", ["1h ", "3pm "])
+def test_a_long_text_of_hours_costs_what_its_pieces_cost(shape):
+    """The same hours, in one text and in 32: about the same work. A reader that holds each hour to
+    every one before it does up to 32 times as much on the long one, and the line is at 8. Two
+    amounts of CPU time are compared, the least of several, and no clock."""
+    def cpu(texts: "list[str]") -> float:
+        start = time.process_time()
+        for text in texts:
+            clock_time_spans(text)
+        return time.process_time() - start
+
+    pieces = min(cpu([shape * 400] * 32) for _ in range(5))
+    assert any(cpu([shape * 400 * 32]) < 8 * pieces for _ in range(3))
+
+
+def test_a_number_that_two_shapes_read_is_one_time():
+    assert [s[:2] for s in clock_time_spans("10:30h 3pm, às 9h e às 9")] == [(0, 5), (7, 10), (15, 17), (23, 24)]
 
 
 # ── unread_times ──────────────────────────────────────────────────────────────────────────

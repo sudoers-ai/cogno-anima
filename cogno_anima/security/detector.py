@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Iterator, Optional
 
 from cogno_anima.security.pii import VALID_PII_TYPES
 
@@ -83,6 +83,14 @@ def cnpj_valid(text: str) -> bool:
 #  Pattern model
 # ──────────────────────────────────────────────────────────────────────────
 
+# An e-mail address, in two halves: what comes before the ``@``, and the ``@`` with what follows.
+_EMAIL_LOCAL = r"\b[A-Za-z0-9._%+-]+"
+_EMAIL_DOMAIN = r"@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
+_EMAIL = re.compile(_EMAIL_LOCAL + _EMAIL_DOMAIN, re.I)
+# The first half alone matches too, so a run of its characters that begins no address is one match.
+_EMAIL_OR_RUN = re.compile(f"{_EMAIL_LOCAL}({_EMAIL_DOMAIN})?", re.I)
+
+
 @dataclass
 class PiiPattern:
     """One detection rule: a regex (+ optional validator) → canonical PII type."""
@@ -95,6 +103,18 @@ class PiiPattern:
         if self.pii_type not in VALID_PII_TYPES:
             raise ValueError(f"Unknown PII type: {self.pii_type!r}")
 
+    def spans(self, text: str) -> Iterator[tuple[int, int]]:
+        """Where ``text`` has this shape: the spans of ``pattern.finditer(text)``, the validator not asked.
+
+        For the e-mail rule the time grows in line with the text, and with ``finditer`` it does not. An
+        address may begin at any word of a run of its characters, so ``finditer`` reads a long run again
+        from each of them. They all end at the same ``@``, or at none: the answer from the first word is
+        the answer for the run, and the next reading begins after it.
+        """
+        if self.pattern != _EMAIL:
+            return (m.span() for m in self.pattern.finditer(text))
+        return (m.span() for m in _EMAIL_OR_RUN.finditer(text) if m[1])
+
 
 def _p(pii_type: str, regex: str, validator=None, name: str = "", flags=re.I) -> PiiPattern:
     return PiiPattern(pii_type, re.compile(regex, flags), validator, name or pii_type)
@@ -106,7 +126,7 @@ def _p(pii_type: str, regex: str, validator=None, name: str = "", flags=re.I) ->
 
 # International / universal — work regardless of country.
 INTERNATIONAL_PATTERNS: list[PiiPattern] = [
-    _p("EMAIL", r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", name="email"),
+    PiiPattern("EMAIL", _EMAIL, name="email"),
     _p("IP_ADDRESS",
        r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b",
        name="ipv4"),
@@ -184,12 +204,12 @@ class PiiDetector:
             return []
         found: list[PiiMatch] = []
         for pat in self._patterns:
-            for m in pat.pattern.finditer(text):
-                value = m.group(0)
+            for start, end in pat.spans(text):
+                value = text[start:end]
                 if pat.validator and not pat.validator(value):
                     continue
                 found.append(PiiMatch(pii_type=pat.pii_type, value=value,
-                                      start=m.start(), end=m.end(), pattern_name=pat.name))
+                                      start=start, end=end, pattern_name=pat.name))
         return found
 
     def detect(self, text: str) -> list[str]:
