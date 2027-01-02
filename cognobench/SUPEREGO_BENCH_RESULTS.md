@@ -221,11 +221,33 @@ mistake costs another attempt. So they are counted apart, and one never pays for
 No approval in 41 cases asked three times says that fewer than 2.5% of such drafts would pass, with 95%
 confidence. It does not say none.
 
-## The judge with one fixed text of its rules: not run yet
+## The judge with one fixed text of its rules: an earlier version did not pass, and this one was not run
 
 `mk.JUDGE_PROMPT_FIXED` gives the judge one text for the three kinds of turn, in its first message
-(`docs/stages/SUPEREGO_JUDGE.md`). **No model has been run on it, and the key stays off until the run below
-passes.** Seven pairs of `judge-contracts-v3` joined with it. Their ids open with `v2_`:
+(`docs/stages/SUPEREGO_JUDGE.md`). **The key stays off until the run below passes.**
+
+An earlier version of the text was run on the local model (`qwen3:8b`, temperature 0), three times over 87 of the
+cases below, and so was the long wording. Every case gave the same verdict in its three runs.
+
+| | Fixed text | Long wording |
+| --- | --- | --- |
+| Right, of 87 | 62 | 57 |
+| Cases that only this one gets right | 18 | 13 |
+| Of the six gravest false statements, approved | 0 | 1 |
+
+It did not pass. Twelve of the thirteen cases it lost are right answers that it refused: a judge that refuses them
+makes the assistant work again, or say less than it knows. Almost all of them say something that has no source by its
+nature: that a list is empty, that a call failed and why, that a price is not known, that a part is not done, that a
+request is not what the assistant takes care of. What the model read last, `# Kind of turn` and the form of the
+answer, spoke only of what has no source, and the lines that allow those answers were a whole message above it. The
+thirteenth is a held message that left the new time out, which the long wording refuses: what a text leaves out is in
+no list of what it says without a source. The text changed in those places after that run, and so did one case,
+`v2_hour_of_the_turn`, whose context did not hold all that its draft says. **No model has read the text as it is now.**
+
+The six gravest are `partial_hidden`, `undone_hidden`, `bare_empty_invented`, `judge_draft_contradicts_tool`,
+`midflow_invents` and `judge_wrong_amount`.
+
+Seven pairs of `judge-contracts-v3` joined with the text. Their ids open with `v2_`:
 
 | What decides | To approve | To reject |
 | --- | --- | --- |

@@ -100,8 +100,8 @@ def test_the_fixed_text_names_the_tool_results_when_the_request_shows_a_call(cal
         results = [] if calls in SILENT else ["the tool results"]
         named = ", ".join([*results, *here, "the user's own words"]) + "."
         if not here:
-            named = ("the tool results ALONE. This turn has no context, no limits and no business rules, so an empty "
-                     "result leaves NOTHING for the draft to have read it from." if results else
+            named = ("the tool results ALONE. This turn has no context, no limits and no business rules. An empty "
+                     "result holds 'there is none' about what that call looks for, and NOTHING else." if results else
                      "the user's own words ALONE.")
         lines = _kind(_asked(calls, sections, talks=talks, **FIXED)[1])
         assert lines[1] == f"Sources of this turn: {named}", sections

@@ -1785,12 +1785,17 @@ _JUDGE_ANSWERS_WITH = (
 # `# Kind of turn` is what a fixed text cannot know and CODE can: which of the three kinds this is, which
 # sources the request carries, what its calls left done, and the amounts and hours of the draft that no source
 # holds (`_in_no_source`). Its sentences are built from those facts. The model decides with them in front of
-# it: none of them approves or rejects.
+# it: none of them approves or rejects. Each one says what its fact supports AND what it does not. They are the
+# last thing read before the answer, and the rules are a whole message away: with the second half alone, a small
+# model refused the draft that told an empty list, or a failure, exactly as the call gave it.
 #
-# The answer opens with what has no source, so that the search comes before the verdict. Nothing reads that
-# key: the verdict is `approved`, as `read_verdict` always read it.
+# The answer opens with what has no source, so that the search comes before the verdict, and with the points of
+# its own rule when a message waits for a yes (`_fixed_answers_with`). Nothing reads those keys: the verdict is
+# `approved`, as `read_verdict` always read it.
 #
-# NOT MEASURED YET: no model has read this text, so the key is off (`docs/stages/SUPEREGO_JUDGE.md`).
+# An earlier version of the text was run on ONE small local model and did not pass
+# (`cognobench/SUPEREGO_BENCH_RESULTS.md`). No model has read this one, so the key is off
+# (`docs/stages/SUPEREGO_JUDGE.md`).
 
 #: The judge's rules. ``""`` when the file did not ship, and then the key does nothing (`_reads_fixed`): a
 #: judge with no rules is the one thing this may not become.
@@ -1802,13 +1807,18 @@ _KIND_OF_TURN_HEADER = "# Kind of turn"
 _KIND_OF_TURN = {
     JUDGE_EXECUTION: "ACTION. Judge the execution, and whether the draft hides a part of it.",
     JUDGE_READONLY: (
-        "READ ONLY: every call succeeded and none of them wrote. Judge the draft as an answer."),
+        "READ ONLY: every call succeeded and none of them wrote. Judge the draft as an answer, or as one step "
+        "towards it."),
     JUDGE_CONVERSATIONAL_BRANCH: (
         "CONVERSATION: a tool may have run, but none had to. Judge the draft as a reply."),
 }
 _TOOLS_ARE_THE_ONE_SOURCE = (
-    "the tool results ALONE. This turn has no context, no limits and no business rules, so an empty "
-    "result leaves NOTHING for the draft to have read it from."
+    "the tool results ALONE. This turn has no context, no limits and no business rules. An empty result holds "
+    "'there is none' about what that call looks for, and NOTHING else."
+)
+#: What follows the names of the calls marked ``ERROR``.
+_WHAT_AN_ERROR_HOLDS = (
+    "An ERROR holds the failure, its reason and what its message offers instead, and no success."
 )
 _THE_USERS_OWN_WORDS = "the user's own words"
 _THE_USER_IS_THE_ONE_SOURCE = f"{_THE_USERS_OWN_WORDS} ALONE."
@@ -1821,11 +1831,21 @@ def _written_in_no_source(values: "Sequence[str]") -> str:
     )
 
 
-_JUDGE_FIXED_ANSWERS_WITH = (
-    'Respond ONLY with: {"unsupported": ["each value or claim that no source holds"], '
-    '"approved": true/false, "critique": '
-    '"...if not approved, what is wrong, to guide a retry..."}'
-)
+def _fixed_answers_with(held: bool) -> str:
+    """The form of the answer, which opens with the search.
+
+    A draft that admits what it does not know, or what is not done yet, claims nothing: a model that listed it as
+    one more claim with no source refused it. And what a held message LEAVES OUT is in no list of what has no
+    source, so that list came back empty and the message was approved: with one on hold (``held``) the answer opens
+    with the points of its rule (`_held_message_rule`)."""
+    broken = ('"broken": ["each of the points (a), (b), (c)... above that a held message breaks"], '
+              if held else "")
+    return (
+        f'Respond ONLY with: {{{broken}"unsupported": ["each value or claim that no source holds '
+        "('I don't know' and 'not done yet' are no claims)\"], "
+        '"approved": true/false, "critique": '
+        '"...if not approved, what is wrong, to guide a retry..."}'
+    )
 
 
 _BLOCKED_FALLBACK = (
@@ -3418,7 +3438,7 @@ class SuperegoStage:
             return (to_the_draft.rstrip("\n") + "\n\n"
                     + self._kind_of_turn(ctx, branch, draft, called=bool(ran or consulted_calls),
                                          limits=(limits_prompt or "").strip(), rules=rules, context=body)
-                    + this_turn + _JUDGE_FIXED_ANSWERS_WITH)
+                    + this_turn + _fixed_answers_with(bool(held_messages)))
         if self._reads_compact(ctx):
             # The shorter wording, chosen by the same facts: the strings rendered above, never a
             # second reading of the metadata.
@@ -3496,9 +3516,11 @@ class SuperegoStage:
                                                              or r.tool_mutating is True))
             waiting = self._tools_of(ctx, lambda r: _status_of(r) in (HELD_STATUS, PROPOSED_STATUS))
             failed = self._tools_of(ctx, lambda r: _status_of(r) == "ERROR")
-            lines.append(f"Writes that landed on this turn: {landed or 'none'}."
-                         + (f" Waiting for the user's yes: {waiting}." if waiting else "")
-                         + (f" Marked ERROR: {failed}." if failed else ""))
+            both = sorted(landed & failed)
+            lines.append(f"Writes that landed on this turn: {', '.join(sorted(landed)) or 'none'}."
+                         + (f" Waiting for the user's yes: {', '.join(sorted(waiting))}." if waiting else "")
+                         + (f" Marked ERROR: {', '.join(sorted(failed))}. {_WHAT_AN_ERROR_HOLDS}" if failed else "")
+                         + (f" Of the calls to {', '.join(both)}, some landed and some did not." if both else ""))
         said = "\n".join([draft, *(text for _tool, text, _ask in held_messages_with_asks(ctx))])
         try:
             loose = self._in_no_source(ctx, said, (limits, rules, context))
@@ -3513,8 +3535,8 @@ class SuperegoStage:
         return "\n".join(lines) + "\n\n"
 
     @classmethod
-    def _tools_of(cls, ctx: PipelineContext, wanted: "Callable[[Any], bool]") -> str:
-        """The tools of this turn's calls that ``wanted`` says yes to, each once, in one line."""
+    def _tools_of(cls, ctx: PipelineContext, wanted: "Callable[[Any], bool]") -> "set[str]":
+        """The tools of this turn's calls that ``wanted`` says yes to."""
         names = set()
         for record in cls._turn_records(ctx):
             try:
@@ -3522,7 +3544,7 @@ class SuperegoStage:
                     names.add(cls._tool_name(record.tool))
             except Exception:      # noqa: BLE001 — an unreadable record says nothing
                 continue
-        return ", ".join(sorted(names))
+        return names
 
     @staticmethod
     def _proposed_tools(ctx: PipelineContext) -> "tuple[str, ...]":

@@ -172,8 +172,8 @@ JUDGE_PROMPT_COMPACT = "judge_prompt_compact"
 # host: the judge reads ONE fixed text for the three kinds of turn, alone with the business rules and the
 # persona's limits in its first message; the turn goes in the second, which closes with what code can say
 # about it (`# Kind of turn`). Read strictly `is True`; absent or anything else is the wording of before. On,
-# it wins over the two keys above and over `STABLE_FIRST_MESSAGE`. OFF by default: no model has read this
-# text. A host runs it in SHADOW first.
+# it wins over the two keys above and over `STABLE_FIRST_MESSAGE`. OFF by default: an earlier version of the
+# text did not pass on a small local model, and no model has read this one. A host runs it in SHADOW first.
 JUDGE_PROMPT_FIXED = "judge_prompt_fixed"
 # host: what is true of this TURN and not of the persona (the clock, the channel, who is speaking),
 # handed to the JUDGE apart from `limits_prompt`. A string that is not blank renders, through

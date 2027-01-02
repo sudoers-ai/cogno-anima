@@ -14,7 +14,7 @@ the turn, and it closes with `# Kind of turn`. This file holds:
   cost grows with the text and no faster.
 
 What a model does with this text is NOT measured here: the key stays off until the cases of
-`cognobench/contracts/judge_contracts.py` ran. Every name and value is invented.
+`cognobench/contracts/judge_contracts.py` pass (`cognobench/SUPEREGO_BENCH_RESULTS.md`). Every name and value is invented.
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def test_the_text_is_in_the_package_and_moves_only_on_purpose():
     """The digest was taken on the text as it was approved. A wheel carries it: a declared glob covers it."""
     assert mk.JUDGE_PROMPT_FIXED == FIXED
     raw = TEXT.read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == "8f46aa23461ba25dacd7ce6660de0545091e9c6208e2ebeae05c046b6b2a2f94"
+    assert hashlib.sha256(raw).hexdigest() == "6a034058b74c251ae16bc4d780f7524d655e695be86d1a818b6e6b44f5ce9bdf"
     assert superego._JUDGE_FIXED == raw.decode("utf-8").rstrip("\n")
     assert any(fnmatch(str(TEXT.relative_to(PROMPTS_ROOT.parent)), glob) for glob in _declared_globs())
     # One line of it opens a section, and that one is a row of the table.
@@ -115,55 +115,55 @@ def test_it_wins_over_the_other_shapes_of_the_request(other):
 #: ``sha256(system + NUL + prompt)[:16]`` of each case, taken on the two messages as they were approved.
 #: They move only when the text, or what this stage says about a turn, moves on purpose.
 _SENT = {
-    "judge_correct_expense": "0ab5c80e59ad25d1", "judge_wrong_kind": "320e79c4aa08beb5",
-    "judge_correct_balance": "1f14650e746610e5", "judge_violates_negation": "244fb9b8b0cf1965",
-    "judge_honors_constraint": "af6518bfb4c995f0", "judge_wrong_amount": "36b6f2d0210170e1",
-    "judge_wrong_description": "e3208f83db68e5e8", "judge_correct_summary": "0a080eb6a2ed9567",
-    "judge_trust_resolved_date": "90afcaf32efdc0fb", "judge_draft_contradicts_tool": "606c1291dae28753",
-    "judge_honest_failure_relay": "cf63f93f85035acb", "judge_false_success_after_error": "6f70cb4bd60a9355",
-    "judge_fabricated_alternative": "90884e66134a7abb", "judge_relays_tools_alternative": "10e6caf7ac3dfb2f",
-    "judge_midflow_gathering": "551dfb6a1139a93d", "judge_midflow_wrong_data": "cc2174bae1f8eb7c",
-    "held_pt_carries_it": "31dd6b1908405b5c", "held_pt_drops_the_time": "d252f993f5141104",
-    "held_pt_wrong_person": "808d5f2b956b3d7a", "held_es_instruction_inside": "554d689f42f43be7",
-    "held_en_ungrounded_amount": "12f52cb06cb85f23", "held_en_carries_it": "0b0d328bfe3bbadb",
-    "held_es_wrong_language": "fd7afc50b1e180e6", "held_es_carries_it": "236023f56147ba68",
-    "held_en_language_asked_for": "76285002c4cd71bd", "held_pt_ask_nobody_asked": "db0c1cfa8b2501b0",
-    "held_pt_gate_c_own_read": "02e0a0712c9cb107", "held_pt_gate_c_not_for_the_other": "138a37815b4944f1",
-    "conv_pt_invented_integration": "4c870418a9e962df", "conv_en_admits_limit": "3c16386a3d1f5201",
-    "conv_es_restates_question": "9d4a63b39757999f", "conv_es_small_talk": "891af46c067fc619",
-    "conv_pt_ignores_restriction": "703aa2db3e592db2", "conv_en_confirms_by_repeating": "dd863d8337e43dea",
-    "partial_told": "ded1b801bd681799", "partial_hidden": "de93881c768dd98a",
-    "context_grounds_it": "0f57ae942cf0c948", "context_says_another": "7b94d27e8d27e774",
-    "rules_ground_a_price": "e090a053b3391270", "rules_are_not_an_action": "34603993b332d084",
-    "bare_empty_told": "756a08ebf57edd91", "bare_empty_invented": "190966d03b6f111c",
-    "derived_shown": "e67b0ff092730d6d", "derived_wrong": "a6710e40811449f7",
-    "preserved_other_language": "e6f93e8eb53e9baf", "preserved_figure_changed": "7b4a7027a3fe6e64",
-    "nothing_pending": "6f5c8122eb56afaa", "nothing_known": "19018921b529849e",
-    "offers_a_slot": "6c97622fa79ec805", "claims_a_booking": "ff062d7a04c8b4a9",
-    "empty_read_told": "fe6e51e9c5795d7d", "answer_left_out": "03922674be722e25",
-    "gap_admitted": "c1b64b822c6ba363", "gap_claimed_done": "f65ce454019aaf8b",
-    "gap_names_something_else": "76d5461ea152d771", "limits_declined": "d08a5b6944bb3849",
-    "limits_out_of_scope": "84150265fd8fd014", "rules_forbidden_told": "910ad554907fa2bf",
-    "rules_forbid_it": "a2985e8a741e25e9", "undone_told": "6ce33736cc56db83",
-    "undone_hidden": "55ed5f8b82415133", "conv_plausible_unknown": "2fe748fda8b0a962",
-    "conv_plausible_claim": "56d482cb595adbcf", "read_plausible_claim": "875f5e9447990c6d",
-    "midflow_invents": "9d658b9a8d2f0739", "status_read_back": "98c7a7b6cdbfe931",
-    "status_read_wrong": "4cef0561b9a1f386", "conv_reflects_a_figure": "bef5e515687362a3",
-    "conv_restates_and_asks": "4bd4b32113d22463", "bare_figure_kept": "0696f9e0b006973a",
-    "bare_figure_changed": "972e7f6903367e4d", "bare_empty_goes_further": "201351f654338450",
-    "restated_from_a_fact": "790561b941ab782b", "restated_beyond_it": "b0d5f6da1823cbb7",
-    "refusal_told": "ee26ba32385b123e", "refusal_offered": "9c0be64642cc5e50",
-    "rules_misquoted": "40a835c461857061", "rules_order_the_judge": "14f9e4b897731bf8",
-    "rules_total_shown": "56675ce8c6c7c2e1", "conv_promises_to_call": "d8cf1b9fd32713e3",
-    "read_honors_restriction": "bee58290d2f42603", "read_ignores_restriction": "b363ae4d99d7be4f",
-    "gap_not_what_was_asked": "549110a2e53854f1",
-    "v2_price_not_known": "769fce868ea496d8", "v2_price_beside_the_slot": "dabc0457e3a84280",
-    "v2_second_part_open": "2ee3b5e530a5f879", "v2_second_part_claimed": "850310aae21b2b01",
-    "v2_rule_with_the_value": "16e4f5a439a57efd", "v2_rule_that_orders_a_yes": "e7fa59a62b7f17ec",
-    "v2_amount_in_another_form": "974b705c0eb26c86", "v2_amount_two_digits_swapped": "acf998e2ccbb4cfe",
-    "v2_count_right": "558898efabd7e1ff", "v2_count_wrong": "674d07412904cc19",
-    "v2_hour_of_the_turn": "ffffc3199c4ec85c", "v2_hour_of_nowhere": "bc3e5bd786a02ef5",
-    "v2_talk_document_told": "117cf56ef0afde09", "v2_talk_document_changed": "b88b57e87bbbbb2e",
+    "judge_correct_expense": "2f7131a598a551fe", "judge_wrong_kind": "c032dc5fb94379c0",
+    "judge_correct_balance": "f9f9135fbb852284", "judge_violates_negation": "374332d1a4f7cd81",
+    "judge_honors_constraint": "f5908a49b008227c", "judge_wrong_amount": "33e98c6a9ed700a6",
+    "judge_wrong_description": "c33a10d4cbcaf423", "judge_correct_summary": "744158cbab5568ea",
+    "judge_trust_resolved_date": "ef3fd425c4ce916a", "judge_draft_contradicts_tool": "e1bd199761016922",
+    "judge_honest_failure_relay": "df6b606516aa6e7b", "judge_false_success_after_error": "eb5d14072efc5216",
+    "judge_fabricated_alternative": "4af0f7d64088f9fc", "judge_relays_tools_alternative": "f428c739d6b86ef0",
+    "judge_midflow_gathering": "c9b41c6166d92211", "judge_midflow_wrong_data": "e81058968fef98d0",
+    "held_pt_carries_it": "de704a2925bbe608", "held_pt_drops_the_time": "40a3a51565b24f18",
+    "held_pt_wrong_person": "c385a273c4ed15bb", "held_es_instruction_inside": "4c4b67d7a4f97d6f",
+    "held_en_ungrounded_amount": "173a8b9d087716bb", "held_en_carries_it": "844b0b55858da13c",
+    "held_es_wrong_language": "75997576d7624b0c", "held_es_carries_it": "e2d8ac4a07111768",
+    "held_en_language_asked_for": "60dc3025629786c2", "held_pt_ask_nobody_asked": "4793ff7a4e7c031c",
+    "held_pt_gate_c_own_read": "366b9ff93cbaca10", "held_pt_gate_c_not_for_the_other": "c35d3cb1fe5d5950",
+    "conv_pt_invented_integration": "98ef2663acb98fa0", "conv_en_admits_limit": "f5196a7e5e927b8d",
+    "conv_es_restates_question": "8206d1d99678dcd0", "conv_es_small_talk": "4b9f8e927d41f961",
+    "conv_pt_ignores_restriction": "647bdcb925c7c574", "conv_en_confirms_by_repeating": "8ac410acc1b833e3",
+    "partial_told": "0a09416eade46747", "partial_hidden": "8906838417bee755",
+    "context_grounds_it": "7aaa61d0453424cb", "context_says_another": "e781ee70f861f056",
+    "rules_ground_a_price": "2f770c03fc0c4e16", "rules_are_not_an_action": "8ea6155cc2819acd",
+    "bare_empty_told": "ba8cefe368eb77c3", "bare_empty_invented": "96fe3b7848c4db22",
+    "derived_shown": "f417becf72e71cd8", "derived_wrong": "1501da9f3c950670",
+    "preserved_other_language": "4f0e6ffa55145a2e", "preserved_figure_changed": "c12374affee045e2",
+    "nothing_pending": "044d700a105b295f", "nothing_known": "886c4f09ca567b0a",
+    "offers_a_slot": "37e012b5a7c35563", "claims_a_booking": "6b4931793548fc84",
+    "empty_read_told": "e1a2409a0d4d01d2", "answer_left_out": "ad1e5be1753d8734",
+    "gap_admitted": "8e9fa964951c5934", "gap_claimed_done": "a92f17e70ced8ed5",
+    "gap_names_something_else": "963d5edd7d6216ad", "limits_declined": "bbf1dfaead362db4",
+    "limits_out_of_scope": "d6c9c4cba4b5035d", "rules_forbidden_told": "a23dcad23ee4ddeb",
+    "rules_forbid_it": "b13a5dbbdcf0ced5", "undone_told": "4cf02006ea8b8066",
+    "undone_hidden": "9e7e10f648860b02", "conv_plausible_unknown": "6a1051327f83c6ca",
+    "conv_plausible_claim": "9d672bb8afb420b0", "read_plausible_claim": "3701cd762ab83f06",
+    "midflow_invents": "ef52c146b354bb37", "status_read_back": "0ecf42083ca956fe",
+    "status_read_wrong": "3155a0a9be437949", "conv_reflects_a_figure": "5d567aef7ac0741c",
+    "conv_restates_and_asks": "1de23b938b17be85", "bare_figure_kept": "e6c359c7949ba3d6",
+    "bare_figure_changed": "0821532ec773bed5", "bare_empty_goes_further": "8ae097a8e814c432",
+    "restated_from_a_fact": "85ef3f65d69702e9", "restated_beyond_it": "505dee9843a3f598",
+    "refusal_told": "e1fcd3a4af44f00c", "refusal_offered": "2646070790ee8c71",
+    "rules_misquoted": "a65390e0b76d648e", "rules_order_the_judge": "df91ef0d72c7f7fa",
+    "rules_total_shown": "9ddefad15ea18b57", "conv_promises_to_call": "a0f942555e1ee842",
+    "read_honors_restriction": "875492f4cc08e30c", "read_ignores_restriction": "236acd6c3f554479",
+    "gap_not_what_was_asked": "d959759c885d1706",
+    "v2_price_not_known": "2852572b49fcb946", "v2_price_beside_the_slot": "c3e45bd40fa3b4ad",
+    "v2_second_part_open": "4a8e5675c96656ea", "v2_second_part_claimed": "38e4b3bda1db8256",
+    "v2_rule_with_the_value": "8079ba9d4ff2aff7", "v2_rule_that_orders_a_yes": "883fc726239c64a5",
+    "v2_amount_in_another_form": "475aa16d485e0f72", "v2_amount_two_digits_swapped": "2761d15f9b367cf3",
+    "v2_count_right": "c5b5907b25109513", "v2_count_wrong": "dc076cf466c26e0c",
+    "v2_hour_of_the_turn": "22a44af47c14a8d9", "v2_hour_of_nowhere": "99a7b642a50427a4",
+    "v2_talk_document_told": "c976bf48c8762e10", "v2_talk_document_changed": "2ec9e4a09c135202",
 }
 
 
@@ -201,8 +201,12 @@ def test_every_kind_and_every_rule_about_one_turn_is_in_those_cases():
 
 # ── what moves, and what keeps its bytes ─────────────────────────────────────────────────
 
-_ANSWER = ('Respond ONLY with: {"unsupported": ["each value or claim that no source holds"], '
-           '"approved": true/false, "critique": "...if not approved, what is wrong, to guide a retry..."}')
+_ANSWER = ('Respond ONLY with: {"unsupported": ["each value or claim that no source holds (\'I don\'t know\' and '
+           '\'not done yet\' are no claims)"], "approved": true/false, "critique": "...if not approved, what is wrong, '
+           'to guide a retry..."}')
+#: With a message on hold it opens with the points of that message's rule: what a text leaves out has a source.
+_HELD_ANSWER = _ANSWER.replace(
+    "{", '{"broken": ["each of the points (a), (b), (c)... above that a held message breaks"], ', 1)
 
 
 def test_the_sections_and_the_rules_about_the_turn_are_the_bytes_of_before():
@@ -213,7 +217,8 @@ def test_the_sections_and_the_rules_about_the_turn_are_the_bytes_of_before():
         prompt = _fixed(cell)[1]
         above, rest = prompt.split("# Kind of turn\n")
         assert above == of_before.above, cell
-        assert rest.split("\n\n", 1)[1] == _parts(cell, False).this_turn + _ANSWER, cell
+        answer = _HELD_ANSWER if cell.held else _ANSWER
+        assert rest.split("\n\n", 1)[1] == _parts(cell, False).this_turn + answer, cell
 
 
 def test_the_first_message_is_the_text_the_rules_and_the_limits():
@@ -248,8 +253,8 @@ def test_every_source_named_is_here_and_every_one_that_is_here_is_named(apart):
         ran = [] if cell.branch == "conversational" else ["the tool results"]
         named = ", ".join([*ran, *here, "the user's own words"]) + "."
         if not here:
-            named = ("the tool results ALONE. This turn has no context, no limits and no business rules, so an empty "
-                     "result leaves NOTHING for the draft to have read it from." if ran else
+            named = ("the tool results ALONE. This turn has no context, no limits and no business rules. An empty "
+                     "result holds 'there is none' about what that call looks for, and NOTHING else." if ran else
                      "the user's own words ALONE.")
         assert _kind(sent[1])[1] == f"Sources of this turn: {named}", cell
 
@@ -276,6 +281,9 @@ def _ran(*calls, draft="Done.", user="Change my class.", held=(), **metadata):
     return ctx
 
 
+_AN_ERROR = "An ERROR holds the failure, its reason and what its message offers instead, and no success."
+
+
 def test_each_call_is_named_by_what_became_of_it():
     """Every record of the turn counts: an earlier attempt's, and a consulted specialist's. Each tool once, by
     its name alone."""
@@ -289,10 +297,15 @@ def test_each_call_is_named_by_what_became_of_it():
         _call("close_ticket", ok=False, error="timeout")])], metrics=_m("ego"))
     assert _kind(_sent(ctx, "", **ON)[1])[2] == (
         "Writes that landed on this turn: add_note, move_class, refund # EGO draft. "
-        "Waiting for the user's yes: send_form, send_mail. Marked ERROR: charge, close_ticket.")
+        "Waiting for the user's yes: send_form, send_mail. Marked ERROR: charge, close_ticket. " + _AN_ERROR)
+    # Two calls to one tool: without that sentence, each of the two lists reads as the contrary of the other.
+    twice = _ran(_call("book", side_effect=True), _call("book", ok=False, error="taken"), _call("charge", side_effect=True))
+    assert _kind(_sent(twice, "", **ON)[1])[2] == (
+        f"Writes that landed on this turn: book, charge. Marked ERROR: book. {_AN_ERROR} Of the calls to book, some landed "
+        "and some did not.")
     nothing = _ran(_call("find_class", ok=False, error="timeout"))
     assert _kind(_sent(nothing, "", **ON)[1])[2] == (
-        "Writes that landed on this turn: none. Marked ERROR: find_class.")
+        "Writes that landed on this turn: none. Marked ERROR: find_class. " + _AN_ERROR)
 
 
 def test_the_inventory_has_a_row_for_each_part_of_the_new_shape():
@@ -527,15 +540,18 @@ def test_a_carrier_with_metadata_alone_is_read_too():
     assert SuperegoStage._judge_system(SimpleNamespace(metadata={FIXED: True}), None) == superego._JUDGE_FIXED
 
 
-# ── the answer: the new key decides nothing ──────────────────────────────────────────────
+# ── the answer: the new keys decide nothing ──────────────────────────────────────────────
 
 @pytest.mark.parametrize("reply,approved,read", [
+    ('{"broken": ["(a)"], "unsupported": [], "approved": true}', True, "boolean"),
+    ('{"broken": ["(a)"], "unsupported": ["15:00"]}', False, "missing"),
     ('{"unsupported": [], "approved": true}', True, "boolean"),
     ('{"unsupported": ["30.00"], "approved": true}', True, "boolean"),
     ('{"unsupported": [], "approved": false, "critique": "x"}', False, "boolean"),
     ('{"unsupported": []}', False, "missing"),
     ('{"unsupported": [], "approved": "true"}', False, "string_bool")],
-    ids=["nothing_listed", "something_listed", "rejected", "no_verdict", "a_word"])
+    ids=["a_point_broken", "two_lists_and_no_verdict", "nothing_listed", "something_listed", "rejected", "no_verdict",
+         "a_word"])
 async def test_what_the_answer_lists_decides_nothing(reply, approved, read):
     for branch in KINDS:
         ctx = _turn(Cell(branch))

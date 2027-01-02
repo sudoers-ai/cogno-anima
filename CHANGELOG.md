@@ -123,11 +123,13 @@
   close it, and every turn of a persona and a role sends the same bytes there. The user message is the sections of
   the turn, unchanged, and then `# Kind of turn`: which of the three it is, which sources the request carries (the
   tool results when it shows a call, on a conversation too), what the calls left done, and the amounts and hours of
-  the draft that code found in no source. The judge's answer has one key more, `unsupported`, and nothing reads it:
-  the verdict is still `approved`, a JSON boolean. The key wins over `mk.JUDGE_PROMPT_COMPACT`. One log event,
-  `judge_values_in_no_source`, with a count and no value. Two more headers that no text of somebody else can open,
-  in any prompt: `# How to judge` and `# Kind of turn`. Without the key every byte is the one of before. **No model
-  has read this text: keep it off, or in shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
+  the draft that code found in no source. The judge's answer has one key more, `unsupported`, and a second one,
+  `broken`, when a message waits for a yes. Nothing reads them: the verdict is still `approved`, a JSON boolean. The
+  key wins over `mk.JUDGE_PROMPT_COMPACT`. One log event, `judge_values_in_no_source`, with a count and no value. Two
+  more headers that no text of somebody else can open, in any prompt: `# How to judge` and `# Kind of turn`. Without
+  the key every byte is the one of before. **An earlier version of the text was run on one small local model and did
+  not pass: it refused right answers that the long wording approves. No model has read this one: keep it off, or in
+  shadow.** → `docs/stages/SUPEREGO_JUDGE.md`, `cognobench/SUPEREGO_BENCH_RESULTS.md`
 - **Two readers of figures take one pass over their text.** The one that finds a calculation shown in a reply
   (`3 x 135,00 = 405,00`) took twice as long for every `1--` in a row, and the one that finds its figures took the
   square of a long column of numbers. They read the same calculations and the same figures as before.
