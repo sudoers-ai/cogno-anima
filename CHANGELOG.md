@@ -117,6 +117,20 @@
   not have to be in the limits. A host that moves it there from `limits_prompt` sends the same bytes, and
   nothing of it ever enters the first message. Without the keys every byte is the one of before. **No model
   has been run on this order: keep it off, or in shadow.** → `docs/HOST_INTEGRATION.md`, section 5
+- **One fixed text of the judge's rules, alone in its first message** (`mk.JUDGE_PROMPT_FIXED`,
+  `prompt_templates/superego/judge_fixed.txt`). With the key strictly `True` the judge reads the same rules on an
+  execution, a read-only turn and a conversation. They open its system message, the business rules and the limits
+  close it, and every turn of a persona and a role sends the same bytes there. The user message is the sections of
+  the turn, unchanged, and then `# Kind of turn`: which of the three it is, which sources the request carries, what
+  the calls left done, and the amounts and hours of the draft that code found in no source. The judge's answer has
+  one key more, `unsupported`, and nothing reads it: the verdict is still `approved`, a JSON boolean. The key wins
+  over `mk.JUDGE_PROMPT_COMPACT`. One log event, `judge_values_in_no_source`, with a count and no value. Two more
+  headers that no text of somebody else can open, in any prompt: `# How to judge` and `# Kind of turn`. Without the
+  key every byte is the one of before. **No model has read this text: keep it off, or in shadow.** →
+  `docs/stages/SUPEREGO_JUDGE.md`
+- **Two readers of figures take one pass over their text.** The one that finds a calculation shown in a reply
+  (`3 x 135,00 = 405,00`) took twice as long for every `1--` in a row, and the one that finds its figures took the
+  square of a long column of numbers. They read the same calculations and the same figures as before.
 - **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients`, `split_unresolved` and
   `one_call_each`. The recipient of a held message is exactly one person of the sender's company, or the call is
   not proposed: several, two names joined in one text, too many, nobody, the sender, somebody of another company

@@ -38,7 +38,8 @@ LIMITS = "Stay within the persona's scope."
 def _asked(ctx) -> str:
     """Everything the judge is ASKED: the system message, then the prompt — the same join
     `evaluate` hands `judge_prompt_inventory`. The business rules live in the first half."""
-    return f"{SuperegoStage._judge_system(ctx)}\n\n{SuperegoStage()._build_judge_prompt(ctx, LIMITS)}"
+    return (f"{SuperegoStage._judge_system(ctx, LIMITS)}\n\n"
+            f"{SuperegoStage()._build_judge_prompt(ctx, LIMITS)}")
 
 
 def _known(header_line: str) -> bool:
@@ -124,7 +125,16 @@ def _affinity_ctx():
     return ctx
 
 
-@pytest.mark.parametrize("name,ctx", _configs(), ids=lambda v: v if isinstance(v, str) else "")
+def _fixed_ctx():
+    """The turn with the one fixed text, for the two rows that only that shape renders. Out of
+    `_configs()` for the same reason: the digests that reuse it are of the other shapes."""
+    ctx = dict(_configs())["execution"]
+    ctx.metadata[mk.JUDGE_PROMPT_FIXED] = True
+    return ctx
+
+
+@pytest.mark.parametrize("name,ctx", [*_configs(), ("fixed", _fixed_ctx())],
+                         ids=lambda v: v if isinstance(v, str) else "")
 def test_every_rendered_header_is_in_the_table(name, ctx):
     prompt = _asked(ctx)
     unknown = [h for h in _HEADER.findall(prompt) if not _known(h)]
@@ -139,8 +149,9 @@ def test_the_table_does_not_list_sections_the_prompt_never_renders():
     rendered = set()
     for _, ctx in _configs():
         rendered.update(_HEADER.findall(_asked(ctx)))
-    # The affinity turn is not in `_configs()` (see `_affinity_ctx`), so add its header here.
+    # These two are not in `_configs()` (see `_affinity_ctx`), so add their headers here.
     rendered.update(_HEADER.findall(_asked(_affinity_ctx())))
+    rendered.update(_HEADER.findall(_asked(_fixed_ctx())))
     for known, slug in SuperegoStage._JUDGE_BLOCKS:
         assert any(h.startswith(known) for h in rendered), (
             f"`{slug}` maps to {known!r}, which none of the rendered configurations produce — "

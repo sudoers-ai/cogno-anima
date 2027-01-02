@@ -293,6 +293,11 @@ _NAMES_THE_CONTEXT = [
 ]
 
 
+#: How the judge's fixed text names the section among the sources of the turn: a name and no sentence,
+#: so it has no row above. Its own test holds when it is said.
+_CONTEXT_BY_NAME = "'# Context'"
+
+
 def _claims(prompt: str):
     for needle, claim in _NAMES_THE_CONTEXT:
         for m in re.finditer(re.escape(needle), prompt):
@@ -374,6 +379,20 @@ def test_the_judges_shorter_wording_names_the_context_only_where_it_is():
                     "the Context above carries the real clock"}, said
 
 
+def test_the_judges_fixed_text_names_the_context_only_where_it_is():
+    """`mk.JUDGE_PROMPT_FIXED`: the line of the sources names the section when the request carries it,
+    with both halves or with either one, and at no other time."""
+    for notes, data in ((NOTES, DATA), (NOTES, _UNSET), (None, DATA), (None, _UNSET)):
+        for name, ctx in judge_sync._configs():
+            ctx = _with(ctx, notes, data)
+            ctx.metadata[mk.JUDGE_PROMPT_FIXED] = True
+            prompt = SuperegoStage()._build_judge_prompt(ctx, _LIMITS)
+            sources = next(line for line in prompt.splitlines() if line.startswith("Sources of this turn: "))
+            here = "\n# Context (authoritative" in prompt
+            assert here == ((notes, data) != (None, _UNSET)), (name, notes, data)
+            assert (_CONTEXT_BY_NAME in sources) == here, (name, notes, data)
+
+
 #: The sentences of `_NAMES_THE_CONTEXT` that render only when the section does (0.1.6).
 _SAID_ONLY_WITH_THE_SECTION = ("that is NOT in the Context above",
                                "the Context above carries the real clock",
@@ -434,7 +453,7 @@ def test_the_enumeration_is_complete():
             for m in re.finditer(r"[^.!?\n]*\b(?:the |'# )?Context\b[^.!?\n]*|"
                                  r"[^.!?\n]*\bthe context\b[^.!?\n]*", node.value):
                 sentence = " ".join(m.group(0).split())
-                if any(h in sentence for h in headers) or sentence in ("context",):
+                if any(h in sentence for h in headers) or sentence in ("context", _CONTEXT_BY_NAME):
                     continue
                 if not any(_covers(k, node.value) for k in known):
                     loose.append((module.__name__, node.lineno, sentence[:90]))

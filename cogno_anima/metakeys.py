@@ -169,12 +169,18 @@ JUDGE_STANCE_FOLLOWS_BRANCH = "judge_stance_follows_branch"
 # model has been run on it. Independent of the key above, which chooses the stance and none of the
 # rules. A host runs it in SHADOW first.
 JUDGE_PROMPT_COMPACT = "judge_prompt_compact"
+# host: the judge reads ONE fixed text for the three kinds of turn, alone with the business rules and the
+# persona's limits in its first message; the turn goes in the second, which closes with what code can say
+# about it (`# Kind of turn`). Read strictly `is True`; absent or anything else is the wording of before. On,
+# it wins over the two keys above and over `STABLE_FIRST_MESSAGE`. OFF by default: no model has read this
+# text. A host runs it in SHADOW first.
+JUDGE_PROMPT_FIXED = "judge_prompt_fixed"
 # host: what is true of this TURN and not of the persona (the clock, the channel, who is speaking),
 # handed to the JUDGE apart from `limits_prompt`. A string that is not blank renders, through
 # `prompt_guard.defang_structure`; anything else is absent. With no other key it goes where a host that
 # appends it to the limits already has it, one blank line after them inside `# Persona limits`, so moving
 # it here changes no byte of the prompt. It is apart so that the limits can be the same text on every turn
-# of a persona. The voice and the executor never read it.
+# of a persona. With `JUDGE_PROMPT_FIXED` it opens `# Context`. The voice and the executor never read it.
 JUDGE_ENVIRONMENT = "judge_environment"
 # host: `# Persona limits` closes the judge's FIRST message instead of opening the second. Read strictly
 # `is True`; absent or anything else is the order of before. No word changes: one section moves, the

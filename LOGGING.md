@@ -37,9 +37,10 @@ reference host documents its side in its own `LOGGING.md`.
 - **WARNING** — 86 calls. A condition that was recovered or handled: a reply a stage had to
   repair or could not read, a fail-open or fail-closed path taken, a backstop that fired, a
   host carrier that could not be used, a callback that raised.
-- **INFO** — 42 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
+- **INFO** — 43 calls. The milestones of a turn: one `done` line per stage (`noumeno`, `ner`,
   `id`, `ego`), the EGO's `start` and each `step`, the cumulative drift, the scope verdict, the
-  judge's approval, the voice, and what a tool wrapper decided.
+  judge's approval, how many values it was told have no source, the voice, and what a tool wrapper
+  decided.
 - **DEBUG** — 2 calls: a retry the EGO loop blocked (`blocked_retry`) and the NER's domains
   fallback (`domains_fallback`). They carry what every other line carries, no more.
 
@@ -112,6 +113,7 @@ the logger, the event, the level, the `key=` fields and whether the line carries
 | `cogno_anima.superego` | `judge` (`approved=true`, `branch`) | INFO | the judge approved |
 | `cogno_anima.superego` | `judge` (`approved=false`, `branch`, `read`, `attempt`, `critique_len`, `repairs`) | WARNING | the judge rejected; one line per rejection |
 | `cogno_anima.superego` | `judge_failed` (`error`) | WARNING | the judge's call raised; not approved (fail-closed) |
+| `cogno_anima.superego` | `judge_values_in_no_source` (`count`, `branch`) | INFO | with the judge's fixed text on (`mk.JUDGE_PROMPT_FIXED`): code found this many amounts and hours, in the draft or in a held message, that no source of the turn holds, and the judge's prompt names them |
 | `cogno_anima.superego` | `execution_trace_unreadable` | WARNING | the execution trace could not be read to choose the judge's criteria; the stricter branch is used |
 | `cogno_anima.superego` | `consult_trace_unreadable` | WARNING | the consulted specialist's trace could not be rendered for the judge |
 | `cogno_anima.superego` | `voice_json_unwrapped` | WARNING | the voice answered inside a JSON envelope and the backstop opened it |
