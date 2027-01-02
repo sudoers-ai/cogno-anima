@@ -4,6 +4,7 @@ import math
 import string
 from typing import Optional, Any, Callable, Iterable
 
+from cogno_homeo.vocabulary.names import A_EN, AND_EN, OF_EN, THE_EN
 from cogno_synapse import cached_tokens_of, served_model_of, system_fingerprint_of
 
 from cogno_anima.repairs import TRUNCATED_RETRY
@@ -65,7 +66,7 @@ def expand_slangs(text: str, slangs: dict[str, str]) -> str:
     return " ".join(normalized_words)
 
 STOPWORDS: set[str] = {
-    "the", "a", "an", "and", "or", "to", "of", "in", "on", "for",
+    *THE_EN, *A_EN, *AND_EN, *OF_EN, "or", "to", "in", "on", "for",
     "with", "without", "is", "are", "was", "were", "be", "been",
     "being", "do", "does", "did", "this", "that", "these", "those",
     "what", "how", "why", "when", "where", "which", "who", "whom",

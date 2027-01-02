@@ -45,10 +45,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
+from cogno_homeo.vocabulary.text import fold
 from cogno_synapse import LLMBackend, cached_tokens_of, served_model_of, system_fingerprint_of
 
 from cogno_anima import metakeys as mk
@@ -256,9 +256,7 @@ def closed_options(raw: Any) -> "tuple[str, ...]":
 
 
 def _fold(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text or "")
-    bare = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return " ".join(bare.casefold().split())
+    return " ".join(fold(text).split())
 
 
 def _picks(value: Any) -> "Optional[list[Any]]":

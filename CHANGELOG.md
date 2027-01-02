@@ -300,6 +300,14 @@
 - **The guard's searches for the end of a tag or a call are linear.** The cost grew with the square of
   the length on a text that opens many and closes none. What is escaped does not change.
 
+### Changed
+
+- **The words and small functions several packages read are `cogno_homeo.vocabulary`**: the months, the hours
+  in words, the little words of a name, a yes or a thank-you, the fold, a finite number. The package depends on
+  `cogno-homeo>=0.1.3,<0.2`, which `cogno-synapse` already brought. Every list has the words it had, and
+  `tests/unit/test_common_words.py` holds each by its digest. No prompt moved by a byte and no answer changed,
+  but for a `valence_ema` no float can hold: it is no measurement, where it raised `OverflowError`.
+
 ### Documentation
 
 - **The docstring of `committed_this_turn` counts thirteen callers.** `cogno-soma`'s answer cache

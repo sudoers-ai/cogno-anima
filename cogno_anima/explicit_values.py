@@ -44,6 +44,11 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Optional, Sequence
 
+from cogno_homeo.vocabulary.courtesy import AGREEMENT_PT, THANKS_CASUAL_PT, THANKS_PT
+from cogno_homeo.vocabulary.dates import MONTH_NAMES
+from cogno_homeo.vocabulary.names import AND_PT, IN_PT, THE_EN
+from cogno_homeo.vocabulary.text import fold
+
 __all__ = [
     "ClockTime", "CalendarDate", "WriteValueMismatch",
     "clock_times", "clock_time_spans", "calendar_dates", "same_time", "same_date",
@@ -124,16 +129,16 @@ _MIDNIGHT_RE = re.compile(r"\bmeia[\s-]noite\b|\bmidnight\b")
 # The words that may FOLLOW a bare «às N» and leave it a time: connectors, the period words, the
 # hour words, «amanhã/hoje», and the short replies a contact closes a message with. Anything
 # else — a noun («as 3 opções», «às 15 vagas») — means the number counts something.
-_AFTER_A_BARE_HOUR = frozenset((
-    "da", "de", "do", "e", "ou", "em", "no", "na", "nesse", "neste", "h", "hs", "hrs", "hr",
+_AFTER_A_BARE_HOUR = AGREEMENT_PT | THANKS_PT | THANKS_CASUAL_PT | AND_PT | IN_PT | THE_EN | frozenset((
+    "da", "de", "do", "ou", "nesse", "neste", "h", "hs", "hrs", "hr",
     "hora", "horas", "amanhã", "amanha", "hoje", "então", "entao", "mesmo", "pode", "por",
-    "pf", "pfv", "ok", "certo", "sim", "tá", "ta", "beleza", "blz", "né", "ne", "certinho",
+    "pf", "pfv", "sim", "tá", "ta", "né", "ne", "certinho",
     "pm", "am", "tomorrow", "today", "o'clock", "please", "then", "on", "is", "works", "fine",
     "com", "pra", "para", "que", "se", "só", "so", "aí", "ai", "please", "sharp",
     "não", "nao", "nem", "dá", "serve", "funciona", "fica", "seria", "é", "rola", "consigo",
-    "posso", "podemos", "obrigado", "obrigada", "valeu", "vlw", "perfeito", "show", "fechado",
-    "combinado", "confirmo", "confirmado", "certo", "também", "tambem", "mas", "porque", "pq",
-    "lá", "la", "with", "the", "would", "will", "okay",
+    "posso", "podemos", "perfeito", "show", "fechado",
+    "combinado", "confirmo", "confirmado", "também", "tambem", "mas", "porque", "pq",
+    "lá", "la", "with", "would", "will",
 ))
 _NEXT_WORD_RE = re.compile(r"\s*([a-zà-ÿ']+)")
 
@@ -279,10 +284,8 @@ def clock_times(text: object) -> "list[ClockTime]":
 
 # ── dates ────────────────────────────────────────────────────────────────────────────────
 
-_MONTHS = {
-    "janeiro": 1, "fevereiro": 2, "março": 3, "marco": 3, "abril": 4, "maio": 5, "junho": 6,
-    "julho": 7, "agosto": 8, "setembro": 9, "outubro": 10, "novembro": 11, "dezembro": 12,
-}
+#: The text is read as it was written, so «março» is here with its accent and without it.
+_MONTHS = {word: number for number, name in enumerate(MONTH_NAMES["pt"], start=1) for word in (name, fold(name))}
 _MONTH_ALT = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _SLASH_RE = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(?:\d{4}|\d{2}))?(?![\d/])")
 _ISO_DATE_RE = re.compile(r"(?<!\d)\d{4}-(\d{2})-(\d{2})(?!\d)")

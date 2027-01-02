@@ -15,8 +15,9 @@ will fail until both agree.
 from __future__ import annotations
 
 import re
-import math
 from typing import Any, Optional
+
+from cogno_homeo.vocabulary.figures import finite
 
 from cogno_anima.utils import as_count
 
@@ -318,10 +319,8 @@ def sanitize_contact_state(raw: Any) -> Optional[dict[str, float]]:
     n = as_count(raw.get("n"))
     if n is None or n < CONTACT_STATE_MIN_TURNS:
         return None
-    v = raw["valence_ema"]
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-        return None
-    return {"valence_ema": max(-1.0, min(1.0, float(v))), "n": float(n)}
+    v = finite(raw["valence_ema"])
+    return None if v is None else {"valence_ema": max(-1.0, min(1.0, v)), "n": float(n)}
 
 
 _LOG_LABEL_WIDTH = 40

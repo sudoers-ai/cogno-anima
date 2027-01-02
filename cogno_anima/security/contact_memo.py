@@ -37,8 +37,9 @@ block is byte-for-byte what it was.
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import Callable, Iterable, Optional
+
+from cogno_homeo.vocabulary.text import fold as _base_fold
 
 from cogno_anima.security.prompt_guard import sanitize_untrusted
 
@@ -82,12 +83,6 @@ MEMO_MASK = "[…]"
 # "e o") is never taken for the note's content.
 CRITIQUE_MIN_WORDS = 2
 _CONTENT_CHARS = 4
-
-
-def _base_fold(text: str) -> str:
-    """NFKD → drop combining marks → ``casefold`` — the host ``textfold.fold`` base, in order."""
-    folded = unicodedata.normalize("NFKD", text or "")
-    return "".join(ch for ch in folded if not unicodedata.combining(ch)).casefold()
 
 
 def _pieces(text: str) -> "list[str]":

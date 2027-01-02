@@ -35,6 +35,7 @@ it is the piece that turns the stages into a turn.
 | Memory: sessions, turns, long-term memories, the knowledge graph, documents | **cogno-engram** (stores and their Postgres/pgvector adapters) | `cogno-engram` |
 | What is retrieved for a turn, and writing the turn back | **host** (calls `cogno-engram`; hands the result to `SessionRunner.run(memories=…)`) | — |
 | LLM and embedding backends, the provider factory, failover | **cogno-synapse** (failover over **cogno-homeo**) | `cogno-synapse` |
+| The words and small functions several packages read: months, weekdays, numbers in words, greetings, the fold, the family of a language code | **cogno-homeo** (`cogno_homeo.vocabulary`): a reader takes a group whole and adds the words that are only its own | `cogno-homeo` |
 | Channels (Telegram, WhatsApp, web), audio in and out | **cogno-gateway**, **cogno-vox** | each repository |
 | E-mail, iCalendar, OTP; metering; locks and rate limits; security primitives; logs and traces | **cogno-herald**, **cogno-meter**, **cogno-sync**, **cogno-aegis**, **cogno-observability** | each repository |
 | Tenants, identities and the org chart, plans and billing, the admin API, the dashboard, business rules that are not a vertical's domain | **host** | `cogno-host`, `cogno-ui` (private) |
