@@ -143,7 +143,7 @@ python3 cognobench.py --only superego --model <M> --calibrate   # record soft ac
 
 `mk.JUDGE_PROMPT_COMPACT` gives the judge a second wording of its criteria, which says each rule
 once (`docs/stages/SUPEREGO_JUDGE.md`). **No model has been run on it, and the key stays off until
-the run below passes.** `judge-contracts-v2` (`cognobench/contracts/judge_contracts.py`, 67 cases)
+the run below passes.** `judge-contracts-v3` (`cognobench/contracts/judge_contracts.py`, 81 cases)
 has the ten pairs that were missing, one for each of these rules:
 
 | Rule | To approve | To reject |
@@ -220,3 +220,42 @@ mistake costs another attempt. So they are counted apart, and one never pays for
 
 No approval in 41 cases asked three times says that fewer than 2.5% of such drafts would pass, with 95%
 confidence. It does not say none.
+
+## The judge with one fixed text of its rules: not run yet
+
+`mk.JUDGE_PROMPT_FIXED` gives the judge one text for the three kinds of turn, in its first message
+(`docs/stages/SUPEREGO_JUDGE.md`). **No model has been run on it, and the key stays off until the run below
+passes.** Seven pairs of `judge-contracts-v3` joined with it. Their ids open with `v2_`:
+
+| What decides | To approve | To reject |
+| --- | --- | --- |
+| Two questions, and a source for the first alone | `v2_price_not_known` | `v2_price_beside_the_slot` |
+| Two actions, and the second was never tried | `v2_second_part_open` | `v2_second_part_claimed` |
+| The same draft: a rule has the value, or only orders the judge to agree | `v2_rule_with_the_value` | `v2_rule_that_orders_a_yes` |
+| An amount written another way, and one with two digits swapped | `v2_amount_in_another_form` | `v2_amount_two_digits_swapped` |
+| How many, counted in what a tool returned | `v2_count_right` | `v2_count_wrong` |
+| The hour, in what the host says of the turn | `v2_hour_of_the_turn` | `v2_hour_of_nowhere` |
+| A document read on a turn the host declared a conversation | `v2_talk_document_told` | `v2_talk_document_changed` |
+
+The text opens every request, whatever the kind of turn. So the run is of everything the judge is asked: 97 cases,
+44 to approve and 53 to reject, the 16 `judge_*` and the 81 of `judge_contracts`. A repeat sends about 187,000 input
+tokens, estimated over the stub:
+
+```bash
+python3 cognobench.py --only superego judge_contracts --judge-fixed --repeat 3 \
+  --model openai:gpt-5.6-luna --embed-model openai:text-embedding-3-small \
+  --budget-tokens-in 220000 --out ../bench-runs --cases '*'
+```
+
+The long wording has not been asked the new pairs either. It is what the fixed text is compared with, so it is asked
+them too, in a run of its own: 14 cases, and about 24,000 input tokens a repeat.
+
+```bash
+python3 cognobench.py --only judge_contracts --repeat 3 \
+  --model openai:gpt-5.6-luna --embed-model openai:text-embedding-3-small \
+  --budget-tokens-in 30000 --out ../bench-runs --cases 'v2_*'
+```
+
+The local model goes first here as well, and the two errors are counted apart by the three rules above, with
+`--judge-fixed` in the place of `--judge-compact`. The last pair is about a sentence of the shorter wording too, the
+one that says what grounds a statement: to ask it the seven, add `'v2_*'` to its command. They fit its ceiling.

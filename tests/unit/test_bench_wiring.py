@@ -57,6 +57,11 @@ def test_what_the_bench_stamps_is_declared_wired(source):
     assert {KEYS[name] for name in used} <= set(pipeline.WIRED)
 
 
+def test_what_an_option_of_the_runner_stamps_is_declared_wired():
+    """The two functions that put it on a turn are handed the key, so the test above cannot see it."""
+    assert set(runner.JUDGE_OPTIONS.values()) <= set(pipeline.WIRED)
+
+
 def test_a_key_left_out_is_on_no_turn_a_contract_suite_writes():
     """A suite of `contracts/` builds its turns by hand, and "carried by no turn of the bench" is
     about those turns too."""

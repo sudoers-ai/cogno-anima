@@ -375,6 +375,16 @@
   so the two wordings never pool. The second runs the cases it names, by id or by a prefix ending in `*`: a name
   that is no case stops the command with nothing sent, and the run is recorded as partial. Either one with
   another dimension is refused. → `cognobench/SUPEREGO_BENCH_RESULTS.md`
+- **`judge-contracts-v3`: seven pairs more** (81 cases in all, 255 checks). Two questions and a source for the
+  first alone; two actions and the second never tried; a rule of the business that has the value, and one that only
+  orders the judge to agree; an amount written another way, and one with two digits swapped; a count; the hour of the
+  turn; a document read on a turn the host declared a conversation. With none of the options below, the 67 cases of
+  `judge-contracts-v2` send the prompts they sent. No model was run.
+- **`--judge-fixed` and `--judge-stable-first`: the judge asked in the two other ways it can be**, on the terms of
+  `--judge-compact`. They are for its two dimensions alone, the label of the run names the one that was used, and two
+  of the three in one command are refused. With the fixed text the check on the criteria reads the line of the kind of
+  turn. A case with no limits has nothing that `--judge-stable-first` could move, so it is left out of that run, by
+  name. → `cognobench/SUPEREGO_BENCH_RESULTS.md`
 - **`voice-contracts-v1`: what a reply may and may not state** (`--only voice_contracts`, 27 cases,
   21 calls). The turn the review refused to the end, the reply in the contact's language over data
   written in another, the contact's usual tone, and the second yes to one proposal. 37 checks read

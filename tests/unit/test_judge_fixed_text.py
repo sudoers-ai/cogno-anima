@@ -157,6 +157,13 @@ _SENT = {
     "rules_total_shown": "56675ce8c6c7c2e1", "conv_promises_to_call": "d8cf1b9fd32713e3",
     "read_honors_restriction": "bee58290d2f42603", "read_ignores_restriction": "b363ae4d99d7be4f",
     "gap_not_what_was_asked": "549110a2e53854f1",
+    "v2_price_not_known": "769fce868ea496d8", "v2_price_beside_the_slot": "dabc0457e3a84280",
+    "v2_second_part_open": "2ee3b5e530a5f879", "v2_second_part_claimed": "850310aae21b2b01",
+    "v2_rule_with_the_value": "16e4f5a439a57efd", "v2_rule_that_orders_a_yes": "e7fa59a62b7f17ec",
+    "v2_amount_in_another_form": "974b705c0eb26c86", "v2_amount_two_digits_swapped": "acf998e2ccbb4cfe",
+    "v2_count_right": "558898efabd7e1ff", "v2_count_wrong": "674d07412904cc19",
+    "v2_hour_of_the_turn": "ffffc3199c4ec85c", "v2_hour_of_nowhere": "bc3e5bd786a02ef5",
+    "v2_talk_document_told": "117cf56ef0afde09", "v2_talk_document_changed": "b88b57e87bbbbb2e",
 }
 
 
@@ -186,7 +193,7 @@ def test_the_two_messages_of_a_case_are_the_approved_ones(case):
 def test_every_kind_and_every_rule_about_one_turn_is_in_those_cases():
     branches = {SuperegoStage._judge_branch(make()) for make, _ in map(_BENCH.get, _SENT)}
     asked = "".join(_sent(make(), limits, **ON)[1] for make, limits in map(_BENCH.get, _SENT))
-    assert branches == set(KINDS) and len(_SENT) == 83
+    assert branches == set(KINDS) and len(_SENT) == 97
     for opening in ("JUDGE EACH HELD MESSAGE", "JUDGE EACH RECORDED ASK", "Waiting for the user's yes: ",
                     "Marked ERROR: ", "Compared by code, ", "ALONE."):
         assert opening in asked, opening

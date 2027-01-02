@@ -19,10 +19,11 @@ The dimensions are the eight original ones plus every suite `cognobench/contract
 stub, and does not start when the estimate is above N or cannot be made; once started, it
 stops at N with the dimension INVALID.
 
-``--judge-compact`` and ``--cases`` are for the two dimensions that ask the judge alone
-(``JUDGE_DIMENSIONS``). The first asks it with the shorter wording of its criteria, and the run's
-label says so, because the label is what every reader of a run joins by. The second runs the cases
-it names and no other: a partial run, as with ``--limit``.
+``--judge-compact``, ``--judge-fixed``, ``--judge-stable-first`` and ``--cases`` are for the two
+dimensions that ask the judge alone (``JUDGE_DIMENSIONS``). The first three ask it another way
+(``JUDGE_OPTIONS``), one per run, and the run's label says which, because the label is what every
+reader of a run joins by. The last runs the cases it names and no other: a partial run, as with
+``--limit``.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ import sys
 import traceback
 from pathlib import Path
 
+from cogno_anima import metakeys as mk
 from cognobench import contracts
 from cognobench import pipeline as reference_pipeline
 from cognobench.harness import (
@@ -70,10 +72,22 @@ CORE_DIMENSIONS = ("noumeno", "ner", "id", "safety", "ego", "superego", "drift",
                    "conversations")
 
 
-#: What `--judge-compact` and `--cases` are for: the dimensions that ask the judge about a turn
+#: What `--cases` and the options below are for: the dimensions that ask the judge about a turn
 #: written by hand. `conversations` and `sessions` ask it inside the whole pipeline, which carries
-#: no such key.
+#: none of their keys.
 JUDGE_DIMENSIONS = ("superego", "judge_contracts")
+
+#: Each option that asks the judge another way, and the key it puts on the turns of those dimensions.
+#: One per run: a score under two of them would not say which one it is about.
+JUDGE_OPTIONS = {
+    "judge_compact": mk.JUDGE_PROMPT_COMPACT,         # the shorter wording of its criteria
+    "judge_fixed": mk.JUDGE_PROMPT_FIXED,             # one text of its rules, in the first message
+    "judge_stable_first": mk.STABLE_FIRST_MESSAGE,    # no new word: the limits in the first message
+}
+
+
+def _flag(judge_option: str) -> str:
+    return f"--{judge_option.replace('_', '-')}"
 
 
 def all_dimensions() -> tuple[str, ...]:
@@ -121,6 +135,39 @@ def select_cases(wanted: list[str], dims: list[str]) -> dict[str, list[str]]:
     if empty := [dim for dim, found in chosen.items() if not found]:
         raise ValueError(f"--cases names no case of {', '.join(empty)}: leave it out of --only")
     return chosen
+
+
+def _with_no_limits(dimension: str) -> set[str]:
+    """The judge's cases of this dimension that are asked with no limits: all of `superego_judge`."""
+    if dimension == "superego":
+        return set(_judge_case_ids(dimension))
+    return {c.id for c in contracts.discover()[dimension].cases if not c.limits}
+
+
+def cases_of_the_run(wanted: list[str] | None, dims: list[str], judge_option: str | None
+                     ) -> tuple[dict[str, list[str]], list[str]]:
+    """What runs, as dimension → ids (`{}` for every case), and what the run leaves out, by name.
+
+    `--judge-stable-first` moves the persona's limits and nothing else. A case with none is asked the
+    same request with the option and without it, so it is left out. `ValueError` for one of them that
+    `--cases` names by its id, and for a run where the option would move nothing."""
+    if judge_option:
+        refuse_outside_the_judge(_flag(judge_option), dims)
+    chosen = select_cases(wanted, dims) if wanted else {}
+    if judge_option != "judge_stable_first":
+        return chosen, []
+    asked = chosen or {dim: [c.id for c in SUPEREGO_CASES] if dim == "superego"
+                       else _judge_case_ids(dim) for dim in dims}
+    bare = {dim: _with_no_limits(dim) for dim in dims}
+    kept = {dim: [i for i in asked[dim] if i not in bare[dim]] for dim in dims}
+    left_out = [i for dim in dims for i in asked[dim] if i in bare[dim]]
+    moves = f"{_flag(judge_option)} moves the persona's limits, and"
+    if named := [name for name in wanted or () if name in left_out]:
+        raise ValueError(f"{moves} there are none in {', '.join(named)}: leave it out of --cases")
+    untouched = [dim for dim in dims if not set(kept[dim]) & set(_judge_case_ids(dim))]
+    if untouched == dims or (wanted and untouched):
+        raise ValueError(f"{moves} no case of {', '.join(untouched)} in this run has any")
+    return kept, left_out
 
 
 class _FallbackCounter(logging.Handler):
@@ -187,7 +234,7 @@ def _crashed(name: str, exc: Exception) -> list[tuple[DimensionResult, int]]:
 async def estimate_input_tokens(only: list[str], limit: int | None, *,
                                 calibrate: bool = False,
                                 language: str | None = "pt-BR",
-                                judge_compact: bool = False,
+                                judge_option: str | None = None,
                                 only_cases: list[str] | None = None) -> dict[str, int]:
     """Input tokens a run of this selection asks for, per dimension — measured over the stub,
     so it calls no model and spends nothing.
@@ -200,7 +247,7 @@ async def estimate_input_tokens(only: list[str], limit: int | None, *,
     try:
         report = await run_bench(model="stub", embed_model="stub", base_url="", only=only,
                                  stub=True, limit=limit, calibrate=calibrate,
-                                 language=language, judge_compact=judge_compact,
+                                 language=language, judge_option=judge_option,
                                  only_cases=only_cases)
     finally:
         logging.disable(previous)
@@ -217,12 +264,12 @@ async def estimate_input_tokens(only: list[str], limit: int | None, *,
 
 
 async def _within_budget(ceiling: int, only: list[str], limit: int | None, *,
-                         calibrate: bool, language: str | None, judge_compact: bool,
+                         calibrate: bool, language: str | None, judge_option: str | None,
                          only_cases: list[str] | None) -> InputBudget:
     """The ceiling of a run that may start. Exits 3 — nothing sent — when it may not."""
     try:
         expected = sum((await estimate_input_tokens(
-            only, limit, calibrate=calibrate, language=language, judge_compact=judge_compact,
+            only, limit, calibrate=calibrate, language=language, judge_option=judge_option,
             only_cases=only_cases)).values())
     except Exception as exc:  # noqa: BLE001 — whatever went wrong, there is no estimate
         print(f"✗ budget: this run's input tokens cannot be estimated ({exc!r}), so a ceiling "
@@ -264,13 +311,12 @@ async def run_bench(
     preflight: bool = False,
     min_toks: float = 10.0,
     budget_tokens_in: int | None = None,
-    judge_compact: bool = False,
+    judge_option: str | None = None,
     only_cases: list[str] | None = None,
 ) -> BenchReport:
     dims = [d for d in all_dimensions() if not only or d in only]
-    if judge_compact:
-        refuse_outside_the_judge("--judge-compact", dims)
-    chosen = select_cases(only_cases, dims) if only_cases else {}
+    judge_key = JUDGE_OPTIONS[judge_option] if judge_option else None
+    chosen, _ = cases_of_the_run(only_cases, dims, judge_option)
 
     # "openai:gpt-4o-mini" etc. → cloud column (the synapse factory owns the prefix
     # registry; a bare/unknown prefix — mistral:latest, qwen3:8b — stays Ollama).
@@ -284,7 +330,7 @@ async def run_bench(
     budget = None
     if budget_tokens_in is not None and not (stub or mutate):
         budget = await _within_budget(budget_tokens_in, only, limit, calibrate=calibrate,
-                                      language=language, judge_compact=judge_compact,
+                                      language=language, judge_option=judge_option,
                                       only_cases=only_cases)
 
     text_backend: object  # the EGO/voice path (no JSON constraint)
@@ -321,9 +367,9 @@ async def run_bench(
         backend = TokenTally(json_be, budget)
         text_backend = TokenTally(build_ollama_text(model, base_url, think=think), budget)
         model_label = f"{model} (think)" if think else model
-    if judge_compact:
+    if judge_option:
         # Another prompt, so another instrument: in the label, no reader of runs joins the two.
-        model_label += " (judge compact)"
+        model_label += f" ({judge_option.replace('_', ' ')})"
 
     report = BenchReport(model=model_label)
 
@@ -380,7 +426,7 @@ async def run_bench(
         return cases[:limit] if limit else cases
 
     def selected(name: str, of_the_suite):
-        """The cases `--cases` names among a judge dimension's, or all of them."""
+        """The cases this run has of a judge dimension's, or all of them."""
         return [c for c in of_the_suite if c.id in chosen[name]] if chosen else of_the_suite
 
     # NER fallback side metric: attach for the whole run; per-dimension counts by
@@ -437,7 +483,7 @@ async def run_bench(
             # Three scored sub-dimensions from one suite (plan 0.5).
             subs = await run_superego(judge_be, voice_be, se_cases, calibrate=calibrate,
                                       language=language, scope_backend=scope_be,
-                                      judge_compact=judge_compact)
+                                      judge_key=judge_key)
             return [(sub, sum(1 for c in se_cases if sub.name == f"superego_{c.kind}"))
                     for sub in subs]
         if name == "drift":
@@ -462,9 +508,9 @@ async def run_bench(
         cases = cap(selected(name, contract.cases))
         failed_before = sum(len(t.failures) for t in tallies)
         # Only the judge's own suite takes it, and `refuse_outside_the_judge` let no other run.
-        wording = {"judge_compact": True} if judge_compact else {}
+        another_way = {"judge_key": judge_key} if judge_key else {}
         dim = await contract.run(cases, {slot: slot_backends[slot] for slot in contract.slots},
-                                 embedder, calibrate=calibrate, **wording)
+                                 embedder, calibrate=calibrate, **another_way)
         failures = [failure for t in tallies for failure in t.failures]
         if dim.valid and len(failures) > failed_before:
             # The scope guard fails open and the judge fails closed, so both turn a dead
@@ -539,8 +585,9 @@ def _runs_locally(args: argparse.Namespace) -> bool:
 def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index: int,
                     dims: list[str], tree: dict) -> None:
     """Run metadata (plan 0.1): every persisted run is attributable to an exact
-    config + case universe. ``--limit`` slices positionally and ``--cases`` picks, so the EFFECTIVE
-    case ids go in, not just the suite hash. ``tree`` is what the code was imported from,
+    config + case universe. ``--limit`` slices positionally, ``--cases`` picks and
+    ``--judge-stable-first`` leaves some out, so the EFFECTIVE case ids go in, not just the suite
+    hash. ``tree`` is what the code was imported from,
     read once before the first run: a record written inside the tree is a new file in it, and
     every repeat after the first would call the same code dirty."""
     now = _dt.datetime.now(_dt.timezone.utc)
@@ -549,12 +596,14 @@ def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index:
     # say "stub", never wear the default model's name.
     report.run_id = (f"{now.strftime('%Y%m%dT%H%M%S%f')}-{_slug(report.model)}"
                  f"-r{repeat_index}")
+    chosen, left_out = cases_of_the_run(args.cases, dims, args.judge_option)
     # update(), not assignment — run_bench may have recorded config["slots"].
     report.config.update({
         "model": args.model, "embed_model": args.embed_model,
         "language": None if args.detect else args.language,
         "only": args.only, "limit": args.limit, "cases": args.cases, "stub": args.stub,
-        "judge_compact": args.judge_compact,
+        **{option: option == args.judge_option for option in JUDGE_OPTIONS},
+        "cases_left_out": left_out,
         "calibrate": args.calibrate, "think": args.think, "mutate": args.mutate,
         "repeat_index": repeat_index, "repeat_total": args.repeat,
         "budget_tokens_in": args.budget_tokens_in,
@@ -572,7 +621,6 @@ def _stamp_metadata(report: BenchReport, args: argparse.Namespace, repeat_index:
         "local": _runs_locally(args),
     })
     registry = suite_registry.registry()
-    chosen = select_cases(args.cases, dims) if args.cases else {}
     for dim, info in registry.items():
         if dim not in dims:
             continue
@@ -624,10 +672,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="Run only these cases of superego_judge and judge_contracts: an id, or "
                              "the beginning of some followed by * (quote it). An id that is no case "
                              "stops the run, and a run of some cases is recorded as partial")
-    parser.add_argument("--judge-compact", action="store_true",
-                        help="Ask the judge of superego_judge and judge_contracts with the shorter "
-                             "wording of its criteria (mk.JUDGE_PROMPT_COMPACT), in this run only. "
-                             "The run's label says so")
+    # Two of them in one command are refused here, by their names.
+    another_way = parser.add_mutually_exclusive_group()
+    for option, what in (
+        ("judge_compact", "with the shorter wording of its criteria (mk.JUDGE_PROMPT_COMPACT)"),
+        ("judge_fixed", "with the one fixed text of its rules (mk.JUDGE_PROMPT_FIXED)"),
+        ("judge_stable_first", "with today's words, and the persona's limits in its first message "
+                               "(mk.STABLE_FIRST_MESSAGE). A case with no limits is left out, by name"),
+    ):
+        another_way.add_argument(
+            _flag(option), dest="judge_option", action="store_const", const=option,
+            help=f"Ask the judge of superego_judge and judge_contracts {what}. In this run only, and "
+                 f"the run's label says so. One of {', '.join(map(_flag, JUDGE_OPTIONS))} per run")
     parser.add_argument("--stub", action="store_true",
                         help="Fast plumbing smoke test (no model, scores meaningless)")
     parser.add_argument("--calibrate", action="store_true",
@@ -683,12 +739,12 @@ def main(argv: list[str] | None = None) -> int:
 
     dims = [d for d in all_dimensions() if not args.only or d in args.only]
     try:
-        if args.judge_compact:
-            refuse_outside_the_judge("--judge-compact", dims)
-        if args.cases:
-            select_cases(args.cases, dims)
+        _, left_out = cases_of_the_run(args.cases, dims, args.judge_option)
     except ValueError as exc:
         parser.error(str(exc))
+    if left_out:
+        print(f"  {_flag(args.judge_option)}: left out, with no limits to move: "
+              f"{', '.join(left_out)}", file=sys.stderr)
 
     slot_models = {s: v for s in SLOTS
                    if (v := getattr(args, f"{s}_model")) is not None}
@@ -705,7 +761,7 @@ def main(argv: list[str] | None = None) -> int:
                 slot_models=slot_models, mutate=args.mutate,
                 preflight=args.preflight, min_toks=args.min_toks,
                 budget_tokens_in=args.budget_tokens_in,
-                judge_compact=args.judge_compact, only_cases=args.cases,
+                judge_option=args.judge_option, only_cases=args.cases,
             ))
         except SynapseError as exc:
             # Missing key / provider config = environment, not a scored run.
