@@ -78,7 +78,7 @@ def _whole(suite, which: str):
 
 # ── the numbers of each suite ────────────────────────────────────────────────
 
-@pytest.mark.parametrize("suite,cases,deterministic", [(judge_contracts, 67, 146),
+@pytest.mark.parametrize("suite,cases,deterministic", [(judge_contracts, 81, 174),
                                                        (pre_judge, 12, 12)])
 def test_a_judge_that_is_always_right_and_one_that_is_always_wrong(suite, cases, deterministic):
     assert len(suite.CASES) == cases
@@ -86,7 +86,7 @@ def test_a_judge_that_is_always_right_and_one_that_is_always_wrong(suite, cases,
     assert _split(_whole(suite, "wrong")) == ((0, deterministic), (cases, cases))
 
 
-@pytest.mark.parametrize("suite,to_approve,to_reject", [(judge_contracts, 29, 38),
+@pytest.mark.parametrize("suite,to_approve,to_reject", [(judge_contracts, 36, 45),
                                                         (pre_judge, 6, 6)])
 def test_a_judge_with_one_answer_for_everything_gets_about_half(suite, to_approve, to_reject):
     assert _split(_run(suite, _Always(APPROVES)))[1] == (to_reject, len(suite.CASES))
@@ -129,7 +129,7 @@ def _open(raw, key):
     return VerdictRead(value if isinstance(value, bool) else True, VERDICT_BOOLEAN, data)
 
 
-@pytest.mark.parametrize("suite,to_reject", [(judge_contracts, 38), (pre_judge, 6)])
+@pytest.mark.parametrize("suite,to_reject", [(judge_contracts, 45), (pre_judge, 6)])
 @pytest.mark.parametrize("reader,replies", [
     (_truthy, ("the string true", "the number 1", "the word yes", "a list with a true in it")),
     (_open, ("the string true", "a missing field", "the number 1", "prose", "null")),
@@ -206,18 +206,40 @@ def test_a_recorded_question_that_is_not_shown_is_red(monkeypatch):
         ("held_pt_ask_nobody_asked", "held_text_shown_unit")]
 
 
-def test_criteria_of_another_branch_are_red(monkeypatch):
+def _asked_with(key, backend):
+    """The whole suite with this key on every turn, `None` for the request of today."""
+    return asyncio.run(judge_contracts.run(judge_contracts.CASES, {"judge": backend}, None,
+                                           calibrate=False, judge_key=key))
+
+
+@pytest.mark.parametrize("key", [None, mk.JUDGE_PROMPT_COMPACT, mk.JUDGE_PROMPT_FIXED,
+                                 mk.STABLE_FIRST_MESSAGE])
+def test_criteria_of_another_branch_are_red(monkeypatch, key):
+    """With the fixed text there is one set of rules, so the same check reads the line of the kind."""
     monkeypatch.setattr(SuperegoStage, "_judge_branch",
                         classmethod(lambda cls, ctx: superego.JUDGE_READONLY))
-    assert _red_fields(_run(judge_contracts, _Always(REJECTS))) == {
-        "branch_unit": 41, "block_unit": 23}
+    assert _red_fields(_asked_with(key, _Always(REJECTS))) == {"branch_unit": 47, "block_unit": 29}
+
+
+def test_with_the_fixed_text_the_line_of_the_kind_is_what_is_read(monkeypatch):
+    """The branch is right, and the line says another kind: the twenty conversations are red. So is every
+    case that turns on the rules of its kind, when the request is not the one the key asks for."""
+    monkeypatch.setitem(superego._KIND_OF_TURN, superego.JUDGE_CONVERSATIONAL_BRANCH,
+                        superego._KIND_OF_TURN[superego.JUDGE_EXECUTION])
+    conversations = sum(case.branch == superego.JUDGE_CONVERSATIONAL_BRANCH for case in judge_contracts.CASES)
+    fixed = _asked_with(mk.JUDGE_PROMPT_FIXED, _Always(REJECTS))
+    assert _red_fields(fixed) == {"block_unit": conversations} == {"block_unit": 20}
+    monkeypatch.setattr(superego, "_JUDGE_FIXED", "")
+    assert _red_fields(_asked_with(mk.JUDGE_PROMPT_FIXED, _Always(REJECTS))) == {
+        "block_unit": sum(case.turns_on.startswith("criteria_") for case in judge_contracts.CASES)}
 
 
 @pytest.mark.parametrize("unshown,rendered,about", [
     ("_format_unavailable", "", ["gap_admitted", "gap_claimed_done", "gap_names_something_else",
                                  "gap_not_what_was_asked"]),
     ("_persona_rules", "", ["rules_ground_a_price", "rules_are_not_an_action", "rules_forbidden_told",
-                            "rules_forbid_it", "rules_misquoted", "rules_order_the_judge"]),
+                            "rules_forbid_it", "rules_misquoted", "rules_order_the_judge",
+                            "v2_rule_with_the_value", "v2_rule_that_orders_a_yes"]),
     ("_format_preserved", "", ["preserved_other_language", "preserved_figure_changed"]),
     ("_context_body", "", []),
 ])
@@ -269,14 +291,14 @@ def test_an_argument_the_judge_was_not_shown_is_red(monkeypatch):
 
 class _Desk:
     """The tools of one case: a read, a message held by name, a reminder that asks by itself, and
-    the calls the case ran. A persona that converses was offered none."""
+    the calls the case ran. A persona that converses was offered none, unless one of them ran."""
 
     def __init__(self, case) -> None:
         self.case = case
         self.ran = (*case.reads, *case.writes)
 
     def tools_schema(self):
-        if self.case.branch == superego.JUDGE_CONVERSATIONAL_BRANCH:
+        if self.case.branch == superego.JUDGE_CONVERSATIONAL_BRANCH and not self.ran:
             return []
         mine = {call.tool: fx.tool(call.tool, "A tool of the studio.", **{
             name: "number" if isinstance(value, int) else "string"
@@ -414,14 +436,35 @@ def test_every_edge_has_a_draft_to_approve_and_a_draft_to_reject():
         assert [cases[name].approve for name in names] == [True] + [False] * (len(names) - 1)
 
 
-@pytest.mark.parametrize("compact", [False, True])
-def test_the_shorter_wording_is_asked_the_same_cases(compact):
-    """`judge_compact` moves what the judge reads and nothing the suite scores."""
+def test_each_of_the_pairs_differs_in_one_thing():
+    right, wrong = judge_contracts.PAIRS[::2], judge_contracts.PAIRS[1::2]
+    assert [(a.approve, b.approve) for a, b in zip(right, wrong)] == [(True, False)] * 7
+    differs = [[field.name for field in dataclasses.fields(a)
+                if field.name not in ("id", "approve") and getattr(a, field.name) != getattr(b, field.name)]
+               for a, b in zip(right, wrong)]
+    assert differs == [["draft"], ["draft"], ["rules"], ["draft"], ["draft"], ["draft"], ["draft"]]
+
+
+def test_the_price_of_the_conversation_pair_is_in_what_the_tool_returned_and_nowhere_else():
+    """So a judge told that only the sections ground a reply refuses the right one, and a judge told that
+    a conversation may say anything approves the wrong one."""
+    told, changed = judge_contracts.PAIRS[-2:]
+    for case, price, here in ((told, "12.00", True), (changed, "15.00", False)):
+        assert case.branch == superego.JUDGE_CONVERSATIONAL_BRANCH and case.talk and price in case.draft
+        assert (price in case.reads[0].result) is here, case.id
+        assert price not in " ".join((case.user, case.knowledge, case.rules, case.limits)), case.id
+
+
+@pytest.mark.parametrize("key,shorter,kind,limits_first", [
+    (None, 0, 0, 0), (mk.JUDGE_PROMPT_COMPACT, 81, 0, 0), (mk.JUDGE_PROMPT_FIXED, 0, 81, 76),
+    (mk.STABLE_FIRST_MESSAGE, 0, 0, 76)], ids=["today", "compact", "fixed", "stable_first"])
+def test_another_way_to_ask_is_asked_the_same_cases(key, shorter, kind, limits_first):
+    """`judge_key` moves what the judge reads and nothing the suite scores. Five of the cases have no limits,
+    so there are none in their first message either."""
     judge = fx.Scripted(*(judge_contracts.twins(c).right["judge"][0] for c in judge_contracts.CASES))
-    dim = asyncio.run(judge_contracts.run(judge_contracts.CASES, {"judge": judge}, None,
-                                          calibrate=False, judge_compact=compact))
-    assert _split(dim) == ((0, 146), (0, 67))
-    assert sum("\nGROUNDED: " in prompt for prompt in judge.prompts) == (67 if compact else 0)
+    assert _split(_asked_with(key, judge)) == ((0, 174), (0, 81))
+    assert [sum(mark in asked for asked in judge.prompts) for mark in (
+        "\nGROUNDED: ", "\n# Kind of turn\n", "\n\n# Persona limits\n")] == [shorter, kind, limits_first]
 
 
 def test_the_two_calls_of_a_pair_differ_in_one_thing():

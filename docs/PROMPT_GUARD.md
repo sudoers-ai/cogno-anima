@@ -23,7 +23,8 @@ for the next prompt*, below). **`sanitize_untrusted` makes it inert in four ways
 The last three are compared as the text READS and not as it is spelled (below).
 
 `defang_structure` is the structural half alone (tags, markers and headers), applied where the tool-call
-pass would rewrite legitimate text: `mk.EGO_CONTEXT` in all three prompts, the one-line JSON of
+pass would rewrite legitimate text: `mk.EGO_CONTEXT` in all three prompts, `mk.JUDGE_ENVIRONMENT` in the
+judge's, the one-line JSON of
 each call's arguments in the judge's prompt, and — since 0.1.6 — both values the executor's retry
 block interpolates: the arguments of the committed calls (`# ACTIONS ALREADY EXECUTED`) and the
 judge's reason (`# Correction requested`).
@@ -124,7 +125,7 @@ prompt and in the voice's.
 | the executor's draft | the judge's `# EGO draft`; the voice's `# Executor's answer` (approved, conversational), its data block when no tool ran, its keep-list | `SuperegoStage._executor_draft` (`sanitize_untrusted`), the ONE reader of the draft |
 | the judge's critique | the voice's `# Execution verdict`, `# Review verdict` (two branches), `# Already said` | `defang_structure`, after the contact's note is masked |
 | the judge's critique | the executor's `# Correction requested` | `defang_structure`, since 0.1.6 |
-| the name of a call | the judge's call line and its fence's `name`, the voice's data block, the note about unread times. The other places are raw: *What is not guarded yet* | `SuperegoStage._tool_name` (one line, `defang_structure`) |
+| the name of a call | the judge's call line and its fence's `name`, the calls its `# Kind of turn` names, the voice's data block, the note about unread times. The other places are raw: *What is not guarded yet* | `SuperegoStage._tool_name` (one line, `defang_structure`) |
 | the terms the rewriter kept (`preserved_terms`: the contact's figures, addresses and links) | the judge's `# Preserved terms` | `defang_structure` over the terms joined, so that a tag with its two ends in two terms is one, and read to an end of its own (`_unfenced`) |
 | a call's arguments | the judge, the executor's retry block, the pre-judge | already guarded: one line of JSON |
 | a held message and its ask | the judge | already guarded: `sanitize_untrusted`, fenced. The tool's name beside them is raw |
@@ -421,7 +422,7 @@ These places put a text into a prompt as it came. A header, a tag or a marker wr
 | the contact's message, the transcript, the last rewrite and its summary | `cogno_anima/stages/noumeno.py`, `process`: the rewriter's prompt | the contact, and whoever the transcript quotes |
 | the message, its rewrite, its summary and the last goal | `cogno_anima/stages/ner.py`, `analyze`: the prompt of the NER | the contact, and the model that rewrote it |
 | what the assistant asked for and is waiting on | `cogno_anima/stages/superego.py`, `_pending_requests`: the scope guard, one line each behind a `- ` | the host; it may hand over an ask a model wrote |
-| the persona's instructions, the limits, the scope definition, the declared values, the persona's name on a consult, the options of the selector | the prompt each one belongs to | the host, which writes them |
+| the persona's instructions, the limits, the scope definition, the declared values, the persona's name on a consult, the options of the selector | the prompt each one belongs to (the limits go through `defang_structure` when the judge reads its fixed text, `mk.JUDGE_PROMPT_FIXED`) | the host, which writes them |
 
 - **Who registers a tool chooses its name.** The library reads the names the host's dispatcher offers, and
   these places render only names it offered. The host chooses them, unless it takes its tools from a remote

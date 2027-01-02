@@ -50,6 +50,15 @@ _TIMES = {
     "R$ 15,00": [],
     "11 98765-4321": [],
     "nota 9/10": [],
+    # hours in a multiplication are an amount, on either side of it
+    "3 h x R$ 135,00 = R$ 405,00": [],
+    "R$ 135,00 x 3 h = R$ 405,00": [],
+    "15h × 2 aulas": [],
+    "3h*40 no total": [],
+    "14h x 16h": ["14:00", "16:00"],                 # two times, and no amount
+    "14h x 16:30": ["14:00", "16:30"],
+    "às 15h, 3 x R$ 50,00": ["15:00"],
+    "dia 12 14h": ["14:00"],                         # a number beside it multiplies nothing
 }
 
 

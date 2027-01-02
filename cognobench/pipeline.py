@@ -54,8 +54,10 @@ WIRED = (
     mk.LAST_CONTEXT_TURN, mk.LAST_GOAL, mk.ACTIVE_DOMAINS, mk.CONVERSATION_HISTORY,
     mk.ACTIVE_PERSONA_ID, mk.ACTIVE_MCP_MODULE,
     # On turns written by hand, which do not come through this pipeline: `judge_contracts` has cases
-    # about the first two, and `--judge-compact` puts the third on every turn the judge's suites ask.
-    mk.PERSONA_RULES, mk.UNAVAILABLE_CAPABILITIES, mk.JUDGE_PROMPT_COMPACT,
+    # about the first two, and an option of the runner puts one of the others on every turn the judge's
+    # suites ask (`runner.JUDGE_OPTIONS`).
+    mk.PERSONA_RULES, mk.UNAVAILABLE_CAPABILITIES, mk.JUDGE_PROMPT_COMPACT, mk.JUDGE_PROMPT_FIXED,
+    mk.STABLE_FIRST_MESSAGE,
 )
 
 #: Written by the stages themselves, as a record of what they did.
@@ -68,6 +70,7 @@ _EXTRA_PASS = "belongs to an extra pass of an orchestrator, which this pipeline 
 _LIMIT_OR_LABEL = "a limit or a label of the host; the default is what is measured"
 _CATALOGUE = "comes from a host's catalogue of personas, tools or contacts; the bench has none"
 _OUTPUT_PII = "decides what personal data a reply may carry; the bench's data is invented"
+_IN_THE_CONTEXT = "a host's own block about the turn; the cases of the bench write theirs in the context"
 
 #: Carried by no turn of the bench. Each one has unit tests of its own in the library.
 NOT_WIRED = {
@@ -93,6 +96,7 @@ NOT_WIRED = {
     mk.PII_READER_ROLE: _OUTPUT_PII,
     mk.PII_OUTPUT_MODE: _OUTPUT_PII,
     mk.PII_SESSION_HINT: _OUTPUT_PII,
+    mk.JUDGE_ENVIRONMENT: _IN_THE_CONTEXT,
 }
 
 

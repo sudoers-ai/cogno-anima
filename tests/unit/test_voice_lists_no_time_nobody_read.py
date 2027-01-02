@@ -155,6 +155,15 @@ async def test_prose_loses_the_sentence_and_keeps_the_others():
 
 
 @pytest.mark.asyncio
+async def test_a_total_that_shows_its_hours_is_left_alone():
+    """The rule about a total asks for exactly this sentence. Its hours are an amount, and the tool said the rate."""
+    rate = ToolExecution(tool="get_rate", arguments={}, result="135.00 per hour, at least 3 hours", ok=True,
+                         side_effect=False)
+    shown = "São 3 h x R$ 135,00 = R$ 405,00 por aula."
+    result, backend = await _voice(_ctx((rate,), user="quanto recebo por aula?", rejected=False, draft=shown), [shown])
+    assert result.response == shown and len(backend.calls) == 1
+
+
 async def test_when_nothing_would_be_left_the_times_are_masked():
     only = "09:00, 10:30 ou 14:00?"
     result, _ = await _voice(_ctx(), [only, only])

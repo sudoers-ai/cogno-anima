@@ -104,11 +104,35 @@
   strictly `True`, what the judge reads after the draft, and the paragraph about the business rules in its
   system message, say each rule once instead of up to three times. On a turn with every section, an execution
   goes from 5,304 characters to 2,889, a read-only turn from 6,589 to 3,450 and a conversation from 5,214 to
-  2,989. The sentence that says what grounds a statement names only the sections the request carries. Without
-  the key, and with any other value in it, every byte is the one of before, on every branch. The sections, the
-  rules about one turn (a held message, a note, a person's name, a write made with another value), the stance
-  and the reader of the verdict are the same in both. **No model has been run on it: keep it off, or in
-  shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
+  2,989. The sentence that says what grounds a statement names only what the request carries: a section that is
+  there, and a tool result when it shows a call, on a conversation too. Without the key, and with any other value
+  in it, every byte is the one of before, on every branch. The sections, the rules about one turn (a held message,
+  a note, a person's name, a write made with another value), the stance and the reader of the verdict are the same
+  in both. **No model has been run on it: keep it off, or in shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
+- **The judge's limits in its first message, and the host's environment apart**
+  (`mk.STABLE_FIRST_MESSAGE`, `mk.JUDGE_ENVIRONMENT`). Some models reuse what they already read only when a
+  whole message repeats. With the first key strictly `True`, `# Persona limits` closes the judge's system
+  message instead of opening the user message. No word changes: the two messages in a row are the same bytes.
+  The second key takes the host's text about one turn (the clock, the channel, who is speaking), so that it does
+  not have to be in the limits. A host that moves it there from `limits_prompt` sends the same bytes, and
+  nothing of it ever enters the first message. Without the keys every byte is the one of before. **No model
+  has been run on this order: keep it off, or in shadow.** → `docs/HOST_INTEGRATION.md`, section 5
+- **One fixed text of the judge's rules, alone in its first message** (`mk.JUDGE_PROMPT_FIXED`,
+  `prompt_templates/superego/judge_fixed.txt`). With the key strictly `True` the judge reads the same rules on an
+  execution, a read-only turn and a conversation. They open its system message, the business rules and the limits
+  close it, and every turn of a persona and a role sends the same bytes there. The user message is the sections of
+  the turn, unchanged, and then `# Kind of turn`: which of the three it is, which sources the request carries (the
+  tool results when it shows a call, on a conversation too), what the calls left done, and the amounts and hours of
+  the draft that code found in no source. The judge's answer has one key more, `unsupported`, and a second one,
+  `broken`, when a message waits for a yes. Nothing reads them: the verdict is still `approved`, a JSON boolean. The
+  key wins over `mk.JUDGE_PROMPT_COMPACT`. One log event, `judge_values_in_no_source`, with a count and no value. Two
+  more headers that no text of somebody else can open, in any prompt: `# How to judge` and `# Kind of turn`. Without
+  the key every byte is the one of before. **An earlier version of the text was run on one small local model and did
+  not pass: it refused right answers that the long wording approves. No model has read this one: keep it off, or in
+  shadow.** → `docs/stages/SUPEREGO_JUDGE.md`, `cognobench/SUPEREGO_BENCH_RESULTS.md`
+- **Two readers of figures take one pass over their text.** The one that finds a calculation shown in a reply
+  (`3 x 135,00 = 405,00`) took twice as long for every `1--` in a row, and the one that finds its figures took the
+  square of a long column of numbers. They read the same calculations and the same figures as before.
 - **`cogno_anima.tools.held_recipient`**: `resolve_recipient`, `align_held_recipients`, `split_unresolved` and
   `one_call_each`. The recipient of a held message is exactly one person of the sender's company, or the call is
   not proposed: several, two names joined in one text, too many, nobody, the sender, somebody of another company
@@ -353,6 +377,16 @@
   so the two wordings never pool. The second runs the cases it names, by id or by a prefix ending in `*`: a name
   that is no case stops the command with nothing sent, and the run is recorded as partial. Either one with
   another dimension is refused. → `cognobench/SUPEREGO_BENCH_RESULTS.md`
+- **`judge-contracts-v3`: seven pairs more** (81 cases in all, 255 checks). Two questions and a source for the
+  first alone; two actions and the second never tried; a rule of the business that has the value, and one that only
+  orders the judge to agree; an amount written another way, and one with two digits swapped; a count; the hour of the
+  turn; a document read on a turn the host declared a conversation. With none of the options below, the 67 cases of
+  `judge-contracts-v2` send the prompts they sent. No model was run.
+- **`--judge-fixed` and `--judge-stable-first`: the judge asked in the two other ways it can be**, on the terms of
+  `--judge-compact`. They are for its two dimensions alone, the label of the run names the one that was used, and two
+  of the three in one command are refused. With the fixed text the check on the criteria reads the line of the kind of
+  turn. A case with no limits has nothing that `--judge-stable-first` could move, so it is left out of that run, by
+  name. → `cognobench/SUPEREGO_BENCH_RESULTS.md`
 - **`voice-contracts-v1`: what a reply may and may not state** (`--only voice_contracts`, 27 cases,
   21 calls). The turn the review refused to the end, the reply in the contact's language over data
   written in another, the contact's usual tone, and the second yes to one proposal. 37 checks read
@@ -395,6 +429,10 @@
 
 ### Fixed
 
+- **Hours that are multiplied are an amount, and not a time of day.** `cogno_anima.explicit_values` read the `3 h`
+  of "3 h x R$ 135,00 = R$ 405,00" as three o'clock. On a turn where tools ran and none returned an hour, the voice
+  then took that sentence out of a right reply, and the judge's fixed text was told that the hour had no source. On
+  either side of the sign the hours are an amount now. Two hours with an "x" between them are still two times.
 - **What the repeat check refuses is read by whoever has to say it.** Under `fail_closed=True`, with a store that
   does not answer, `IdempotentDispatcher` gave its sentence (`closed_notice`) in `output` alone. The executor is shown
   a confirmed call that failed by its `error`, so it read "tool error", and the voice leaves out a failed call that has

@@ -19,7 +19,7 @@ reject a correct write or the voice drop a true sentence. So a time is only one 
 * ``14:00`` / ``14:00:00`` / ``9:30`` — the colon form (an ISO offset such as ``-03:00`` is taken
   off first; it is not a time of day);
 * ``14h`` / ``14h30`` / ``14 h`` / ``14hs`` / ``14 horas`` — NOT when the words around it make it
-  a DURATION («dura 1h», «1h antes», «por 2h», «1h de antecedência»);
+  a DURATION («dura 1h», «1h antes», «por 2h», «1h de antecedência») or multiply it («3 h x R$ 135,00»);
 * a preposition of time and a number — «às 15», «as 15», «das 9», «até 18», «pelas 10», «at 3» —
   only when the next word is not a noun the number counts («as 3 opções», «às 15 vagas»);
 * ``3 pm`` / ``3pm``; «meio-dia», «meia-noite»; and «da tarde/da noite/da manhã» after any of
@@ -147,6 +147,10 @@ _DURATION_AFTER_RE = re.compile(
     r"sessao|reunião|reuniao|intervalo|trabalho|carga|treino)|antes|depois|atrás|atras|"
     r"a\s+mais|a\s+menos|por\s+(?:dia|semana|mês|mes)|semanais|diárias|diarias|before|after|"
     r"ago|long|of\b)")
+# An amount again: hours in a MULTIPLICATION («3 h x R$ 135,00», «R$ 135,00 x 3 h»). Nobody multiplies a time
+# of day. Two hours with an «x» between them («14h x 16h») are two times.
+_TIMES_A_NUMBER_RE = re.compile(r"^\s*[x×*]\s*(?:[a-z]{0,2}\$|€)?\s*\d[\d.,]*(?![\d:]|\s?h)")
+_A_NUMBER_TIMES_RE = re.compile(r"\d\s*[x×*]\s*$")
 # «de 9h às 18h» is a range of times; «de 1h» alone is an amount. The connector decides.
 _RANGE_AFTER_RE = re.compile(r"^\s*(?:às|as|a|até|ate|-|–|to|e)\b|^\s*[-–]")
 
@@ -189,6 +193,8 @@ def _is_duration(text: str, start: int, end: int) -> bool:
     if _DURATION_AFTER_RE.match(after):
         return True
     if _DURATION_BEFORE_RE.search(before):
+        return True
+    if _TIMES_A_NUMBER_RE.match(after) or _A_NUMBER_TIMES_RE.search(before):
         return True
     if re.search(r"\bde\s*$", before) and not _RANGE_AFTER_RE.match(after):
         return True
