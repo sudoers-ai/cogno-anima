@@ -138,6 +138,9 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, tzinfo
 from typing import Any, Callable, Iterable, Optional
 
+from cogno_homeo.vocabulary.counting import NUMBER_WORDS
+from cogno_homeo.vocabulary.names import A_PT, OF_EN, OF_ES, OF_PT, THE_EN, THE_PT
+
 from cogno_anima.tools.binding import bind_delegated
 from cogno_anima.tools.confirmed_calls import (
     Canonical,
@@ -387,7 +390,7 @@ _ROLE_RE = re.compile(
     r" (?P<event>(?:(?!(?:às|ás|at|marc\w*|agend\w*|reserv\w*)\b)[^\W\d][\w’'-]* ){0,6}?)"
     rf"(?=(?:(?:{_AT}|das|de las|de) )?\d)")
 #: The words of that place that name no event.
-_NO_EVENT = frozenset("de da do das dos del a as o os la las el the my que um uma for of".split())
+_NO_EVENT = OF_PT | OF_ES | OF_EN | THE_PT | THE_EN | A_PT | frozenset("la las el my que for".split())
 _OTHER_SIDE = {"after": "until", "from": "before", "before": "from", "until": "from"}
 _OPEN_ENDED_RE = re.compile(
     r" (?:(?P<from>em diante|p(?:a)?ra (?:frente|cima|tr[áa]s)|ou (?:mais tarde|depois)|en adelante|o (?:m[áa]s tarde|despu[ée]s)|"
@@ -432,28 +435,19 @@ _DENIED_AND_SAID_RE = re.compile(
     rf"\b{_AT} \d[^,.;]{{0,30}}? (?:(?:n[ãa]o|no|not) (?:é )?{_AT} \d|(?:e|y|and) {_AT} \d[^,.;]{{0,30}}? (?:n[ãa]o|no|not) ?$)")
 
 #: Minutes in words, as they are said after an hour or before the next one.
-_NUMBERS = {"cinco": 5, "five": 5, "dez": 10, "diez": 10, "ten": 10, "quinze": 15, "quince": 15,
-            "fifteen": 15, "vinte": 20, "veinte": 20, "twenty": 20, "veinticinco": 25, "trinta": 30,
-            "treinta": 30, "thirty": 30, "quarenta": 40, "cuarenta": 40, "forty": 40,
-            "cinquenta": 50, "cincuenta": 50, "fifty": 50}
+_NUMBERS = {**{word: number for table in NUMBER_WORDS.values() for word, number in table.items()
+               if number in (5, 10, 15, 20, 30, 40, 50)}, "veinticinco": 25}
 _FRACTIONS = {"meia": 30, "media": 30, "half": 30, "cuarto": 15, "quarter": 15}
 #: "meio-dia e meio", which only noon and midnight are said with.
 _NOON_AND_A_HALF = {"meio": 30, "medio": 30}
-#: The hours in words, by language: "at once" is not eleven o'clock.
-_HOURS_PT = {
-    "zero": 0, "uma": 1, "duas": 2, "três": 3, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8, "nove": 9,
-    "dez": 10, "onze": 11, "doze": 12, "treze": 13, "catorze": 14, "quatorze": 14, "quinze": 15, "dezesseis": 16,
-    "dezasseis": 16, "dezessete": 17, "dezassete": 17, "dezoito": 18, "dezenove": 19, "dezanove": 19, "vinte": 20,
-    "vinte e uma": 21, "vinte e um": 21, "vinte e duas": 22, "vinte e dois": 22, "vinte e três": 23, "vinte e tres": 23}
-_HOURS_ES = {
-    "cero": 0, "una": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9, "diez": 10,
-    "once": 11, "doce": 12, "trece": 13, "catorce": 14, "quince": 15, "dieciséis": 16, "dieciseis": 16,
-    "diecisiete": 17, "dieciocho": 18, "diecinueve": 19, "veinte": 20, "veintiuna": 21, "veintiuno": 21,
-    "veintidós": 22, "veintidos": 22, "veintitrés": 23, "veintitres": 23}
-_HOURS_EN = {
-    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
-    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
-    "eighteen": 18, "nineteen": 19, "twenty": 20, "twenty one": 21, "twenty two": 22, "twenty three": 23}
+#: The hours in words, by language: "at once" is not eleven o'clock. The text is read as it was written, so a
+#: word that has an accent is here with it too, and the first hours are only feminine ("às duas").
+_HOURS_PT = {**{word: hour for word, hour in NUMBER_WORDS["pt"].items() if hour == 0 or 3 <= hour <= 23},
+             "uma": 1, "duas": 2, "três": 3, "vinte e três": 23}
+_HOURS_ES = {**{word: hour for word, hour in NUMBER_WORDS["es"].items() if hour == 0 or 2 <= hour <= 23},
+             "una": 1, "dieciséis": 16, "veintidós": 22, "veintitrés": 23}
+_HOURS_EN = {**{word: hour for word, hour in NUMBER_WORDS["en"].items() if 1 <= hour <= 20},
+             "twenty one": 21, "twenty two": 22, "twenty three": 23}
 _HOURS = {**_HOURS_PT, **_HOURS_ES, **_HOURS_EN}
 
 

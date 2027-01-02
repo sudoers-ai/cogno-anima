@@ -37,6 +37,10 @@ dependencies = [
     # a reader that silently degrades to `None` forever would make every row say "the provider
     # did not say" about providers that did. Raise this floor to the release that carries them.
     "cogno-synapse>=0.1,<0.2",
+    # The words and small functions several packages read (`cogno_homeo.vocabulary`: the months, the
+    # numbers in words, the fold), which this package imports itself. They came with 0.1.3, on git and not
+    # on PyPI yet.
+    "cogno-homeo>=0.1.3,<0.2",
 ]
 
 [project.urls]
