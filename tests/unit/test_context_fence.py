@@ -365,7 +365,10 @@ def test_the_judges_shorter_wording_names_the_context_only_where_it_is():
     on a turn with no context it leaves none of the false claims the long wording leaves above."""
     said = set()
     for notes, data in ((NOTES, DATA), (NOTES, _UNSET), (None, DATA), (None, _UNSET)):
-        for name, ctx in judge_sync._configs():
+        # With a call in the request the tool result is a source too. Without one, the context can be alone.
+        no_call = dict(judge_sync._configs())["conversational"]
+        no_call.ego_result.steps[0].tool_calls = []
+        for name, ctx in (*judge_sync._configs(), ("a conversation with no call", no_call)):
             ctx = _with(ctx, notes, data)
             ctx.metadata[mk.JUDGE_PROMPT_COMPACT] = True
             for limits in (_LIMITS, ""):

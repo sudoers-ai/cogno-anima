@@ -104,11 +104,11 @@
   strictly `True`, what the judge reads after the draft, and the paragraph about the business rules in its
   system message, say each rule once instead of up to three times. On a turn with every section, an execution
   goes from 5,304 characters to 2,889, a read-only turn from 6,589 to 3,450 and a conversation from 5,214 to
-  2,989. The sentence that says what grounds a statement names only the sections the request carries. Without
-  the key, and with any other value in it, every byte is the one of before, on every branch. The sections, the
-  rules about one turn (a held message, a note, a person's name, a write made with another value), the stance
-  and the reader of the verdict are the same in both. **No model has been run on it: keep it off, or in
-  shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
+  2,989. The sentence that says what grounds a statement names only what the request carries: a section that is
+  there, and a tool result when it shows a call, on a conversation too. Without the key, and with any other value
+  in it, every byte is the one of before, on every branch. The sections, the rules about one turn (a held message,
+  a note, a person's name, a write made with another value), the stance and the reader of the verdict are the same
+  in both. **No model has been run on it: keep it off, or in shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
 - **The judge's limits in its first message, and the host's environment apart**
   (`mk.STABLE_FIRST_MESSAGE`, `mk.JUDGE_ENVIRONMENT`). Some models reuse what they already read only when a
   whole message repeats. With the first key strictly `True`, `# Persona limits` closes the judge's system
@@ -121,13 +121,13 @@
   `prompt_templates/superego/judge_fixed.txt`). With the key strictly `True` the judge reads the same rules on an
   execution, a read-only turn and a conversation. They open its system message, the business rules and the limits
   close it, and every turn of a persona and a role sends the same bytes there. The user message is the sections of
-  the turn, unchanged, and then `# Kind of turn`: which of the three it is, which sources the request carries, what
-  the calls left done, and the amounts and hours of the draft that code found in no source. The judge's answer has
-  one key more, `unsupported`, and nothing reads it: the verdict is still `approved`, a JSON boolean. The key wins
-  over `mk.JUDGE_PROMPT_COMPACT`. One log event, `judge_values_in_no_source`, with a count and no value. Two more
-  headers that no text of somebody else can open, in any prompt: `# How to judge` and `# Kind of turn`. Without the
-  key every byte is the one of before. **No model has read this text: keep it off, or in shadow.** →
-  `docs/stages/SUPEREGO_JUDGE.md`
+  the turn, unchanged, and then `# Kind of turn`: which of the three it is, which sources the request carries (the
+  tool results when it shows a call, on a conversation too), what the calls left done, and the amounts and hours of
+  the draft that code found in no source. The judge's answer has one key more, `unsupported`, and nothing reads it:
+  the verdict is still `approved`, a JSON boolean. The key wins over `mk.JUDGE_PROMPT_COMPACT`. One log event,
+  `judge_values_in_no_source`, with a count and no value. Two more headers that no text of somebody else can open,
+  in any prompt: `# How to judge` and `# Kind of turn`. Without the key every byte is the one of before. **No model
+  has read this text: keep it off, or in shadow.** → `docs/stages/SUPEREGO_JUDGE.md`
 - **Two readers of figures take one pass over their text.** The one that finds a calculation shown in a reply
   (`3 x 135,00 = 405,00`) took twice as long for every `1--` in a row, and the one that finds its figures took the
   square of a long column of numbers. They read the same calculations and the same figures as before.

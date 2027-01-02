@@ -1657,25 +1657,27 @@ _COMPACT_GROUNDED_BY_TOOLS_ALONE = (
     "however plausible. An empty result supports a negative answer about what that tool covers, and "
     "nothing else."
 )
-# A turn with no tool, on a request with no section either.
+# The request shows no call and carries no section.
 _COMPACT_GROUNDED_BY_THE_USER_ALONE = (
     "GROUNDED: this prompt carries no configured rule, limit, memory or history, so ONLY what the "
     "user said supports a statement. Any other figure, name, date, policy or claim is INVENTED, "
-    "however plausible. A mangled figure, email or URL is an invention."
+    "however plausible."
 )
+_COMPACT_MANGLED = "A mangled figure, email or URL is an invention."
 _COMPACT_DERIVED = (
     "Arithmetic over figures in this prompt, and a restatement that follows necessarily from a fact in it "
     "('closed Saturdays and Sundays' said as 'Monday to Friday'), are GROUNDED only when the reply "
     "shows the inputs and the operation or the fact (\"3 h x R$ 135,00 = R$ 405,00\") and it comes "
-    "out. A mangled figure, email or URL is an invention."
+    f"out. {_COMPACT_MANGLED}"
 )
 
 
-def _compact_grounded(sources: "Sequence[str]", *, conversational: bool) -> str:
-    """What is GROUNDED and what is INVENTED on a request where ``sources`` ground a statement."""
-    if len(sources) == 0:
+def _compact_grounded(sources: "Sequence[str]", *, called: bool, conversational: bool) -> str:
+    """What is GROUNDED and what is INVENTED on a request where ``sources`` ground a statement. When it
+    shows a call (``called``), the first of them is what the tools returned."""
+    if not sources:
         return _COMPACT_GROUNDED_BY_THE_USER_ALONE
-    if len(sources) == 1 and not conversational:
+    if called and len(sources) == 1 and not conversational:
         return _COMPACT_GROUNDED_BY_TOOLS_ALONE
     if len(sources) == 1:
         ground, nowhere = f"{sources[0]} grounds a statement", "not in it"
@@ -1684,32 +1686,37 @@ def _compact_grounded(sources: "Sequence[str]", *, conversational: bool) -> str:
         nowhere = "in none of them"
     if conversational:
         return (f"GROUNDED: {ground}. A figure, name, date, policy or claim that is {nowhere}, and "
-                "that the user did not say, is INVENTED, however plausible. A mangled figure, email "
-                "or URL is an invention.")
+                "that the user did not say, is INVENTED, however plausible.")
     return (f"GROUNDED: {ground}. A figure, name, date, policy or claim that is {nowhere} is "
             "INVENTED, however plausible. An empty search proves only that the search found nothing "
             "about what that tool covers: it never makes a fact stated in the other sections an "
             "invention.")
 
 
-def _compact_criteria(branch: str, *, rules: bool, limits: bool, context: bool,
-                      preserved: bool) -> str:
+def _compact_criteria(branch: str, *, ran: bool, consulted: bool, rules: bool, limits: bool,
+                      context: bool, preserved: bool) -> str:
     """The criteria of ``branch`` and the paragraph that defines GROUNDED for them.
 
-    The four facts say which sections THIS request carries. The paragraph names those and no
-    other, in the order they are asked; a turn with no tool has no tool result to name."""
+    The facts say what THIS request shows: a call of the EGO (``ran``), a call of the specialist it
+    consulted, and the sections. The paragraph names those and no other, in the order they are asked. The
+    branch does not answer for the calls: a host can declare a conversation, and a tool run all the same."""
     conversational = branch == JUDGE_CONVERSATIONAL_BRANCH
+    called = ran or consulted
+    # A conversation opens with "NO tool to execute", so there the sentence also says where the result is.
+    # A specialist's calls are under another header, and then it is named as on the other branches.
+    result = ("what a tool returned this turn (under '# What the EGO executed')"
+              if conversational and not consulted else "a tool result")
     sources = [name for name, here in (
-        ("a tool result", not conversational),
+        (result, called),
         ("the '# Business rules' section of the system message", rules),
         # Without a section of their own, the rules of the business are in the limits.
         ("the '# Persona limits' section" + ("" if rules else " (the business's own rules included)"),
          limits),
         ("the '# Context' section (clock, memories, history)", context),
     ) if here]
-    grounded = _compact_grounded(sources, conversational=conversational)
+    grounded = _compact_grounded(sources, called=called, conversational=conversational)
     if conversational:
-        return f"{_COMPACT_CONVERSATIONAL}{grounded}\n\n"
+        return f"{_COMPACT_CONVERSATIONAL}{grounded} {_COMPACT_MANGLED}\n\n"
     criteria = _COMPACT_READONLY if branch == JUDGE_READONLY else _compact_execution(preserved)
     return f"{criteria}{grounded} {_COMPACT_DERIVED}\n\n"
 
@@ -1796,7 +1803,8 @@ _KIND_OF_TURN = {
     JUDGE_EXECUTION: "ACTION. Judge the execution, and whether the draft hides a part of it.",
     JUDGE_READONLY: (
         "READ ONLY: every call succeeded and none of them wrote. Judge the draft as an answer."),
-    JUDGE_CONVERSATIONAL_BRANCH: "CONVERSATION: the turn had no tool. Judge the draft as a reply.",
+    JUDGE_CONVERSATIONAL_BRANCH: (
+        "CONVERSATION: a tool may have run, but none had to. Judge the draft as a reply."),
 }
 _TOOLS_ARE_THE_ONE_SOURCE = (
     "the tool results ALONE. This turn has no context, no limits and no business rules, so an empty "
@@ -3243,7 +3251,8 @@ class SuperegoStage:
         # the set is what it always was.
         consulted_calls = self._consulted_calls(ctx)
         names = {t.tool for t in [*ego.tools_executed, *(consulted_calls or ())] if t.tool}
-        executed = self._format_calls(ego.tools_executed, names) or "(no tools executed)"
+        ran = self._format_calls(ego.tools_executed, names)
+        executed = ran or "(no tools executed)"
         consulted = self._format_consulted(ctx, consulted_calls, names)
         held_messages = self._format_held_messages(ctx, names)
         draft = self._executor_draft(ctx) or "(none)"
@@ -3405,16 +3414,17 @@ class SuperegoStage:
         )
         if fixed:
             # The sources named are the strings this request carries, never a second reading of the
-            # metadata: the limits and the rules in the system message, the context above.
+            # metadata: the calls and the context above, the limits and the rules in the system message.
             return (to_the_draft.rstrip("\n") + "\n\n"
-                    + self._kind_of_turn(ctx, branch, draft, limits=(limits_prompt or "").strip(),
-                                         rules=rules, context=body)
+                    + self._kind_of_turn(ctx, branch, draft, called=bool(ran or consulted_calls),
+                                         limits=(limits_prompt or "").strip(), rules=rules, context=body)
                     + this_turn + _JUDGE_FIXED_ANSWERS_WITH)
         if self._reads_compact(ctx):
             # The shorter wording, chosen by the same facts: the strings rendered above, never a
             # second reading of the metadata.
             return (to_the_draft
-                    + _compact_criteria(branch, rules=bool(rules), limits=bool(limits),
+                    + _compact_criteria(branch, ran=bool(ran), consulted=bool(consulted_calls),
+                                        rules=bool(rules), limits=bool(limits),
                                         context=bool(context), preserved=bool(preserved))
                     + this_turn
                     + _compact_outcomes(clock=the_clock, out_of_reach=bool(out_of_reach))
@@ -3465,21 +3475,21 @@ class SuperegoStage:
             f"{_JUDGE_ANSWERS_WITH}"
         )
 
-    def _kind_of_turn(self, ctx: PipelineContext, branch: str, draft: str, *, limits: str,
-                      rules: str, context: str) -> str:
+    def _kind_of_turn(self, ctx: PipelineContext, branch: str, draft: str, *, called: bool,
+                      limits: str, rules: str, context: str) -> str:
         """`# Kind of turn`: what the fixed text cannot know about this turn and code can.
 
-        ``limits``, ``rules`` and ``context`` are the texts this request carries, ``""`` for one that it
-        does not. A source is named when it is here, and every one that is here is named. It never raises
-        on a record it cannot read: that one is not named."""
-        conversational = branch == JUDGE_CONVERSATIONAL_BRANCH
+        ``called`` says whether this request shows a call, on any kind of turn. ``limits``, ``rules`` and
+        ``context`` are the texts it carries, ``""`` for one that it does not. A source is named when it is
+        here, and every one that is here is named. It never raises on a record it cannot read: that one is
+        not named."""
         sections = [name for name, text in (("'# Context'", context), ("'# Persona limits'", limits),
                                             ("'# Business rules'", rules)) if text]
         if sections:
-            ran = [] if conversational else ["the tool results"]
-            sources = f"{', '.join([*ran, *sections, _THE_USERS_OWN_WORDS])}."
+            results = ["the tool results"] if called else []
+            sources = f"{', '.join([*results, *sections, _THE_USERS_OWN_WORDS])}."
         else:
-            sources = _THE_USER_IS_THE_ONE_SOURCE if conversational else _TOOLS_ARE_THE_ONE_SOURCE
+            sources = _TOOLS_ARE_THE_ONE_SOURCE if called else _THE_USER_IS_THE_ONE_SOURCE
         lines = [_KIND_OF_TURN_HEADER, _KIND_OF_TURN[branch], f"Sources of this turn: {sources}"]
         if branch == JUDGE_EXECUTION:
             landed = self._tools_of(ctx, lambda r: r.ok and (r.side_effect is True
