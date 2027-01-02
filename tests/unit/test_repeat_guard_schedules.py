@@ -353,16 +353,41 @@ async def test_the_librarys_sentence_never_says_that_it_was_sent(over, caplog):
 
 def test_with_no_instant_it_says_only_that_it_was_asked_for():
     assert default_scheduled_notice(SEND, START, None) == (
-        "NOT SENT YET, and nothing was added now: this same message is already scheduled and leaves by itself later. "
-        "To change it, or to send one more, tell me what changes.")
+        "You had already asked me for exactly this at 09:15, to go out later — I did not repeat it. If you want "
+        "another one, tell me what changes.")
 
 
-@pytest.mark.parametrize("leaves", [datetime(2031, 5, 4, 16, 30, tzinfo=timezone.utc), None],
-                         ids=["an_instant", "nobody_could_read_it"])
-def test_the_hour_it_was_asked_for_is_not_in_it(leaves):
+def test_the_hour_it_was_asked_for_is_not_in_the_sentence_of_one_that_waits():
     """Of two hours the person may be told the wrong one. At any minute of the day it is the same sentence."""
+    leaves = datetime(2031, 5, 4, 16, 30, tzinfo=timezone.utc)
     day = [START.replace(hour=minute // 60, minute=minute % 60) for minute in range(24 * 60)]
-    assert len({default_scheduled_notice(SEND, asked, leaves) for asked in day}) == 1
+    assert len({default_scheduled_notice(SEND, asked, leaves, waits=True) for asked in day}) == 1
+
+
+@pytest.mark.parametrize("zone, at", [("UTC", "2031-05-04 09:25"), ("America/Sao_Paulo", "2031-05-04 06:25")])
+async def test_it_waits_until_its_hour_and_no_longer(zone, at):
+    """The repeat may come after the message left. "NOT SENT YET" would then deny what the other person has read."""
+    turns, soon = _Turns(tz=ZoneInfo(zone)), {**CARD, "at": at}
+    await turns.does(SEND, soon)
+    for minutes, waits in ((0, True), (9, True), (10, False), (11, False), (29, False)):
+        turns.now = START + timedelta(minutes=minutes)
+        said = (await turns.asks(SEND, soon)).sentence
+        assert said.startswith("NOT SENT YET, ") is waits and f"on 2031-05-04 at {at[-5:]}" in said, minutes
+        assert said.startswith("You had already asked me for exactly this at ") is not waits, minutes
+        assert (await turns.does(SEND, soon)).output.endswith(f"«{said}»")
+    assert turns.ran(SEND) == 1
+
+
+async def test_what_nobody_can_read_is_not_said_to_wait():
+    """Neither an hour in words nor a clock that breaks after the claim. The repeat is refused all the same."""
+    asked = "You had already asked me for exactly this at 09:15, to go out "
+    turns, some_day = _Turns(), {**CARD, "at": "when the tide turns"}
+    for call in (some_day, LATER):
+        await turns.does(SEND, call)
+    assert (await turns.asks(SEND, some_day)).sentence.startswith(asked + "later — ")
+    ticks = iter([START])
+    found = await turns.asks(SEND, LATER, clock=lambda: next(ticks))
+    assert found.state == DELIVERED and found.sentence.startswith(asked + "on 2031-05-04 at 16:30 — ")
 
 
 # ── built whole, or not at all ───────────────────────────────────────────────────────────────

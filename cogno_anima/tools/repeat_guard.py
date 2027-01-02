@@ -62,6 +62,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone, tzinfo
+from functools import partial
 from typing import Any, Awaitable, Callable, Iterable, Mapping, Optional, Protocol, Union, runtime_checkable
 
 from cogno_anima.errors import CognoError
@@ -498,13 +499,20 @@ class _ReadStore:
         return getattr(self._store, name)
 
 
-def default_scheduled_notice(tool: str, at_local: datetime, when_local: Optional[datetime]) -> str:
-    """The English, tool-agnostic fallback of :data:`ScheduledNotice`. It says when the message leaves, and
-    never that it was sent. ``at_local``, when it was asked for, is not in it: of two hours, the person may
-    be told the wrong one."""
+def default_scheduled_notice(tool: str, at_local: datetime, when_local: Optional[datetime], *,
+                             waits: bool = False) -> str:
+    """The English, tool-agnostic fallback of :data:`ScheduledNotice`. It never says that the message was sent.
+
+    ``waits`` is for whoever read a clock and saw that the hour is still to come. The sentence then says that
+    it was not sent yet and when it leaves, and ``at_local``, when it was asked for, is not in it: of two
+    hours, the person may be told the wrong one. Without it nobody knows whether it has left, and the sentence
+    says only what was asked for, and when."""
     out = f"on {when_local:%Y-%m-%d} at {when_local:%H:%M}" if when_local else "later"
-    return (f"NOT SENT YET, and nothing was added now: this same message is already scheduled and leaves by "
-            f"itself {out}. To change it, or to send one more, tell me what changes.")
+    if waits:
+        return (f"NOT SENT YET, and nothing was added now: this same message is already scheduled and leaves by "
+                f"itself {out}. To change it, or to send one more, tell me what changes.")
+    return (f"You had already asked me for exactly this at {at_local:%H:%M}, to go out {out} — I did not "
+            f"repeat it. If you want another one, tell me what changes.")
 
 
 class _ThisCall:
@@ -655,8 +663,17 @@ class RepeatGuard:
         knows that it was."""
         how, when = self.how(tool, errand)
         if how == SCHEDULED and state == DONE:
-            return self._text(self._scheduled_notice, default_scheduled_notice, tool, at, when)
+            return self._text(self._scheduled_notice, partial(default_scheduled_notice, waits=self._waits(when)),
+                              tool, at, when)
         return self._text(self._notice, default_notice, tool, state, at)
+
+    def _waits(self, when: Optional[datetime]) -> bool:
+        """Is the hour of a scheduled message still to come? An hour or a clock that nobody can read does not
+        say so, and the repeat is refused all the same."""
+        try:
+            return when is not None and when.timestamp() > self.now().timestamp()
+        except Exception:      # noqa: BLE001 — a sentence never decides a write
+            return False
 
     def closed_sentence(self, tool: str) -> str:
         """The same, about a store that gave no answer."""

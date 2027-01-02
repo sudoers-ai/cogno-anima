@@ -244,7 +244,8 @@ one that is left out, and a whole date and hour in one spelling.
 A scheduled message that was cancelled is no repeat. Its cancellation forgets the calls that schedule, and only
 them: what went out at once is remembered until its window passes, because nothing undoes it. The answer to a
 repeat says which of the two the earlier one was, and for a scheduled one, when it goes out. That is the only hour
-in the library's sentence about it.
+in the library's sentence about one that still waits. Once its hour has passed, the sentence no longer says that it
+was not sent.
 
 ## Decisions taken (the original open points)
 

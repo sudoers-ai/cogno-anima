@@ -47,7 +47,8 @@
   (`forget_scheduled`), can be scheduled again, and one that went out is never forgotten by a cancellation. The
   answer to a repeat says whether the earlier one was sent or is scheduled, and for when (`CallCheck.how`, `.when`,
   `scheduled_notice=`). The library's sentence for a scheduled one says that it was not sent yet and when it leaves
-  by itself, and has no other hour. `InMemoryRepeatStore` is the bounded double, and `WritesRefusedDispatcher` is
+  by itself, and has no other hour; once that hour has passed, or when nobody can read it, it says only what was
+  asked for. `InMemoryRepeatStore` is the bounded double, and `WritesRefusedDispatcher` is
   for a host that has to go on without a guard: reads run and no write does, except the ones `allow=` names (none
   by default; it is for the way out to a human being).
 - **`HiddenToolsDispatcher`** (`cogno_anima.tools`): the tools a host names are off the table for one turn.

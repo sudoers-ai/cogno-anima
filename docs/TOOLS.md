@@ -242,9 +242,11 @@ and its business; the core ships the mechanism and takes the declaration as a pa
   what a person has read. A cancellation from outside a conversation, where no dispatcher sees it, calls
   `await forget_scheduled(store, company=…, tools=[…])`. A repeat is told as what it was: `CallCheck.how` is
   `SENT` or `SCHEDULED`, `.when` is the instant the second goes out at, and its sentence is the caller's
-  `scheduled_notice=`, without which `notice=` is refused for such a rule. The library's own sentence says that the
-  message was not sent yet and when it leaves by itself. The hour it was asked for is not in it: of two hours, the
-  person may be told the wrong one. The rows have no new field: a twin has the same arguments, so the time is read
+  `scheduled_notice=`, without which `notice=` is refused for such a rule. While its
+  hour is still to come, the library's own sentence says that the message was not sent yet and when it leaves by
+  itself. The hour it was asked for is not in it: of two hours, the person may be told the wrong one. Once the hour
+  has passed, or when nobody can read it, the sentence says only what was asked for, and when: the message may have
+  left. The rows have no new field: a twin has the same arguments, so the time is read
   from the call at hand.
   `InMemoryRepeatStore` is the double: bounded, and full it raises rather than drop a live row. Every
   instant is the caller's `clock`. It goes above the gates that may refuse a call and below the recorders:
